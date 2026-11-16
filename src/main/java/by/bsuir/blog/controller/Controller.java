@@ -1,6 +1,7 @@
 package by.bsuir.blog.controller;
 
 import java.io.IOException;
+import java.util.Optional;
 
 import javax.servlet.ServletException;
 import javax.servlet.http.HttpServlet;
@@ -32,8 +33,12 @@ public class Controller
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
 
-        Action action = factory.getAction(request);
-        String view = action.execute(request, response);
+        Optional<Action> action = factory.getAction(request);
+        if (!action.isPresent()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        String view = action.get().execute(request, response);
         if(!view.startsWith("/blog")) {
             request.getRequestDispatcher(view).forward(request, response);
         } else {

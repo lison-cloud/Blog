@@ -1,7 +1,9 @@
 package by.bsuir.blog.action.impl;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 import javax.servlet.http.HttpServletRequest;
 
@@ -27,9 +29,10 @@ public class ActionFactoryImpl
         return instance;
     }
 
-    private final Map<String, Action> actions = new HashMap<>();
+    private final Map<String, Action> actions;
 
     private ActionFactoryImpl() {
+        this(new HashMap<>());
         actions.put("", DefaultAction.getInstance());
         actions.put("latestpost", DefaultAction.getInstance());
         actions.put("login", LoginAction.getInstance());
@@ -46,12 +49,17 @@ public class ActionFactoryImpl
         actions.put("userhome", UserHomeAction.getInstance());
     }
 
+    /** For tests: a factory over the given actions, keyed by lower-case name */
+    ActionFactoryImpl(Map<String, Action> actions) {
+        this.actions = actions;
+    }
+
     @Override
-    public Action getAction(HttpServletRequest request) {
+    public Optional<Action> getAction(HttpServletRequest request) {
         String actParametr = request.getParameter(ACTION);
         if (actParametr == null)
             actParametr = DEFAULT_ACTION;
-        return actions.get(actParametr.toLowerCase());
+        return Optional.ofNullable(actions.get(actParametr.toLowerCase(Locale.ROOT)));
     }
 
 }

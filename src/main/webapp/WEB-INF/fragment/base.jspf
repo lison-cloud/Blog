@@ -4,5 +4,6 @@
 <%@ taglib prefix="blog" uri="http://www.blog.com/jsp/tld/blog" %>
 <%@ taglib prefix="template" tagdir="/WEB-INF/tags/template" %>
 
-<fmt:setLocale value="${sessionScope.lang}"/>
+<%-- error pages can be reached without LocaleFilter, so lang may be unset --%>
+<fmt:setLocale value="${empty sessionScope.lang ? 'en' : sessionScope.lang}"/>
 <fmt:setBundle basename="Blog-messages" />
