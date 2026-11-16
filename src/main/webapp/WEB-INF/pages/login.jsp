@@ -8,6 +8,7 @@
         <title>
             <fmt:message key="blog.login" />
         </title>
+        <%@ include file="/WEB-INF/fragment/style.jspf" %>
         <link rel="stylesheet" href="css/login.css">
     </head>
 

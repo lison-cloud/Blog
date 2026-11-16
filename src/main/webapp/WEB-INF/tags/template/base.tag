@@ -7,8 +7,7 @@
 <html>
     <head>
         <title><c:out value="${fn:trim(htmlTitle)}" /></title>
-        <link rel="stylesheet"
-              href="<c:url value="css/style.css" />" />
+        <%@ include file="/WEB-INF/fragment/style.jspf" %>
     </head>
     <body>
     <%@ include file="/WEB-INF/fragment/header.jspf" %>
