@@ -57,14 +57,14 @@ public class UserPostAction
         try {
             user = this.userService.getByLogin(userLogin);
             if (!user.isPresent())
-                return "/WEB-INF/pages/main.jsp";
+                return Action.notFound(response);
 
             if (user.get().getLogin().equals(login))
                 posts = this.postService.getUserPost(login);
             else
                 posts = this.postService.getPublishedUserPost(userLogin);
         } catch (ValidationException e) {
-            return "/WEB-INF/pages/main.jsp";
+            return Action.notFound(response);
         } catch (UserServiceException | PostServiceException e) {
             throw new ActionException(e);
         }

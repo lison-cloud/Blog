@@ -1,10 +1,13 @@
 <template:base htmlTitle="${user.login}">
     <%@ include file="/WEB-INF/fragment/userDetail.jspf" %>
         <div class="content-top">
+            <c:if test="${empty posts}">
+                <p><fmt:message key="blog.nocomment" /></p>
+            </c:if>
             <c:forEach items="${posts}" var="post">
                 <c:choose>
                     <c:when test="${fn:length(post.comments)==0}">
-                        <p>No comments yet...</p>
+                        <p><fmt:message key="blog.nocomment" /></p>
                     </c:when>
                     <c:otherwise>
                         <c:forEach items="${post.comments}" var="comment">

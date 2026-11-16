@@ -8,10 +8,14 @@ import javax.servlet.http.HttpServletResponse;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostService;
-import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.TagService;
+import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
+import by.bsuir.blog.service.impl.TagServiceImpl;
 
 public class RelatedPostAction
         implements Action {
@@ -30,9 +34,13 @@ public class RelatedPostAction
     }
 
     private final PostService postService;
+    private final CategoryService categoryService;
+    private final TagService tagService;
 
     private RelatedPostAction() {
         this.postService = PostServiceImpl.getInstance();
+        this.categoryService = CategoryServiceImpl.getInstance();
+        this.tagService = TagServiceImpl.getInstance();
     }
 
     @Override
@@ -44,15 +52,19 @@ public class RelatedPostAction
         List<Post> posts;
         try {
             if (categoryTitle == null || categoryTitle.length() == 0) {
+                if (!this.tagService.getByTitle(tagTitle).isPresent())
+                    return Action.notFound(response);
                 posts = this.postService.getTagPost(tagTitle);
             } else if (tagTitle == null || tagTitle.length() == 0) {
+                if (!this.categoryService.getBySlug(categoryTitle).isPresent())
+                    return Action.notFound(response);
                 posts = this.postService.getCategoryPost(categoryTitle);
             } else {
-                return "/WEB-INF/pages/main.jsp";
+                return Action.notFound(response);
             }
         } catch (ValidationException e) {
-            return "/WEB-INF/pages/main.jsp";
-        } catch (PostServiceException e) {
+            return Action.notFound(response);
+        } catch (ServiceException e) {
             throw new ActionException(e);
         }
         request.setAttribute("posts", posts);

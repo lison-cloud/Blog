@@ -1,6 +1,6 @@
 <c:choose>
                                 <c:when test="${fn:length(posts)==0}">
-                                    <p>Some error happened. No posts...</p>
+                                    <p><fmt:message key="blog.noposts" /></p>
                                 </c:when>
                                 <c:otherwise>
                                     <c:forEach items="${posts}" var="post">

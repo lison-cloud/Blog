@@ -107,13 +107,15 @@ public class UserServiceImpl
     public Optional<User> getByLogin(String userLogin) throws ValidationException, UserServiceException {
         ValidationUtil.isValidLogin(userLogin);
 
-        UserEntity entity = null;
+        Optional<UserEntity> entity;
         try {
-            entity = this.userRepository.getByLogin(userLogin).orElseThrow(UserServiceException::new);
+            entity = this.userRepository.getByLogin(userLogin);
         } catch (UserRepositoryException e) {
             throw new UserServiceException(e);
         }
-        return Optional.of(this.convertToUser(entity));
+        if (!entity.isPresent())
+            return Optional.empty();
+        return Optional.of(this.convertToUser(entity.get()));
     }
 
     private User convertToUser(UserEntity entity) throws UserServiceException {
@@ -136,7 +138,7 @@ public class UserServiceImpl
         try {
             role = this.userRoleRepository.find(entity.getUserRoleId()).orElseThrow(UserServiceException::new);
         } catch (RepositoryException e) {
-            new UserServiceException("user role for: " + user.getEmail(), e);
+            throw new UserServiceException("user role for: " + user.getEmail(), e);
         }
 
         user.setUserRole(role.getRole());
@@ -219,13 +221,15 @@ public class UserServiceImpl
     public Optional<User> getByEmail(String userEmail) throws ValidationException, UserServiceException {
         ValidationUtil.isValidEmail(userEmail);
 
-        UserEntity entity = null;
+        Optional<UserEntity> entity;
         try {
-            entity = this.userRepository.getByEmail(userEmail).orElseThrow(UserServiceException::new);
+            entity = this.userRepository.getByEmail(userEmail);
         } catch (UserRepositoryException e) {
             throw new UserServiceException(e);
         }
-        return Optional.of(this.convertToUser(entity));
+        if (!entity.isPresent())
+            return Optional.empty();
+        return Optional.of(this.convertToUser(entity.get()));
     }
 
     @Override

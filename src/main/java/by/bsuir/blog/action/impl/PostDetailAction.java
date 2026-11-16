@@ -44,13 +44,13 @@ public class PostDetailAction
         try {
             post = this.postService.getBySlug(postSlug);
         } catch (ValidationException e) {
-            return "/WEB-INF/pages/main.jsp";
+            return Action.notFound(response);
         } catch (PostServiceException e) {
             throw new ActionException(e);
         }
 
         if (!post.isPresent())
-            return "/WEB-INF/pages/main.jsp";
+            return Action.notFound(response);
 
         request.setAttribute("post", post.get());
         return "/WEB-INF/pages/postDetail.jsp";

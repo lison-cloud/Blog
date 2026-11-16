@@ -1,10 +1,5 @@
 <template:base htmlTitle="${post.title}">
     <div class="post">
-        <c:choose>
-            <c:when test="${post==null}">
-                <p>Some error happened. No post...</p>
-            </c:when>
-            <c:otherwise>
                 <div class="post-content">
                     <div class="post-content-meta">
                         <div class="meta-info">
@@ -48,8 +43,6 @@
                         </div>
                     </div>
                 </div>
-            </c:otherwise>
-        </c:choose>
     </div>
     <div class="content-comment">
         <div class="write-comment">

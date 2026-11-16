@@ -39,18 +39,21 @@ public class UserHomeAction
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String userLogin = (String) request.getSession().getAttribute(LOGIN_PARAM);
+        if (userLogin == null) {
+            return "/blog/controller?action=login";
+        }
 
         Optional<User> user;
         try {
             user = this.userService.getByLogin(userLogin);
         } catch (ValidationException e) {
-            return "/WEB-INF/pages/main.jsp";
+            return Action.notFound(response);
         } catch (UserServiceException e) {
             throw new ActionException(e);
         }
 
         if (!user.isPresent())
-            return "/WEB-INF/pages/main.jsp";
+            return Action.notFound(response);
 
         request.setAttribute("user", user.get());
         return "/WEB-INF/pages/userHome.jsp";

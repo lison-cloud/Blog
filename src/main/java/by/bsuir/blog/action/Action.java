@@ -23,4 +23,13 @@ public interface Action {
     String SLUG_PARAM = "postSlug";
 
     String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException;
+
+    /**
+     * The view for a request that names a post, user, category or tag that does not exist (or no
+     * valid one at all). Sets status 404.
+     */
+    static String notFound(HttpServletResponse response) {
+        response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        return "/WEB-INF/pages/notFound.jsp";
+    }
 }

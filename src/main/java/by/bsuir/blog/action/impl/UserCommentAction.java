@@ -52,10 +52,10 @@ public class UserCommentAction
         try {
             user = this.userService.getByLogin(userLogin);
             if (!user.isPresent())
-                return "/WEB-INF/pages/main.jsp";
+                return Action.notFound(response);
             posts = this.postService.getWithUserComment(userLogin);
         } catch (ValidationException e) {
-            return "/WEB-INF/pages/main.jsp";
+            return Action.notFound(response);
         } catch (UserServiceException | PostServiceException e) {
             throw new ActionException(e);
         }
