@@ -77,4 +77,63 @@ class ValidationUtilTest {
     void testIsValidLoginAcceptsLogin() {
         assertDoesNotThrow(() -> ValidationUtil.isValidLogin("reader42"));
     }
+
+    private static String repeat(String s, int times) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < times; i++) {
+            b.append(s);
+        }
+        return b.toString();
+    }
+
+    @Test
+    void testIsValidEmailRejectsTextWithoutAt() {
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidEmail("reader"));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidEmail("@example.com"));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidEmail("reader@"));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidEmail("re ader@example.com"));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidEmail("a@b@example.com"));
+    }
+
+    @Test
+    void testIsValidEmailAcceptsUpToFiftyCharacters() {
+        String fifty = repeat("a", 38) + "@example.com";
+        assertDoesNotThrow(() -> ValidationUtil.isValidEmail(fifty));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidEmail("a" + fifty));
+    }
+
+    @Test
+    void testIsValidLoginAcceptsUpToFiftyCharacters() {
+        assertDoesNotThrow(() -> ValidationUtil.isValidLogin(repeat("a", 50)));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin(repeat("a", 51)));
+    }
+
+    @Test
+    void testIsValidLoginCountsCharactersNotUtf16Units() {
+        // MySQL's VARCHAR(50) holds 50 emoji, though each is two Java chars
+        assertDoesNotThrow(() -> ValidationUtil.isValidLogin(repeat("\uD83D\uDE00", 50)));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin(repeat("\uD83D\uDE00", 51)));
+    }
+
+    @Test
+    void testIsValidLoginAcceptsCyrillicSpacesInsideAndHtml() {
+        assertDoesNotThrow(() -> ValidationUtil.isValidLogin("Пользователь"));
+        assertDoesNotThrow(() -> ValidationUtil.isValidLogin("John Smith"));
+        assertDoesNotThrow(() -> ValidationUtil.isValidLogin("<b>bold</b>"));
+    }
+
+    @Test
+    void testIsValidLoginRejectsWhitespaceAtEitherEnd() {
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin(" admin"));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin("admin "));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin("\tadmin"));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin("\u00A0admin"));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin(" "));
+    }
+
+    @Test
+    void testIsValidLoginRejectsControlCharacters() {
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin("ad\nmin"));
+        assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin("ad\u0000min"));
+    }
 }

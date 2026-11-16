@@ -1,8 +1,17 @@
 package by.bsuir.blog.service.util;
 
+import java.util.regex.Pattern;
+
 import by.bsuir.blog.service.exception.ValidationException;
 
 public class ValidationUtil {
+
+    /** u_email and u_login are VARCHAR(50); MySQL counts characters (code points), not bytes */
+    private static final int MAX_EMAIL_LENGTH = 50;
+    private static final int MAX_LOGIN_LENGTH = 50;
+
+    /** something@something without whitespace; deliberately loose */
+    private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+");
 
     public static <T> void isPresented(T t) throws ValidationException {
         if (t == null)
@@ -22,14 +31,31 @@ public class ValidationUtil {
 
     public static void isValidEmail(String email) throws ValidationException {
         ValidationUtil.isZeroLength(email);
-        
+        if (email.codePointCount(0, email.length()) > MAX_EMAIL_LENGTH)
+            throw new ValidationException("email longer than " + MAX_EMAIL_LENGTH);
+        if (!EMAIL.matcher(email).matches())
+            throw new ValidationException("not an email address");
     }
 
     public static void isValidPassword(String passwd) throws ValidationException {
         ValidationUtil.isZeroLength(passwd);
     }
 
+    /**
+     * Any characters, HTML included (views escape it), but no control characters and no
+     * whitespace at either end, so that " admin" cannot pass for "admin".
+     */
     public static void isValidLogin(String login) throws ValidationException {
         ValidationUtil.isZeroLength(login);
+        if (login.codePointCount(0, login.length()) > MAX_LOGIN_LENGTH)
+            throw new ValidationException("login longer than " + MAX_LOGIN_LENGTH);
+        if (isBlank(login.codePointAt(0)) || isBlank(login.codePointBefore(login.length())))
+            throw new ValidationException("login starts or ends with whitespace");
+        if (login.codePoints().anyMatch(Character::isISOControl))
+            throw new ValidationException("login contains a control character");
+    }
+
+    private static boolean isBlank(int codePoint) {
+        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint);
     }
 }
