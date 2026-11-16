@@ -1,4 +1,4 @@
-*Produced on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources. The WAR was not built and the app was not deployed or run. The only build step was compiling the Java sources into a scratch directory outside the project, to check language levels (see "Method").*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources, and reconciled with `develop` (28e5c76) the same day. This document describes the develop code. The build is described as it was on develop, i.e. at the start of phase 0, with what the phase 0 build commits on `finish-blog` (6ecc9c0 to 2f8a349) changed marked as such. This review itself only compiled the Java sources into a scratch directory outside the project (see "Method"); the phase 0 work then built the WAR and ran the app on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16, and what it saw is marked **[O]**.*
 
 # Technology stack: Blog (`by.bsuir:blog`)
 
@@ -19,6 +19,7 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 - **[P]**: verified in this project, in its files or in the bytecode compiled from its sources.
 - **[E1]**, **[E2]**, …: verified externally. The numbered source is in section 8; all were checked on 2026-11-16.
 - **[I]**: inferred, i.e. reasoned from code, specifications or documentation, not observed.
+- **[O]**: observed when the phase 0 work built and ran the app on 2026-11-16.
 - **[R]**: recommendation.
 
 **Path conventions.** As in `doc/review.md`:
@@ -28,8 +29,8 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 
 **Method.**
 - **Tools.** `mvn` and `java` are not on PATH. The JDK bundled with the VS Code Java extension (Eclipse Temurin 25.0.4.1, under `~/.vscode/extensions/redhat.java-1.58.0-linux-x64/jre/`) provided `javac`, `javap`, `jdeps`, `jdeprscan` and `jar`.
-- **Compilation.** All 138 source files were compiled with `javac --release N`, for N = 8, 11, 17, 21 and 25.
-  - The classpath held only `javax.servlet-api-3.1.0.jar` and `jbcrypt-0.4.jar` from `~/.m2`.
+- **Compilation.** All 141 develop source files were compiled with `javac --release N`, for N = 8, 11, 17, 21 and 25.
+  - The classpath held `javax.servlet-api-3.1.0.jar`, `jbcrypt-0.4.jar`, `log4j-api-2.16.0.jar` and `jakarta.servlet.jsp.jstl-1.2.6.jar` from `~/.m2`. The JSTL jar is needed only because of one unused import (`doc/review.md` H6); without it `javac` fails.
   - The output went to the session scratchpad, not to the project.
   - The resulting bytecode was disassembled to list every external API member the code calls.
 - **Dependency set.** It was taken from the IDE, not from a Maven run:
@@ -51,12 +52,13 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
   - The JSPs use JSP 2.1-level features and EL without any 3.0 syntax.
 - **Persistence:** plain JDBC behind a hand-written pool, with MySQL Connector/J 8.0.16 loaded by class name.
   - The schema is MySQL-dialect DDL with `utf8` (utf8mb3).
-- **Libraries:** jBCrypt (2 methods used) and commons-lang3 (1 method, called only from a TLD function).
+- **Libraries:** jBCrypt (2 methods used), commons-lang3 (1 method, called only from a TLD function) and, since develop, Log4j 2 for logging.
 - **Front end:** server-rendered HTML5 and two CSS files, with no JavaScript. Google Fonts is loaded from Google at runtime.
-- **Build and deploy:** Maven with `war` packaging.
+- **Build and deploy on develop:** Maven with `war` packaging.
   - Only `tomcat7-maven-plugin` 2.2 is declared; it deploys through Tomcat's manager text interface.
   - All core plugins are left at Maven's defaults.
-- **Tooling:** none. There are no tests, logging library, linter, CI, container files or Maven wrapper.
+- **Tooling on develop:** a logging library (Log4j 2.16.0) and nothing else: no tests, linter, CI, container files or Maven wrapper.
+- **Phase 0 added** a Maven wrapper (Maven 3.9.16), pinned plugins and `maven.compiler.release` 8, 32 JUnit 5 tests, Cargo for a local Tomcat 9.0.123, and a Compose file for MySQL 8.4.13 that has not been run (section 2.6).
 
 **Main findings:**
 1. **The `javax`/`jakarta` line falls between Tomcat 9 and Tomcat 10.**
@@ -69,16 +71,15 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
    - So are MySQL 5.6, 5.7 and 8.0, the only servers Connector/J 8.0.16 lists. MySQL 8.0 went out of support on 21 April 2026 [E1][E14][E19].
    - The current Connector/J (26.10) supports only MySQL 8.4 and later [E22]. Database server and driver therefore have to move together.
 3. **The platform pieces do not fit together cleanly.**
-   - Three copies of the Servlet API and three of the EL API reach the compile classpath.
-   - About 11 MB of jars would land in `WEB-INF/lib` for a 0.23 MB application. Most of it is API that the container provides and ignores [P][E6].
-   - A Java 8 runtime garbles the Russian UI (review B7) [E13].
-   - On Tomcat 9, POST bodies are decoded as ISO-8859-1. Unlike Tomcat 10+, Tomcat 9's default `conf/web.xml` does not set UTF-8 [E7].
-   - Nothing pins time zones or plugin versions.
+   - On develop, three copies of the Servlet API and three of the EL API reach the compile classpath, and 14 jars (13,089,261 bytes) land in `WEB-INF/lib` for an application of about 0.3 MB. Most of it is API that the container provides and ignores [P][E6]. **Phase 0 fixed this:** 9 jars, 10,619,484 bytes, no Servlet or EL API jar [O].
+   - A Java 8 runtime garbles the Russian UI (review B7) [E13]. On JDK 25 it renders correctly [O].
+   - On Tomcat 9, POST bodies are decoded as ISO-8859-1. Unlike Tomcat 10+, Tomcat 9's default `conf/web.xml` does not set UTF-8 [E7]. Observed: a Cyrillic login from a form is stored garbled [O].
+   - Nothing pins time zones. Plugin versions were not pinned on develop; phase 0 pinned them.
 4. **Recommended path** (details in section 5):
    - **Now:** Tomcat 9.0.x on JDK 21 or 25 and MySQL 8.4 LTS.
-     - A cleaned POM with pinned plugins.
-     - A Servlet 4.0 `web.xml` with UTF-8 request encoding.
-     - Docker Compose for MySQL, and Cargo for a local Tomcat.
+     - A cleaned POM with pinned plugins — **done in phase 0**.
+     - A Servlet 4.0 `web.xml` with UTF-8 request encoding — still to do.
+     - Docker Compose for MySQL, and Cargo for a local Tomcat — **done in phase 0**; the Compose file is untested, because this machine has no Docker.
    - **Then,** once the app works and before Tomcat 9.0 support ends: a mechanical migration to Jakarta EE on Tomcat 11 (Java 17+).
 
 ## 2. Stack inventory as actually used
@@ -87,23 +88,23 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 
 | Item | Declared | Actually used | Basis |
 |---|---|---|---|
-| Source/target | `maven.compiler.source` and `target` 1.8 (`pom.xml:12-13`); no `maven.compiler.release` | Java 8 language and API, nothing newer | [P] |
+| Source/target | Develop: `maven.compiler.source` and `target` 1.8 (`pom.xml:12-13`), no `maven.compiler.release`. Phase 0: `maven.compiler.release` 8 | Java 8 language and API, nothing newer | [P] |
 | Class files | — | Major version 52 (Java 8) in `target/classes` | [P] |
 | Source encoding | `project.build.sourceEncoding` UTF-8 (`pom.xml:11`) | — | [P] |
 
 **Java 8 features in use** (counted by grep, confirmed in bytecode) [P]:
-- **Lambdas:** 6, in 4 files:
-  - `service/impl/PostCommentServiceImpl.java:47,63`;
+- **Lambdas:** 5, in 4 files:
+  - `service/impl/PostServiceImpl.java:238`;
   - `mapper/impl/CriteriaInsertImpl.java:79-80`;
   - `mapper/impl/CriteriaUpdateImpl.java:83-84`;
   - `mapper/util/QueryUtils.java:9-10`.
-- **Method references:** 71, all in the 7 `metadata/impl/*Metadata` classes. They are getter/setter pairs and constructors, for example `PostEntityMetadata.java:26-35`. Together with the lambdas they compile to 77 `invokedynamic` call sites.
-- **Streams:** `.stream()` 3 times, using only `filter` and `forEach`. `Iterable.forEach` is called twice more.
-- **`Optional`:** 29 mentions in 8 files, all in the repository layer. The bytecode calls `Optional.get()` 15 times, `ofNullable` 7 times and `empty` once.
+- **Method references:** 86. 71 are in the 7 `metadata/impl/*Metadata` classes: getter/setter pairs and constructors, for example `PostEntityMetadata.java:26-35`. Develop added 15 in services: exception constructors passed to `orElseThrow` (e.g. `PostServiceImpl.java:75`) and `this::convertToPostComment` (`PostCommentServiceImpl.java:51,66`). Together with the lambdas they compile to 91 `invokedynamic` call sites.
+- **Streams:** `.stream()` 6 times, using `filter`, `forEach`, `map` and `collect(Collectors.toList())`. `Iterable.forEach` is no longer called.
+- **`Optional`:** 100 lines in 30 files, in the repository, service and action layers (on main: 29 lines in 8 files, repositories only). The bytecode calls `Optional.get()` 15 times, `isPresent` 13, `orElseThrow` 13, `ofNullable` 10, `of` 5 and `empty` 4.
 - **`java.time.Instant`:** 3 uses, only to build a `java.sql.Timestamp`:
-  - `UserServiceImpl.java:87`;
-  - `PostCommentServiceImpl.java:95`;
-  - `PostServiceImpl.java:152`.
+  - `UserServiceImpl.java:100`;
+  - `PostCommentServiceImpl.java:117`;
+  - `PostServiceImpl.java:196`.
 
   Everywhere else dates are `java.sql.Timestamp` (46 mentions in 11 files).
 - **`@FunctionalInterface`:** 3 (`mapper/Constructor.java:3`, `mapper/Getter.java:3`, `mapper/Setter.java:3`).
@@ -111,17 +112,17 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 
 **Java 7 features in use** [P]:
 - try-with-resources: 3 (`mapper/util/ConnectionPoolFactory.java:17`, `mapper/impl/QueryExecutorImpl.java:53,107`);
-- multi-catch: 20, in 12 files;
-- the diamond operator: 64, in 21 files.
+- multi-catch: 14, in 6 files;
+- the diamond operator: 65, in 21 files.
 
 **Not used** [P]:
 - default or static interface methods, `var`, any `switch`, records, text blocks;
 - `List.of` / `Map.of`;
-- `java.util.logging`;
+- `java.util.logging` (logging goes through Log4j 2, section 2.4);
 - reflection beyond `Class.forName` (`mapper/impl/ConnectionPoolImpl.java:97`);
-- annotations other than `@Override` and `@FunctionalInterface`.
+- annotations other than `@Override` and `@FunctionalInterface` in the application code (the phase 0 tests use JUnit's `@Test`).
 
-**JDK modules** [P]:
+**JDK modules** [P] (re-run on the develop classes):
 - `jdeps` reports dependencies on `java.base` and `java.sql` only, and no JDK-internal APIs.
 - `jdeprscan --release 25` finds no use of deprecated APIs.
 
@@ -130,18 +131,18 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 - This rests on the feature list, not on a compile: JDK 25's `javac` no longer accepts `--release 7`.
 
 **Highest verified compile level: 25** [P].
-- The sources compile without errors at `--release` 8, 11, 17, 21 and 25.
-- With `-Xlint:all` the only warnings are 13 redundant casts.
+- The develop sources compile without errors at `--release` 8, 11, 17, 21 and 25. The phase 0 build compiles them with `--release 8` on JDK 25 [O].
+- With `-Xlint:all` (and `--release 25`), `javac` reports 19 redundant casts, 13 raw types, 46 missing `serialVersionUID`s and 15 unchecked operations; `--release 8` adds 3 "obsolete" option warnings. *(The main version of this document said the only warnings were 13 redundant casts; the same command on main gives 13, 13, 45 and 15.)*
 
 ### 2.2 Web tier
 
 | Item | Declared | Actually used | Basis |
 |---|---|---|---|
-| Servlet API | Schema 3.1 in `webapp/WEB-INF/web.xml:2-3`. `javax.servlet-api` 3.1.0 is `provided` (`pom.xml:33-38`), but `javaee-api` 8.0.1 (Servlet 4.0) is in compile scope and first on the classpath (`pom.xml:28-32`, review H1) | Java code: Servlet 2.x-era methods only (listed below). Descriptor: two Servlet 3.0 features, `<cookie-config><http-only>` and `<tracking-mode>` (`web.xml:7-10`). Nothing from 3.1 or 4.0 | [P] |
-| Namespace | `javax.*` | 43 `import javax.servlet…` lines in 17 files: 15 files in `action/`, plus `controller/Controller.java` and `filter/LocaleFilter.java` | [P] |
-| Registration | `web.xml` only | One servlet: `Controller` on `/controller`, load-on-startup (`web.xml:31-40`). One filter: `LocaleFilter` on `/controller` (`web.xml:42-50`). No `@WebServlet`-style annotations, no listeners, no `<error-page>`, no `<welcome-file-list>` | [P] |
+| Servlet API | Schema 3.1 in `webapp/WEB-INF/web.xml:2-3`. `javax.servlet-api` 3.1.0 is `provided` (`pom.xml:33-38`), but on develop `javaee-api` 8.0.1 (Servlet 4.0) is in compile scope and first on the classpath (`pom.xml:28-32`, review H1). Phase 0 removed `javaee-api` | Java code: Servlet 2.x-era methods only (listed below). Descriptor: two Servlet 3.0 features, `<cookie-config><http-only>` and `<tracking-mode>` (`web.xml:7-10`). Nothing from 3.1 or 4.0 | [P] |
+| Namespace | `javax.*` | 58 `import javax.servlet…` lines in 19 files: 16 files in `action/`, plus `controller/Controller.java`, `filter/LocaleFilter.java` and `filter/AuthenticationFilter.java` | [P] |
+| Registration | `web.xml` only | One servlet: `Controller` on `/controller`, load-on-startup (`web.xml:31-40`). One filter: `LocaleFilter` on `/controller` (`web.xml:42-50`); develop's `AuthenticationFilter` is not declared. No `@WebServlet`-style annotations, no listeners, no `<error-page>`, no `<welcome-file-list>`. Since phase 0, `log4j-web` adds a Servlet 3.0 container initializer from its jar [I] | [P] |
 | JSP | `javax.servlet.jsp-api` 2.3.1 `provided` (`pom.xml:39-44`); no JSP version in any descriptor | JSP 2.0 features: `include-prelude`, tag files via `tagdir`, `<jsp:doBody/>`, EL functions. JSP 2.1 features: `trim-directive-whitespaces` and `default-content-type` (`web.xml:21-22`), and `trimDirectiveWhitespaces` (`webapp/WEB-INF/tags/template/base.tag:1`). No scriptlets, expressions or declarations, although `scripting-invalid` is `false` (`web.xml:18`) | [P]; feature-to-version mapping [I] |
-| EL | `org.glassfish:javax.el` 3.0.0 bundled (`pom.xml:50-54`) | 58 `${…}` expressions and no `#{…}`. Only property access, `==`, `!=`, `null` and 3 functions. No EL 3.0 syntax (lambdas, `->`, `;`, `+=`, collection literals, streams). EL 2.1 is enough | [P] |
+| EL | `org.glassfish:javax.el` 3.0.0 bundled on develop (`pom.xml:50-54`); removed in phase 0 | 62 `${…}` expressions and no `#{…}`. Only property access, `==`, `!=`, `null` and 3 functions. No EL 3.0 syntax (lambdas, `->`, `;`, `+=`, collection literals, streams). EL 2.1 is enough | [P] |
 | JSTL | `org.glassfish.web:jakarta.servlet.jsp.jstl` 1.2.6, compile scope. Its packages are `javax`, despite the artifact name | URIs `http://java.sun.com/jsp/jstl/core`, `…/fmt` and `…/functions` (`webapp/WEB-INF/fragment/base.jspf:1-3`). No `sql:` or `x:` tags. Tag and function counts below the table | [P] |
 | Custom TLD | `webapp/WEB-INF/tld/blog.tld`: JSP 2.1 TLD schema, URI `http://www.blog.com/jsp/tld/blog` (`:1-7`) | One EL function, `blog:abbreviate`, mapped to `org.apache.commons.lang3.StringUtils.abbreviate(String,int)` (`:16-20`). It is used once (`webapp/WEB-INF/fragment/post.jspf:49`) | [P] |
 | Tag files | `webapp/WEB-INF/tags/template/base.tag` | The page layout. 7 of the 9 pages use it; `login.jsp` and `signin.jsp` build their own HTML | [P] |
@@ -150,12 +151,12 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 | Session | `web.xml:5-11`: 30-minute timeout, HttpOnly cookie, cookie-only tracking | No `<secure>` flag and no SameSite attribute (Tomcat's default is unset [E10]). No `META-INF/context.xml` | [P] |
 
 **JSTL usage** [P]:
-- **Tags:** `c:param` 46, `c:url` 32, `fmt:message` 24, `c:out` 23, `c:choose`/`c:when`/`c:otherwise` 6 each, `c:forEach` 5, `c:if` 2, `c:redirect` 1, `fmt:setLocale` 1, `fmt:setBundle` 1.
+- **Tags:** `c:param` 49, `c:url` 34, `fmt:message` 48, `c:out` 25, `c:choose`/`c:when`/`c:otherwise` 7 each, `c:forEach` 5, `c:if` 2, `c:redirect` 1, `fmt:setLocale` 1, `fmt:setBundle` 1.
 - **Functions:** `fn:length` 5, `fn:trim` 1.
 
-**Servlet API members called**, from the compiled bytecode [P]:
-- `getParameter` (15 call sites), `setAttribute` on the request (10), `getSession()` (4);
-- `HttpSession.getAttribute` and `setAttribute` (5 each);
+**Servlet API members called**, from the compiled develop bytecode [P]:
+- `getParameter` (21 call sites), `setAttribute` on the request (23), `getSession()` (8);
+- `HttpSession.getAttribute` (8), `setAttribute` (5) and `invalidate` (1, develop's logout);
 - `getRequestURL` (2), `getQueryString` (2);
 - `getRequestDispatcher` with `RequestDispatcher.forward` (1);
 - `HttpServletResponse.sendRedirect` (2), `setHeader` (1);
@@ -173,12 +174,12 @@ All of these predate Servlet 3.0 [I].
 | Access | — | Plain JDBC through `java.sql` only, with a hand-written pool (`mapper/impl/ConnectionPoolImpl.java`). No `DataSource`, no JNDI | [P] |
 | JDBC calls | — | Calls listed below the table | [P]; JDBC version [I] |
 | Java ↔ SQL types | — | `Long` (12 columns), `String` (14), `Timestamp` (5) and `Boolean` (1), from the metadata classes | [P] |
-| Driver | `mysql:mysql-connector-java` 8.0.16, compile scope (`pom.xml:23-27`). It brings in `protobuf-java` 3.6.1, which serves only the driver's X DevAPI | `com.mysql.cj.jdbc.Driver` is loaded by name from `db.properties:1` via `Class.forName` (`ConnectionPoolImpl.java:97`). JDBC 4 auto-loading makes this unnecessary | [P]; [I] |
+| Driver | `mysql:mysql-connector-java` 8.0.16, compile scope on develop (`pom.xml:23-27`), `runtime` since phase 0. Observed to connect to MySQL 8.4.13 with `caching_sha2_password` over TLS [O]. It brings in `protobuf-java` 3.6.1, which serves only the driver's X DevAPI | `com.mysql.cj.jdbc.Driver` is loaded by name from `db.properties:1` via `Class.forName` (`ConnectionPoolImpl.java:97`). JDBC 4 auto-loading makes this unnecessary | [P]; [I] |
 | URL | `jdbc:mysql://localhost/blog` (`db.properties:2`) | Default port, no properties: no `serverTimezone`/`connectionTimeZone`, no `characterEncoding`, no `sslMode`/`useSSL`. The driver's defaults apply | [P] |
 | Configuration source | `db.properties`, read from the classpath (`ConnectionPoolFactory.java:17,40-42`) | Baked into the WAR (review H3) | [P] |
 | Schema dialect | `create.sql` | MySQL-specific; details below the table | [P] |
 | Seed-data syntax | `create.sql:102-182` | Relies on MySQL's default `sql_mode`; details below the table | [P]; mode behaviour [I] |
-| SQL in code | Raw SQL in 3 repositories: `repository/impl/TagRepositoryImpl.java:38-39,50,60`, `PostCommentRepositoryImpl.java:71-72`, `PostRepositoryImpl.java:85-86,96-97,107-108`. The criteria layer emits `SELECT/INSERT/UPDATE/DELETE … WHERE col=?` and `ORDER BY` (`mapper/impl/AbstractCommonQuery.java:42-50`) | Portable joins and equality filters only; details below the table | [P]; keyword status [I] |
+| SQL in code | 11 raw SQL statements in 3 repositories: `repository/impl/TagRepositoryImpl.java:41-42,52,74,84`, `PostCommentRepositoryImpl.java:71-72`, `PostRepositoryImpl.java:55,66-67,78,88-90,100-102,112-113`. The criteria layer emits `SELECT/INSERT/UPDATE/DELETE … WHERE col=?` and `ORDER BY` (`mapper/impl/AbstractCommonQuery.java:42-50`) | Portable joins, equality filters and `ORDER BY` only; details below the table | [P]; keyword status [I] |
 
 **JDBC calls** [P]:
 - `DriverManager.getConnection(url, user, password)` (`ConnectionPoolImpl.java:98`).
@@ -202,7 +203,7 @@ All of these predate Servlet 3.0 [I].
 
 **SQL in code** [P]:
 - No `LIMIT`, CTEs, window functions, JSON, upserts, backtick quoting or MySQL functions.
-- Three statements end in `;` (`PostRepositoryImpl.java:86,97`, `PostCommentRepositoryImpl.java:72`). MySQL accepts this.
+- Eight statements end in `;` inside the string (e.g. `PostRepositoryImpl.java:55`, `PostCommentRepositoryImpl.java:72`, `TagRepositoryImpl.java:42,52`). MySQL accepts this.
 - The table name `user` is unquoted. It is a non-reserved keyword in MySQL but reserved in PostgreSQL [I].
 
 **Effective database level:** nothing in `create.sql` or the code needs a feature newer than MySQL 5.5-era InnoDB [I]. The real floor and ceiling come from the driver, which officially supports MySQL 5.6, 5.7 and 8.0 [E19] (section 3.4).
@@ -212,13 +213,14 @@ All of these predate Servlet 3.0 [I].
 | Library | Declared | What the code uses | Basis |
 |---|---|---|---|
 | jBCrypt | `org.mindrot:jbcrypt` 0.4 (`pom.xml:55-59`) | 2 of its 5 public static methods: `BCrypt.gensalt(int, SecureRandom)` (`AuthenticationUtilImpl.java:32`) and `BCrypt.checkpw` (`:27`). `hashpw` is never called directly, which is the A2 defect. Cost factor 10; randomness from `SecureRandom.getInstanceStrong()` (`:15,19`; review A9) | [P] (bytecode) |
-| Apache Commons Lang | `commons-lang3` 3.3.2 (`pom.xml:60-65`) | No Java import at all. One method, `StringUtils.abbreviate(String,int)`, is exposed as the EL function `blog:abbreviate` (`blog.tld:16-20`) and called once (`post.jspf:49`). The jar has 217 class files | [P] |
+| Apache Commons Lang | `commons-lang3` 3.3.2 on develop (`pom.xml:60-65`); 3.21.0 since phase 0 | No Java import at all. One method, `StringUtils.abbreviate(String,int)`, is exposed as the EL function `blog:abbreviate` (`blog.tld:16-20`) and called once (`post.jspf:49`). The 3.3.2 jar has 217 class files | [P] |
+| Log4j 2 | `log4j-api` and `log4j-core` 2.16.0, compile scope, on develop (`pom.xml:66-75`). Phase 0: 2.26.1, `log4j-core` in `runtime` scope, plus `log4j-web` | `LogManager.getLogger` (13 call sites), `Logger.error` (11) and `Logger.warn` (1), from the bytecode; configured by `src/main/resources/log4j2.xml` (review H5) | [P] |
 | JDK crypto | — | `java.security.SecureRandom` only | [P] |
 
 No other security mechanism is part of the stack [P]:
-- no container-managed security;
+- no container-managed security (develop's `AuthenticationFilter` is empty and undeclared, review A10);
 - no CSRF or encoding filter;
-- no HTTPS configuration (the deploy URL is `http://localhost:8080`, `pom.xml:76`).
+- no HTTPS configuration (the deploy URL is `http://localhost:8080`, `pom.xml:86` on develop).
 
 ### 2.5 Front end
 
@@ -227,10 +229,10 @@ No other security mechanism is part of the stack [P]:
   - Forms use a `type="email"` input (`login.jsp:28`) and `placeholder` attributes.
   - There is no `<meta charset>`; the charset comes from the HTTP header (section 4.3).
   - There is no `<meta name="viewport">`.
-- **CSS** [P]: two hand-written files, `webapp/css/main.css` (239 lines) and `login.css` (95 lines), plus inline `style` attributes.
+- **CSS** [P]: two hand-written files, `webapp/css/main.css` (291 lines on develop) and `login.css` (95 lines), plus inline `style` attributes.
   - Features used: flexbox (`main.css:27,137`, `login.css:20`, `postWrite.jsp:3`), `position: sticky` (`main.css:90`), `box-sizing`, and a hover-only dropdown (`main.css:69`).
   - Not used: `url()`, `@import`, `@font-face`, custom properties, media queries.
-  - `base.tag:10-11` links a non-existent `css/style.css` (already in `doc/arch.md` §7).
+  - `base.tag:10-11` links a non-existent `css/style.css` (already in `doc/arch.md` §7); the request is a 404 [O].
 - **External resources at runtime** [P]:
   - Every JSP response starts with `webapp/WEB-INF/fragment/style.html:1-3`.
   - It preconnects to `fonts.googleapis.com` and `fonts.gstatic.com` and loads the Roboto Slab family from Google Fonts.
@@ -239,37 +241,39 @@ No other security mechanism is part of the stack [P]:
 
 ### 2.6 Build and deploy
 
-| Item | State | Basis |
-|---|---|---|
-| Build tool | Maven, POM model 4.0.0, packaging `war`, `finalName` `blog` (`pom.xml:2,5,69`) | [P] |
-| Declared plugins | Only `org.apache.tomcat.maven:tomcat7-maven-plugin:2.2` (`pom.xml:71-82`). It targets the manager URL `http://localhost:8080/manager/text` and context `/blog`, with credentials in the POM (review A7) | [P] |
-| Default plugins | Compiler, resources, surefire, war, install, deploy, clean and site are unpinned. They come from the default bindings of whatever Maven version runs [E24]. The IDE's embedded Maven resolved: compiler 3.15.0, resources 3.4.0, surefire 3.5.4, war 3.5.1, install and deploy 3.1.4, clean 3.2.0, site 3.12.1 (`~/.m2/repository/org/apache/maven/plugins/`). Another Maven version may pick different ones | [P]; [E24] |
-| Compiler configuration | Only the `source`/`target` properties. No `release`, no `-parameters`, no lint flags | [P] |
-| WAR configuration | No `maven-war-plugin` section. `web.xml` exists, so the plugin's missing-`web.xml` check does not matter | [P]; [I] |
-| Deploy mechanism | `mvn tomcat7:deploy` / `redeploy` uploads the WAR to a running Tomcat through the manager text interface. The Tomcat side needs a manager user allowed to use that interface | [P]; role requirement [I] |
-| `tomcat7:run` | Available through the same plugin. It embeds Tomcat 7, which supports Servlet 3.0 and EL 2.2 [E1], below the descriptor's 3.1. The plugin's last release was 2.2, on 2013-11-11 [E2]. It has never been resolved on this machine (it is not in `~/.m2`) | [P][E1][E2] |
-| Expected container | Not stated anywhere. The 3.1 descriptor and the plugin's manager URL point to a standalone Tomcat 8 or later; `CLAUDE.md` says Tomcat at `localhost:8080` | [P]; [I] |
-| Database setup | Manual: `mysql -u root -p < create.sql` (`CLAUDE.md`). The script currently aborts (review F1) | [P] |
+*Line numbers are the develop POM's (`git show 28e5c76:pom.xml`). The "Phase 0" column gives the state after commit 3f4978e.*
+
+| Item | State on develop | Phase 0 | Basis |
+|---|---|---|---|
+| Build tool | Maven, POM model 4.0.0, packaging `war`, `finalName` `blog` (`pom.xml:2,5,79`) | The Maven wrapper (script-only, Maven 3.9.16 with a pinned checksum, `.mvn/wrapper/maven-wrapper.properties`); `./mvnw` needs only a JDK 9+ in `JAVA_HOME` | [P]; [O] |
+| Declared plugins | Only `org.apache.tomcat.maven:tomcat7-maven-plugin:2.2` (`pom.xml:81-92`). It targets the manager URL `http://localhost:8080/manager/text` and context `/blog`, with credentials in the POM (review A7) | `tomcat7-maven-plugin` kept for deploy only, credentials from `~/.m2/settings.xml`; `cargo-maven3-plugin` 1.10.30 added for local runs | [P] |
+| Default plugins | Compiler, resources, surefire, war, install, deploy, clean and site are unpinned. They come from the default bindings of whatever Maven version runs [E24]. The IDE's embedded Maven resolved: compiler 3.15.0, resources 3.4.0, surefire 3.5.4, war 3.5.1, install and deploy 3.1.4, clean 3.2.0, site 3.12.1 | Pinned: clean 3.5.0, resources 3.5.0, compiler 3.16.0, surefire 3.6.1, war 3.5.1, install 3.2.0, deploy 3.2.0, dependency 3.11.0 | [P]; [E24] |
+| Compiler configuration | Only the `source`/`target` properties. No `release`, no `-parameters`, no lint flags | `maven.compiler.release` 8 | [P] |
+| WAR configuration | No `maven-war-plugin` section. `web.xml` exists, so the plugin's missing-`web.xml` check does not matter | Unchanged | [P]; [I] |
+| Deploy mechanism | `mvn tomcat7:deploy` / `redeploy` uploads the WAR to a running Tomcat through the manager text interface. The Tomcat side needs a manager user with the `manager-script` role | `./mvnw tomcat7:redeploy` observed to work against a Tomcat 9.0.123 manager | [P]; [O] |
+| Local run | `tomcat7:run` would embed Tomcat 7, which supports Servlet 3.0 and EL 2.2 [E1], below the descriptor's 3.1. The plugin's last release was 2.2, on 2013-11-11 [E2] | `./mvnw verify cargo:run` downloads Tomcat 9.0.123 and serves the WAR at `http://localhost:8080/blog/` | [P][E1][E2]; [O] |
+| Expected container | Not stated in the build. The 3.1 descriptor and the plugin's manager URL point to a standalone Tomcat 8 or later. Develop's `log4j2.xml:4` names `apache-tomcat-9.0.58`, so the author ran Tomcat 9.0.58 | Tomcat 9.0.123 (`pom.xml` property `tomcat.version`) | [P]; [I] |
+| Database setup | Manual: `mysql -u root -p < create.sql`. The script aborts (review F1, observed) | `compose.yaml` starts MySQL 8.4.13 on `127.0.0.1:3306` and loads `create.sql`; not run, because this machine has no Docker | [P]; [O] |
 
 ### 2.7 Tooling present or absent
 
 | Tool | State | Basis |
 |---|---|---|
-| Tests | None. There is no `src/test`. JUnit 3.8.1 is declared (`pom.xml:17-22`) but unused. `target/test-classes` is an empty directory created by the IDE | [P] |
-| Logging | None. `System.out.println` appears 4 times (`action/impl/SendPostAction.java:45-46`, `action/impl/LoginAction.java:52`, `filter/LocaleFilter.java:42`), and `printStackTrace` appears in 9 files | [P] |
+| Tests | Develop: none; there is no `src/test`, and JUnit 3.8.1 is declared (`pom.xml:17-22`) but unused. Phase 0: JUnit Jupiter 5.14.4 and 32 tests in `src/test/java` that need no database; `./mvnw clean verify` runs them | [P]; [O] |
+| Logging | Develop: Log4j 2.16.0 (`pom.xml:66-75`), 13 loggers, configured by `log4j2.xml` with a hardcoded Windows path (review H5). `printStackTrace` is gone; `System.out.println` remains once (`filter/LocaleFilter.java:42`). Phase 0: Log4j 2.26.1 with `log4j-web` | [P] |
 | Lint / format | None: no Checkstyle, SpotBugs, PMD, `.editorconfig` or formatter configuration | [P] |
 | CI | None: no `.github/`, `.gitlab-ci.yml` or `Jenkinsfile` | [P] |
-| Containers | None: no `Dockerfile`, Compose file or Tomcat `context.xml` | [P] |
-| Maven wrapper | None (`mvnw` and `.mvn/` are absent), so the Maven version is whatever is installed | [P] |
-| IDE files | Ignored, not committed. `.gitignore` lists `.classpath`, `.project`, `.vscode/`, `.settings/` and `target/` (Eclipse and VS Code) | [P] |
-| Docs | `README.md` is one line, stored as UTF-16LE with a BOM and CRLF line endings. Every other text file is UTF-8 or ASCII | [P] |
-| History | Two commits, on 2022-01-20 and 2022-01-21 (`git log`) | [P] |
+| Containers | Develop: none. Phase 0: `compose.yaml` for MySQL only, untested. No `Dockerfile` or Tomcat `context.xml` | [P] |
+| Maven wrapper | Develop: none. Phase 0: `mvnw`, `mvnw.cmd` and `.mvn/wrapper/maven-wrapper.properties` (Maven 3.9.16) | [P] |
+| IDE files | Ignored, not committed. `.gitignore` lists `.classpath`, `.project`, `.vscode/`, `.settings/` and `target/` (Eclipse and VS Code); phase 0 added the wrapper jar | [P] |
+| Docs | On develop `README.md` is one line, stored as UTF-16LE with a BOM and CRLF line endings. Phase 0 re-encoded it as UTF-8 and added a build-and-run section | [P] |
+| History | Develop: 35 commits, 2022-01-20 to 2022-01-25. `finish-blog` adds the documentation commit and the five phase 0 commits (2026-11-16) | [P] |
 
 ## 3. Runtime requirements and compatibility
 
 ### 3.1 What a machine needs today
 
-**To build:**
+**To build (develop):**
 - **A JDK 8 or newer** [P].
   - With JDK 9+ and only `source`/`target` set, `javac` compiles against the newer JDK's class library. Accidental use of post-8 APIs would then go unnoticed.
   - `maven.compiler.release` closes that gap [I][R].
@@ -281,11 +285,14 @@ No other security mechanism is part of the stack [P]:
   - Such versions fail on JDK 9+ with an XStream reflection error (MWAR-405, fixed in 3.1.0).
   - Which Maven releases bind which default plugin versions was not checked.
 
+**To build after phase 0:** a JDK 9 or newer in `JAVA_HOME` (because of `maven.compiler.release` 8) and network access to Maven Central. The wrapper downloads Maven 3.9.16, and all lifecycle plugins are pinned. Building was verified with JDK 25.0.4.1 [O]. On this machine the only JDK is the one bundled in the VS Code Java extension, which is not on `PATH`, so `JAVA_HOME` must point at it.
+
 **To run:**
 - **A container:** one implementing Servlet 3.1 to 4.0 on the `javax` namespace. In practice that is Tomcat 9.0.x (section 3.2).
 - **A JDK:** 8 or newer for the code, and 9 or newer for correct Russian labels (review B7, [E13]).
 - **A database server:** MySQL 5.6, 5.7 or 8.0, per the driver's documentation [E19].
-  - 8.4 LTS is very likely to work, but this driver does not document it (section 3.4).
+  - 8.4 LTS is not documented for this driver, but MySQL 8.4.13 works with it [O] (section 3.4).
+  - This machine has no installed MySQL and no Docker. The phase 0 run used MySQL 8.4.13; how that server was provided is not recorded in the project.
 - **The `blog` database:** created by `create.sql`, after fixing review F1.
   - The credentials are `root`/`root` (`db.properties:3-4`); changing them means rebuilding the WAR.
 - **The context path:** the app must be deployed under `/blog` (review B5).
@@ -302,7 +309,7 @@ No other security mechanism is part of the stack [P]:
 | 7.0.x | 3.0 / 2.2 / 2.2 | 6 (7 for WebSocket) | EOL 2021-03-31 | Probably, with warnings. The code needs only Servlet 3.0 features, but the descriptor says 3.1 [I, not tested]. Only relevant through `tomcat7:run` |
 | 8.0.x | 3.1 / 2.3 / 3.0 | 7 | EOL 2018-06-30 | Yes; the lowest version that matches the descriptor [I] |
 | 8.5.x | 3.1 / 2.3 / 3.0 | 7 | EOL 2024-03-31 | Yes [I] |
-| **9.0.x** | 4.0 / 2.3 / 3.0 | 8 | **Supported.** Latest 9.0.124 (2026-11-13). **Support ends 2027-03-31** | **Yes.** The only supported line that does [I] |
+| **9.0.x** | 4.0 / 2.3 / 3.0 | 8 | **Supported.** Latest 9.0.124 (2026-11-13). **Support ends 2027-03-31** | **Yes.** The only supported line that does [I]; observed on 9.0.123 [O] |
 | 9.1.x (planned) | as 9.0 | as 9.0 | Releases start shortly before 2027-03-31 and continue until **2030-12-31**. It differs from 9.0 only by dropping the APR/native connectors | Yes [I]; the app configures no connectors |
 | 10.0.x | 5.0 / 3.0 / 4.0 | 8 | EOL 2022-10-31 | **No.** The first `jakarta` version |
 | 10.1.x | 6.0 / 3.1 / 5.0 | 11 | Supported. Latest 10.1.61 (2026-10-12). No end date set | No; only after migration (section 5.2) |
@@ -333,9 +340,9 @@ No other security mechanism is part of the stack [P]:
 | 11 | Yes | Yes | 10.1 only | Oct 2027 | — |
 | 17 | Yes | Yes | Both | Oct 2027 | The Tomcat 11 floor |
 | 21 | Yes | Yes | Both | Dec 2029 | — |
-| 25 | Yes; it is also the JDK used for this check | Yes. Official `tomcat:9.0` images ship JDK 8, 11, 17, 21 and 25 variants [E28] | Both | Sep 2031 | Current LTS |
+| 25 | Yes; it is also the JDK used for this check | Yes; observed with 25.0.4.1 on Tomcat 9.0.123 [O]. Official `tomcat:9.0` images ship JDK 8, 11, 17, 21 and 25 variants [E28] | Both | Sep 2031 | Current LTS |
 
-**How "Runs" was judged.** It is inferred, not observed; nothing was run. The inference rests on:
+**How "Runs" was judged.** It is inferred, except for JDK 25 on Tomcat 9, which phase 0 observed. The inference rests on:
 - the minimum Java versions [E1];
 - the absence of JDK-internal or removed APIs in the code and its runtime libraries [P]:
   - `jdeps --jdk-internals` reports nothing for the app, Connector/J 8.0.16, jBCrypt or commons-lang3;
@@ -350,7 +357,7 @@ No other security mechanism is part of the stack [P]:
 | MySQL 5.6 | Out of support (date not checked) | Works [I] | Supported [E19] |
 | MySQL 5.7 | Oracle Sustaining Support since 2023-10-25 [E14] | Works [I]; see the charset note below | Supported [E19] |
 | MySQL 8.0 | End-of-life: Oracle Sustaining Support since 2026-04-21 [E14] | Works [I]. `utf8` is a deprecated alias of `utf8mb3` [E17] | Supported [E19] |
-| **MySQL 8.4 LTS** | Supported. LTS series get 5 years of premier and 3 years of extended support [E15] | Works [I]; nothing in the schema hits the 8.4 removals (details below the table) | Not listed, because the driver predates 8.4. Likely to work, but unverified |
+| **MySQL 8.4 LTS** | Supported. LTS series get 5 years of premier and 3 years of extended support [E15] | Works [I]; nothing in the schema hits the 8.4 removals (details below the table). On 8.4.13 the statements that F1 does not stop run, with deprecation warnings 3719, 3778 and 1681 [O] | Not listed, because the driver predates 8.4. **Works with 8.4.13** (`caching_sha2_password` over TLS) [O] |
 | MySQL 9.7 LTS | Supported; the current LTS [E14][E15] | Probably works. `utf8mb3` is still documented, but its removal is announced for "a future major release" [E17] | Not listed; unverified |
 | MySQL 26.x Innovation | Supported only until the next Innovation release [E15] | Not checked | Not listed |
 | MariaDB | Not checked | The SQL is generic MySQL dialect and should work [I] | MySQL's driver documents MySQL servers only; not checked |
@@ -379,7 +386,7 @@ No other security mechanism is part of the stack [P]:
 
 | Component | In this project | Status on 2026-11-16 | Source |
 |---|---|---|---|
-| Java SE | 8 | Temurin builds until at least Dec 2030 | [E12] |
+| Java SE | 8 (target); the phase 0 build and run used JDK 25 | Temurin builds until at least Dec 2030 | [E12] |
 | Servlet 3.1 containers | Tomcat 8.0 / 8.5 | EOL 2018-06-30 / 2024-03-31 | [E1] |
 | Tomcat 7 (used by `tomcat7:run`) | 7.0.x | EOL 2021-03-31 | [E1] |
 | `tomcat7-maven-plugin` | 2.2 | Last release 2013-11-11; nothing newer announced | [E2] |
@@ -388,13 +395,16 @@ No other security mechanism is part of the stack [P]:
 | MySQL Connector/J | 8.0.16 (released 2019-04-25) | Superseded by the 9.x and 26.x lines. The current 26.10 needs MySQL 8.4 or later | [E19][E22][E23] |
 | `utf8mb3` character set | `utf8` in `create.sql:3-4` | Deprecated. Supported for the lives of 8.0 and 8.4; removal expected | [E17] |
 | JSTL 1.2 (`javax`) | 1.2.6 | Java EE 8 generation. Jakarta's JSTL 3.0 targets Jakarta EE 10. Maintenance status of 1.2.x not checked | [E11] |
-| Maven | Not pinned | 3.10.1 and 3.9.16 current; both run on JDK 8+ | [E24] |
+| Maven | Not pinned on develop; 3.9.16 through the wrapper since phase 0 | 3.10.1 and 3.9.16 current; both run on JDK 8+ | [E24] |
+| Log4j 2 | 2.16.0 on develop; 2.26.1 since phase 0 | 2.16.0 is in range of known CVEs (review H5); 2.26.1 is the latest 2.x release | logging.apache.org |
 
 ## 4. Coherence of the stack
 
 ### 4.1 Declared spec levels versus what is supplied
 
-The m2e-resolved classpath, in Maven order [P]:
+*This section describes develop. Phase 0 removed `javaee-api` and `javax.el` and pinned the JSTL API to 1.2.7, which removes every duplicate below: its WAR holds 9 jars and no Servlet or EL API jar [O] (`doc/dependencies.md` §4).*
+
+The m2e-resolved classpath on main, in Maven order [P]; develop appends `log4j-api` 2.16.0 and `log4j-core` 2.16.0:
 1. junit 3.8.1
 2. mysql-connector-java 8.0.16
 3. protobuf-java 3.6.1
@@ -421,7 +431,7 @@ Who provides each web API:
 | JSTL | 1.2 (by URI) | 2 API copies: `javaee-api` (22 `javax.servlet.jsp.jstl` classes) and `jakarta.servlet.jsp.jstl-api` 1.2.4. The implementation is `jakarta.servlet.jsp.jstl` 1.2.6 | 3 jars | From the WAR. Tomcat deliberately does not filter `javax.servlet.jsp.jstl` [E6]. With two copies of the API classes, which one loads first is not defined [I] |
 
 **Consequences:**
-- **About 11 MB of libraries for a 0.23 MB app** [P]. The 12 runtime jars total 10,997,804 bytes. The app itself is 225,550 bytes of compiled classes and 36,476 bytes of web resources. Most of the 11 MB is one of two things:
+- **About 13 MB of libraries for a 0.3 MB app** [P]. On develop the 14 runtime jars total 13,089,261 bytes: main's 12 (10,997,804 bytes) plus `log4j-api` and `log4j-core` 2.16.0. The develop WAR built during phase 0 contained exactly these 14 [O]. The app itself is about 0.25–0.30 MB of compiled classes (246,325 bytes from `javac --release 8` without debug information) and 39,122 bytes of web resources. Most of the jars are one of two things:
   - **API that the container supplies and ignores.** Tomcat filters the Servlet, JSP, EL, WebSocket and annotation packages [E6].
   - **Code that nothing uses:**
     - the rest of `javaee-api` (JSF, JPA, JAX-RS, JMS, mail…), with its `javax.mail` and `activation` dependencies;
@@ -464,7 +474,7 @@ Who provides each web API:
 | JDBC connection | No `characterEncoding` (`db.properties:2`) | With this driver it follows `character_set_server`: safe on MySQL 8.x defaults, not on `latin1` | [E21][E18] |
 | Database and tables | `utf8` (= `utf8mb3`) with `utf8_unicode_ci` (`create.sql:3-4`) | Cyrillic is fine; emoji and other 4-byte characters are not (review F5). Deprecated | [E17] |
 | `create.sql` file | UTF-8, with Cyrillic seed text | The `mysql` client must load it as `utf8mb4` | [P]; client default [I] |
-| `README.md` | UTF-16LE with a BOM | The odd one out; some tools show it as binary | [P] |
+| `README.md` | UTF-16LE with a BOM on develop; UTF-8 since phase 0 | It was the odd one out; some tools showed it as binary | [P] |
 
 The weak links are the POST body on Tomcat 9 and a Java 8 runtime for the bundles. The next ones are the server-dependent connection charset and `utf8mb3`.
 
@@ -487,14 +497,14 @@ The weak links are the POST body on Tomcat 9 and a Java 8 runtime for the bundle
 
 ### 4.5 What the build relies on implicitly
 
-- **Plugin versions.** None of the core plugins is pinned (section 2.6), so the output depends on the installed Maven version.
-  - [R] Pin `maven-compiler-plugin`, `maven-resources-plugin`, `maven-war-plugin` and `maven-surefire-plugin` in `<pluginManagement>`.
-  - [R] Add the Maven Wrapper to fix the Maven version itself.
-- **`source`/`target` instead of `release`** (section 3.1).
-- **Classpath order.** Servlet 4.0 is first on the compile classpath only because `javaee-api` is declared before `javax.servlet-api` (`pom.xml:28-38`) [P].
-- **Transitive scopes.** Two API jars reach the WAR only through the JSTL API's POM (section 4.1) [P].
+*On develop, the first five points held; phase 0 fixed them.*
+- **Plugin versions.** None of the core plugins is pinned on develop (section 2.6), so the output depends on the installed Maven version. Phase 0 pinned them and added the Maven Wrapper.
+- **`source`/`target` instead of `release`** (section 3.1). Phase 0 uses `release` 8.
+- **Classpath order.** On develop Servlet 4.0 is first on the compile classpath only because `javaee-api` is declared before `javax.servlet-api` (`pom.xml:28-38`) [P]. Gone in phase 0.
+- **Transitive scopes.** On develop two API jars reach the WAR only through the JSTL API's POM (section 4.1) [P]. Gone in phase 0.
+- **An unused import** ties the Java code to the JSTL implementation jar at compile time (review H6) [P]. Still present.
 - **Repositories and network.** Maven Central only, implicitly [P].
-- **Context path.** Both the code and the deployment hardcode `/blog` (`pom.xml:78`, review B5) [P].
+- **Context path.** Both the code and the deployment hardcode `/blog` (`pom.xml:88` on develop; the Cargo and Tomcat plugin configurations since phase 0; review B5) [P].
 - **Welcome file.** The entry point depends on Tomcat's default welcome-file list (section 4.2) [I].
 - **Database seeding** is manual and outside Maven (`CLAUDE.md`) [P].
 
@@ -512,9 +522,9 @@ The options below concern the platform. The functional fixes in review §3 (Stag
 
 **What it requires:**
 - **Container and JDK:** Tomcat 9.0.124, or whichever 9.0.x is current, on JDK 21 or 25 [E1][E28]. No code change.
-- **POM:**
+- **POM** (all **done in phase 0**):
   - Drop `javaee-api` and `javax.el`.
-  - Exclude `jakarta.servlet-api` and `jakarta.el-api` from the JSTL dependency (section 4.1).
+  - Exclude `jakarta.servlet-api` and `jakarta.el-api` from the JSTL dependency (section 4.1); phase 0 pinned the JSTL API to 1.2.7 instead, which has the same effect.
   - Pin the default plugins.
   - Replace `source`/`target` with `maven.compiler.release`.
 - **`web.xml`:**
@@ -541,7 +551,8 @@ The options below concern the platform. The functional fixes in review §3 (Stag
 ### 5.2 Migrate to Jakarta EE (Tomcat 10.1 or 11)
 
 **What must change in this code:**
-- **Java:** 43 import lines in 17 files, `javax.servlet` → `jakarta.servlet` (section 2.2). Nothing else in the Java code touches a Java EE API [P].
+- **Java:** 58 import lines in 19 files, `javax.servlet` → `jakarta.servlet` (section 2.2). Nothing else in the Java code touches a Java EE API [P]. Delete the unused import of the JSTL jar's shaded Xalan class first (review H6).
+- **Logging:** `log4j-web` → `log4j-jakarta-web`.
 - **POM:**
   - `jakarta.servlet:jakarta.servlet-api` as `provided`: Servlet 6.0 for Tomcat 10.1, 6.1 for Tomcat 11.
   - The JSTL 3.0 API and implementation instead of 1.2.6.
@@ -584,35 +595,23 @@ The options below concern the platform. The functional fixes in review §3 (Stag
 
 | Option | What it needs | Fit |
 |---|---|---|
-| Docker Compose, MySQL only | The `mysql:8.4` image [E28]. `create.sql` mounted into `/docker-entrypoint-initdb.d`, which the image runs on first start [E28]. Port 3306 published, so the `localhost` URL in `db.properties` works unchanged | A good first step. It needs review F1 fixed, or the init script fails on first start [I] |
+| Docker Compose, MySQL only | The `mysql:8.4` image [E28]. `create.sql` mounted into `/docker-entrypoint-initdb.d`, which the image runs on first start [E28]. Port 3306 published, so the `localhost` URL in `db.properties` works unchanged | **Added in phase 0** as `compose.yaml` (`mysql:8.4.13`, port bound to `127.0.0.1`), but not run: this machine has no Docker. It needs review F1 fixed, or the init script fails on first start [I] |
 | Docker Compose, MySQL and Tomcat | In addition, an official `tomcat:9.0` image with a JDK 21 or 25 variant [E28], with the WAR mounted into `webapps/` | Needs review H3 first: the JDBC URL must name the database container instead of `localhost`, so the configuration has to live outside the WAR |
-| Cargo Maven plugin, container `tomcat9x` | `cargo-maven3-plugin` downloads and runs a real Tomcat 9 from Maven. Cargo tests with Tomcat 9.0.123 and needs Java 8+ [E27] | Closest to production with nothing to install; one plugin block, then `mvn cargo:run` |
+| Cargo Maven plugin, container `tomcat9x` | `cargo-maven3-plugin` downloads and runs a real Tomcat 9 from Maven. Cargo tests with Tomcat 9.0.123 and needs Java 8+ [E27] | Closest to production with nothing to install. **Added in phase 0**: `./mvnw verify cargo:run` serves the app on Tomcat 9.0.123 at `http://localhost:8080/blog/` [O] |
 | Jetty `ee8` Maven plugin | `jetty-ee8-maven-plugin` (Jetty 12.x) runs straight from `src/main/webapp` and `target/classes`, without a WAR [E26]. Maven must run on Java 17+ | Fastest edit-and-reload loop, but a different container from production (class loading, JSP setup). The artifact name is documented; its `org.eclipse.jetty.ee8` groupId is inferred from the documented `ee11` example |
 | `tomcat7:run` | Already declared | Not recommended: it embeds Tomcat 7 (Servlet 3.0, EOL 2021) [E1] |
 
-A minimal Compose sketch for the first row (untested) [R]:
-
-```yaml
-services:
-  db:
-    image: mysql:8.4
-    environment:
-      MYSQL_ROOT_PASSWORD: root        # matches db.properties; replace once review H3/A7 are fixed
-    ports:
-      - "3306:3306"
-    volumes:
-      - ./src/main/resources/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
-```
+The Compose sketch that stood here was implemented in phase 0 as `compose.yaml` (with a named data volume and a health check); it is untested.
 
 ### 5.5 Recommended path
 
 1. **Now: platform hygiene on `javax`** (section 5.1), done together with review Stages 1–2.
-   - Tomcat 9.0.x on JDK 21 or 25.
-   - MySQL 8.4 LTS with `utf8mb4`.
-   - A cleaned POM: the exclusions, pinned plugins and the Maven Wrapper.
-   - `web.xml` 4.0 with UTF-8 request and response encoding.
-   - Explicit UTC time zones.
-   - Compose for MySQL, and Cargo `tomcat9x` for the app.
+   - Tomcat 9.0.x on JDK 21 or 25 — **done in phase 0** for local runs (Tomcat 9.0.123, JDK 25).
+   - MySQL 8.4 LTS — **observed to work** with the current driver; `utf8mb4` still to do.
+   - A cleaned POM: the exclusions, pinned plugins and the Maven Wrapper — **done in phase 0**.
+   - `web.xml` 4.0 with UTF-8 request and response encoding — still to do.
+   - Explicit UTC time zones — still to do.
+   - Compose for MySQL, and Cargo `tomcat9x` for the app — **done in phase 0** (Compose untested).
 
    *Why:* the app does not work yet (review §1) and has no tests, so the first goal is a reproducible environment that matches production. None of these steps touches Java code.
 2. **Then the driver upgrade,** after review D2, to a Connector/J that supports MySQL 8.4 (see `doc/dependencies.md`).
@@ -638,49 +637,34 @@ services:
 - **No JavaScript build chain** for the front end: there is no JavaScript to build. If the Google Fonts request matters (offline use, privacy), self-host the font files instead.
 - **No Java 8 runtime,** even while staying on Tomcat 9. Java 8 still gets builds, but it is the cause of B7 and it blocks Tomcat 10.1 and 11.
 
-## 6. Notes on the existing documents
+## 6. Notes on the existing documents (applied)
 
-- **Review H1, the fix.** "Remove both" (`javaee-api` and `javax.el`) still leaves two API jars in the WAR, and Servlet 4.0 on the compile classpath.
-  - `jakarta.servlet.jsp.jstl-api` 1.2.4 brings `jakarta.servlet-api` 4.0.2 and `jakarta.el-api` 3.0.2 at compile scope. This is in its POM, and both jars appear in the IDE's resolved classpath.
-  - The fix therefore also needs exclusions.
-  - H1's figures for `javaee-api` (2 MB, 2,405 entries) are right. It also brings `javax.mail` 1.6.2 and `activation` 1.1, another 0.7 MB.
-- **Review H1, the open question** ("which EL implementation Tomcat ends up using was not verified").
-  - Tomcat 9 always loads `javax.el` from the container; this was checked in its class-loader source.
-  - The bundled Glassfish jar has no service entry.
-  - So Tomcat's own implementation is almost certainly used (section 4.1); this was not run.
-- **Review B2.** Correct for Tomcat 9, with two refinements:
-  - It affects POST bodies only. GET query strings are decoded as UTF-8 by default [E9].
-  - It is specific to Tomcat 9 and earlier. Tomcat 10+ sets UTF-8 request encoding in its default `conf/web.xml` [E7].
-- **Review H3.** Its "depends on the MySQL server's settings" can now be made precise:
-  - With Connector/J 8.0.25 or earlier, the connection charset follows `character_set_server`, which is `utf8mb4` by default on MySQL 8.x [E21][E18].
-  - Before 8.0.23, an unrecognised server time zone prevents connecting at all [E20].
-- **Review §5,** "CSS was only checked for external references (there are none)". This is true of the two CSS files. However, every page loads Google Fonts through the `style.html` prelude (`style.html:1-3`). `doc/features.md` already notes this.
-- **`doc/arch.md` §1,** "Java 8, Servlet 3.1, JSP 2.3 + JSTL". These are the declared levels. The code needs only:
-  - Servlet 3.0, and only for the descriptor; the Java code calls Servlet 2.x methods;
-  - JSP 2.1 and EL 2.1 (section 2.2).
-
-  JSP 2.3 appears only as the version of a `provided` API jar.
-- **`doc/features.md` §8,** "Maven, Java, Tomcat and MySQL are not installed here". A JDK is present: Temurin 25.0.4.1 inside the VS Code Java extension, just not on PATH.
-- No other statement about the stack in `CLAUDE.md`, `doc/arch.md`, `doc/review.md` or `doc/features.md` was found to be wrong.
+This section listed corrections to the other documents. All were applied during the reconciliation with develop on 2026-11-16:
+- **Review H1, the fix:** H1 now says that the JSTL API also has to be pinned to 1.2.7 or excluded, and gives the `javax.mail`/`activation` addition. Phase 0 implemented exactly that.
+- **Review H1, the open question:** H1 now records that Tomcat 9 uses its own EL implementation (read from Tomcat's source).
+- **Review B2:** now limited to POST bodies on Tomcat 9 and earlier. Observed for a Cyrillic login [O].
+- **Review H3:** now states the character-set and time-zone behaviour of Connector/J 8.0.16 precisely.
+- **Review §5:** now mentions that every page loads Google Fonts through the prelude.
+- **`doc/arch.md` §1:** now gives the levels the code actually needs (Servlet 3.0 for the descriptor, JSP 2.1, EL 2.1).
+- **`doc/features.md` §8:** now mentions the JDK bundled in the VS Code Java extension.
 
 ## 7. Not verified
 
-- **Nothing was deployed or run.** These are therefore inferred:
-  - container start-up and JSP compilation;
-  - the class-loading outcome on Tomcat 9 and on Tomcat 10+;
-  - which EL implementation is chosen;
-  - the response charsets;
-  - every "runs on" cell in section 3.
-- **The WAR was not built.** Its content is derived from the IDE's resolved classpath and Maven's scope rules, not from a listing of `WEB-INF/lib`.
-- **Untested server combinations.** Connector/J 8.0.16 was not tested against MySQL 8.4, 9.7, 26.x or MariaDB, and MySQL does not document those combinations.
-- **Tomcat details.** How Tomcat 7 handles a 3.1 descriptor, and the exact manager role that `tomcat7:deploy` needs.
+- **What was run.** The phase 0 work ran one combination: Tomcat 9.0.123 (Cargo), JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16 [O]. On it, the container started, the JSPs compiled and the pages rendered. Still inferred:
+  - every other "runs on" cell in section 3, including Tomcat 10+;
+  - which EL implementation Tomcat chooses (read from its source);
+  - the response charsets beyond what the pages showed.
+- **The WAR.** On develop it holds 14 jars and after phase 0 9, both seen in built WARs [O]; `doc/dependencies.md` §4 lists them.
+- **Untested server combinations.** Connector/J 8.0.16 was not tested against MySQL 9.7, 26.x or MariaDB, and MySQL does not document those combinations.
+- **Tomcat details.** How Tomcat 7 handles a 3.1 descriptor. (The `manager-script` role for `tomcat7:redeploy` worked against Tomcat 9.0.123 [O].)
+- **Docker.** `compose.yaml` was never run; this machine has no Docker.
 - **MySQL details.** MySQL 5.7's default character set, and MySQL 5.6's end-of-life date.
 - **Maven defaults.** Which Maven release binds which default plugin versions. Only the versions m2e resolved here were observed.
 - **Jetty.** The `groupId` of the Jetty `ee8` Maven plugin (inferred from the documented `ee11` pattern), and whether its JSP support works for this app.
 - **Sources that refused the request (HTTP 403):**
   - Oracle's Java SE support roadmap. JDK support dates here are Eclipse Temurin's only.
   - Two Oracle blog posts on MySQL's release model. MySQL facts come from the MySQL reference manual and the EOL notice instead.
-- **Docker init behaviour.** Whether the MySQL image's init step stops at the first SQL error. This is expected given review F1, but was not checked.
+- **Docker init behaviour.** Whether the MySQL image's init step stops at the first SQL error. This is expected given review F1 (the `mysql` client stops at line 118 [O]), but the image was not run.
 - **Google Fonts.** Licensing and privacy implications were not assessed.
 
 ## 8. Sources

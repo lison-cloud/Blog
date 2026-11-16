@@ -1,13 +1,14 @@
 # Architecture review: Blog (`by.bsuir:blog`)
 
-*Reviewed on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars. Nothing was built or run. `doc/arch.md` describes the architecture this review assesses; section 4 lists corrections to it.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
 
 **Path conventions.**
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
 - `webapp/` means `src/main/webapp/`.
-- `create.sql` and `db.properties` are in `src/main/resources/`.
+- `create.sql`, `db.properties` and `log4j2.xml` are in `src/main/resources/`.
+- `pom.xml` line numbers refer to the develop POM (`git show 28e5c76:pom.xml`), i.e. the state at the start of phase 0. Section H says what the phase 0 POM (commit 3f4978e) changed.
 - "Verified in bytecode" means the exact dependency jar from `~/.m2` was disassembled with `javap`, using the JDK bundled in the VS Code Java extension.
-- Nothing was built or run, and no file was created or changed during the review.
+- No project file other than the documents was created or changed by the review. For the reconciliation, the develop sources were compiled with `javac --release 8` (and 11, 17, 21, 25) into a scratch directory outside the project.
 
 ## 1. Overall assessment
 
@@ -16,15 +17,15 @@ The layering is sound for a project of this size:
 - services, and repositories behind interfaces;
 - a persistence library that really is independent of the domain (nothing in `mapper` imports from outside it).
 
-The problems sit below that diagram. As shipped, the core loop does not work:
+The problems sit below that diagram. On develop the core loop still does not work:
 - The seed script aborts before inserting any posts.
-- No account can log in. Registration stores a bcrypt salt instead of a hash, and the seeded admin's plaintext password makes login throw a 500.
-- Posts cannot be created, because `sendPost` is a stub.
-- Registration is the only write path reachable from the UI. Several of the unreachable ones fail the first time they are called.
+- No account can log in. Registration stores a bcrypt salt instead of a hash, and the seeded admin's plaintext password makes login throw a 500. Logging in with an unknown email is now a 500 as well (B10).
+- No account can be created through the UI: the sign-up form sends `login`, but the action now reads `userLogin`, so every submission fails with "Invalid data" (B8).
+- Develop added three write paths: sign-up, a post editor that really saves posts, and a comment form. They are reachable only with a session login, which today can be obtained only through a hand-made sign-up request. Each of them has defects of its own (B11, F2, F6).
 
 The three things that matter most:
-1. **Identity is a session string that a failed sign-up still sets.** Anyone can become any existing user by "registering" with that user's login. Every planned write feature would inherit this, so it must be fixed first.
-2. **The hand-written connection pool and query executor are the main operational risk.**
+1. **Identity is still a session string with no protection around it.** Develop closed the worst hole (A1: a failed sign-up no longer logs you in as the requested login). But the session still holds a login string, the session id is never rotated, every action accepts GET, there are no CSRF tokens, and roles are never checked: any logged-in account can now publish (A3–A5). `AuthenticationFilter` was added but is an empty class that is not declared anywhere (A10).
+2. **The hand-written connection pool and query executor are the main operational risk.** Develop did not touch them.
    - A connection the server has dropped (restart, network blip, 8-hour idle timeout) leaks from the pool permanently.
    - After ten such leaks, every request blocks forever.
    - The executor also has no way to run two statements in one transaction.
@@ -36,95 +37,140 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 
 ## 2. Findings
 
+**Status on develop.** Each finding carries a line "On develop" with one of: *unchanged*, *fixed*, *partly fixed*, *changed in form* (still a problem, different lines or behaviour), *no longer applicable*, or *new*.
+
+| Status | Findings |
+|---|---|
+| Fixed | A1, B3 |
+| Partly fixed | A4, A5, B7, F3, F4, H4 |
+| Changed in form | B1, B6, C4, D2, D4, E3, E4, E6, F2 |
+| Unchanged (line references updated where code moved) | A2, A3, A6, A7, A8, A9, B2, B4, B5, C1, C2, C3, C5, D1, D3, D5, D6, D7, E1, E2, E5, F1, F5, G1, H1, H2, H3 |
+| New on develop | A10, B8, B9, B10, B11, F6, H5, H6 |
+
+**Observed at runtime (2026-11-16, phase 0):** A1 (fixed), A2, A3, A4, A5, A6, B1, B2, B3 (fixed), B4, B7 (raw timestamps; Russian UI fine on JDK 25), B8, B9, B10, C1 (in part), C3, C5, D2, F1, F2, F3 (the insert), F5 (deprecation warnings) and H5 (the log path). The others are still read from the code.
+
+**Changed by phase 0** (build commits on `finish-blog`, after develop; no Java code changed):
+
+| Finding | After phase 0 |
+|---|---|
+| H1 | Fixed: `javaee-api` and `javax.el` removed and the JSTL API pinned to 1.2.7; `WEB-INF/lib` holds no Servlet or EL API jar (observed) |
+| H2 | Partly fixed: commons-lang3 3.21.0, JUnit 3 replaced by JUnit Jupiter 5.14.4; the driver stays at 8.0.16 (now `runtime` scope) until phase 2 |
+| H4 | Partly fixed: 32 JUnit 5 tests (criteria SQL, `QueryUtils`, `PredicateImpl`, `ValidationUtil`), no database needed |
+| H5 | Partly fixed: Log4j 2.26.1 with `log4j-web`; the Windows log path remains |
+| A7 | Partly fixed: the Tomcat manager credentials left the POM; `db.properties` still uses `root`/`root` |
+
 ### A. Authentication, identity, security
 
 **A1. A failed sign-up still logs you in as the requested login, which allows account impersonation.** *Defect, high.*
-- **Evidence:**
-  - `action/impl/SignInAction.java:63-70` catches the service exception, then always runs `session.setAttribute("login", user.getLogin())`.
-  - Registering an existing login fails at the database (`create.sql:25`, `u_login ... UNIQUE`), via `UserServiceImpl.java:159`, as a `UserServiceException` that is caught.
-  - The session `login` is the only identity check (`UserHomeAction.java:40`, `navbar.jspf:26`).
-- **Trigger:** while logged out, send `?action=signin&login=admin&email=any@x&password=x`. You are now "admin".
-- **Consequence:**
-  - Today little trusts `login` yet, so the damage is limited.
-  - Every planned write feature (posts, comments, profile settings) would act as the victim.
-  - Each attempt also leaves an orphan `user_info` row, because the two inserts at `UserServiceImpl.java:157-159` are not in one transaction.
-- **Fix:**
-  - Set the session only on success.
-  - On failure, set `signin_failure`. `signin.jsp:36` already reads it, but nothing sets it today.
-  - Store the user id rather than the login, and rotate the session id.
+- **On develop: fixed.** `SignInAction.java:61-79` sets the session only when `registrate` returns a user. `UserServiceImpl.save` checks first whether the email or login is already taken (`UserServiceImpl.java:166-167,180-191`) and returns `false`, so `registrate` returns an empty `Optional` (`:103`) and the action sets `signin_failure` with "user with that email|login exists" (`SignInAction.java:72-76`).
+- **Observed (2026-11-16):** signing up with a taken login shows the message, does not log the user in, and leaves no orphan `user_info` row.
+- **What remains, tracked elsewhere:**
+  - the session still stores the login, not the user id, and the id is not rotated (A5);
+  - the uniqueness check and the insert are not atomic: a concurrent registration of the same login fails at the database (`create.sql:24-25`), which now ends in HTTP 500 (B10) rather than in a login;
+  - the two inserts (`UserServiceImpl.java:171-173`) are still not in one transaction (C4), but because taken logins are now rejected before any insert, an orphan `user_info` row needs a later database failure.
+- *Original evidence on main:* `SignInAction` caught the service exception and then always ran `session.setAttribute("login", …)`; sending `?action=signin&login=admin&email=any@x&password=x` made you "admin".
 
 **A2. No account can log in.** *Defect, high.*
+- **On develop: unchanged.**
 - **Registered users:**
   - `service/util/impl/AuthenticationUtilImpl.java:31-33` returns `BCrypt.gensalt(...)` and ignores the password.
-  - `checkpw` compares a 60-character hash with the stored 29-character salt. The lengths differ, so it is false for every password (verified in jbcrypt-0.4 bytecode).
-- **Seeded admin:**
+  - `checkpw` compares a 60-character hash with the stored 29-character salt. The lengths differ, so it is false for every password (verified in jbcrypt-0.4 bytecode). On develop the user sees "Wrong password or login" (`LoginAction.java:66-69`).
+- **Seeded admin, first reason:**
   - `create.sql:102-103` stores the plaintext `'a23er54'`.
   - `BCrypt.hashpw` throws `IllegalArgumentException("Invalid salt version")` for anything not starting with `$2` (verified in bytecode).
-  - That call (`UserServiceImpl.java:71`) is outside the try, and `LoginAction.java:70` catches only checked exceptions.
+  - That call (`UserServiceImpl.java:76`, via `AuthenticationUtilImpl.java:27`) is outside the try, and `LoginAction.java:58,62` catches only checked exceptions.
   - Result: HTTP 500 with a stack trace for `noadmin@yandex.com` and any password.
+- **Seeded admin, second reason:** even with a correct bcrypt hash, `authenticate` ends in `convertToUser` (`UserServiceImpl.java:81`). That loads `user_info` by the admin's `u_ui_id`, which is NULL (`create.sql:22,102-103`) and is read as 0 (D2). `UserInfoServiceImpl.java:39` rejects 0, so `convertToUser` throws `UserServiceException` (`UserServiceImpl.java:128-130`) and the login ends in HTTP 500 (B10). The seed must also give the admin a `user_info` row.
 - **Also affected:** the commented-out seed users at `create.sql:104-109` have plaintext passwords too.
+- **Observed (2026-11-16):** after a sign-up, `u_passwordHash` holds a 29-character `$2a$10$…` salt; that user gets "Wrong password or login" with the right password; logging in as the admin is HTTP 500 with `IllegalArgumentException: Invalid salt version`. After a real bcrypt hash was written into the database by hand, the same user could log in, so A2 is the only blocker for a user that has a `user_info` row.
 - **Fix:**
   - Use `BCrypt.hashpw(passwd, BCrypt.gensalt(12))`.
-  - Seed real bcrypt hashes.
+  - Seed real `$2a$` bcrypt hashes (jBCrypt 0.4 rejects `$2b$`/`$2y$`; `doc/dependencies.md` §8) and a `user_info` row for every seeded user.
   - Treat `IllegalArgumentException` from `checkpw` as a failed login.
 
 **A3. A GET sign-up plus one unescaped expression gives reflected XSS.** *Defect, medium.*
+- **On develop: unchanged in substance; the parameter and the limits changed.**
 - **Evidence:**
   - `webapp/WEB-INF/fragment/navbar.jspf:30` prints `${login}` raw. Every other user-controlled output was checked; they all go through `c:out`.
   - `Controller.java:33` overrides `service()`, so every action accepts GET.
-  - `SignInAction.java:49-70` stores the `login` parameter in the session.
-- **Trigger:** send a logged-out victim to `/blog/controller?action=signin&email=a@b&password=x&login=<script>…</script>`. Every page then runs the script for the rest of that session.
-- **Limits:** the cookie is HttpOnly (`web.xml:8`) and the victim must be logged out. It is still attacker script on the site's origin, for example a fake login form.
+  - `SignInAction.java:58,78` reads the login from the `userLogin` parameter and stores it in the session when the registration succeeds.
+- **Trigger:** send a victim to `/blog/controller?action=signin&email=<fresh>@x&password=x&userLogin=<script>…</script>`, with an email and login that are not yet taken. The request creates a throwaway account and logs the victim in as it, and every page then runs the script for the rest of that session.
+- **Observed (2026-11-16):** a GET sign-up with `userLogin=<b>bold</b>` logged in, and the navbar rendered the markup.
+- **Limits:**
+  - The cookie is HttpOnly (`web.xml:8`).
+  - Each use creates an account, so the email and login must be fresh each time.
+  - The victim no longer needs to be logged out: the "already logged in" guard at `SignInAction.java:48` checks the session attribute `userLogin`, which nothing sets, so it never fires.
+  - It is still attacker script on the site's origin, for example a fake login form.
 - **Fix:**
   - Use `c:out` in the navbar.
   - Accept POST only for actions that change state.
   - Validate the characters allowed in a login.
 
-**A4. There is no authorization; roles are stored but never checked.** *Weakness now; a defect once `sendPost` writes.*
-- Nothing outside `UserServiceImpl` reads a role.
-- `writePost` and `sendPost` are reachable without logging in (`ActionFactoryImpl.java:38-39`).
-- **Fix:** declare a required role per action and check it in the controller or a filter.
+**A4. There is no authorization; roles are stored but never checked.** *Weakness; a defect now that `sendPost` writes.*
+- **On develop: partly fixed** (authentication checks in two actions; still no authorization).
+- `SendPostAction.java:57-61` now redirects to `/blog` when there is no session login, and `UserPostAction.java:66-69` shows unpublished posts only to their author.
+- Nothing outside `UserServiceImpl` reads a role, so **any logged-in account can publish posts** (`SendPostAction.java:94`).
+- `writePost` still shows the editor without a login (`WritePostAction.java:34-37`).
+- `sendComment` does not check the login at all (`SendCommentAction.java:44`). An anonymous POST is stopped only because `pc_u_login` is non-nullable in the metadata (`metadata/impl/PostCommentEntityMetadata.java:30-31`), which ends in a `NullPointerException` and HTTP 500.
+- **Observed (2026-11-16):** `writePost` opens without a login; an anonymous `sendPost` redirects without saving; an anonymous POST to `sendComment` is HTTP 500 with the NPE "Field is null pc_u_login".
+- **Fix:** declare a required role per action and check it in the controller or a filter (see A10).
 
-**A5. State-changing GETs, no CSRF tokens, no session-id rotation, no logout.** *Weakness.*
+**A5. State-changing GETs, no CSRF tokens, no session-id rotation.** *Weakness.*
+- **On develop: partly fixed** (a logout action exists).
 - `Controller.java:33` handles every HTTP method.
-- The forms carry no token (`login.jsp:26`, `signin.jsp:27`, `postWrite.jsp:24`).
-- Nothing calls `changeSessionId()` or `invalidate()`.
-- Login CSRF works today; post and comment CSRF will work once those features exist.
+- The forms carry no token (`login.jsp:23`, `signin.jsp:24`, `postWrite.jsp:18-20`, `postDetail.jsp:61-64`).
+- Nothing calls `changeSessionId()`. **Observed (2026-11-16):** the session id is the same before and after logging in.
+- **New on develop:** `LogoutAction.java:29-35` invalidates the session (observed), linked from the navbar (`navbar.jspf:33-36`). It is a GET link, so a third-party page can log a user out.
+- Login CSRF works today; post and comment CSRF work now that those features exist.
 - Cookie-only session tracking (`web.xml:10`) makes session fixation harder but not impossible.
 - **Fix:**
-  - Accept POST only for actions that change state.
+  - Accept POST only for actions that change state, logout included.
   - Check a per-session token on POSTs.
-  - Call `request.changeSessionId()` on login and sign-up, and add a logout action.
+  - Call `request.changeSessionId()` on login and sign-up.
 
-**A6. Stack traces reach the client.** *Weakness.* `web.xml` has no `<error-page>`. Unchecked exceptions escape (see B1), so Tomcat's default error report shows the stack trace and the server version.
+**A6. Stack traces reach the client.** *Weakness.* **On develop: unchanged; more paths reach it** (B1, B10). `web.xml` has no `<error-page>`. Unchecked exceptions escape, so Tomcat's default error report shows the stack trace and the server version. **Observed (2026-11-16):** with no database running, `GET /blog/controller` is HTTP 500 "cannot init repository" (`Controller.java:27`) with the stack trace and the Tomcat version.
 
 **A7. Credentials and privileges in the repository.** *Weakness.*
+- **On develop: unchanged; the POM lines moved. After phase 0: partly fixed.**
 - **Evidence:**
   - `db.properties:3-4` connects as MySQL `root`/`root`.
-  - `pom.xml:79-80` commits the Tomcat manager credentials.
+  - `pom.xml:89-90` (develop) commits the Tomcat manager credentials. They override any `settings.xml` entry for the `<server>` named at `pom.xml:87` (`doc/dependencies.md` P1). Phase 0 (3f4978e) removed them; the plugin now takes them from `~/.m2/settings.xml`.
 - **Fix:**
   - Create an application user that can only read and change data.
   - Take credentials from a Tomcat JNDI resource, Maven `settings.xml`, or the environment.
 
 **A8. The password hash travels into the view model.** *Weakness.*
-- `dto/User.java:12` has a `hashPassword` field. It is filled at `UserServiceImpl.java:112` and put in request scope (`UserProfileAction.java:53`, `UserHomeAction.java:54`, and others).
+- **On develop: unchanged; lines moved.**
+- `dto/User.java:12` has a `hashPassword` field. It is filled at `UserServiceImpl.java:124` and put in request scope (`UserProfileAction.java:59`, `UserHomeAction.java:59`, `UserPostAction.java:76`, `UserCommentAction.java:67`).
 - `User.toString()` (`dto/User.java:80`) and `UserEntity.toString()` (`entities/UserEntity.java:69`) both include it.
 - It is not rendered today.
 - **Fix:** keep the hash on the entity only.
 
-**A9. Minor.**
+**A9. Minor.** **On develop: unchanged.**
 - `AuthenticationUtilImpl.java:19` uses `SecureRandom.getInstanceStrong()`. On Linux this reads the blocking `/dev/random` and can stall sign-ups on kernels older than 5.6.
 - Validation only checks for non-empty values (`ValidationUtil.java:23-34`).
 
-*No SQL injection found.* Every value is bound with `setObject` (`QueryExecutorImpl.java:130-138`), and column names come from code constants checked by `Table.getColumn`.
+**A10. `AuthenticationFilter` is an empty class that is not declared.** *New on develop. Gap; a defect if it is mapped as written.*
+- `filter/AuthenticationFilter.java:18-21`: `doFilter` has an empty body, and `init`/`destroy` do nothing.
+- `web.xml:42-50` declares only `localeFilter`, so the class is never instantiated and protects nothing.
+- **Inferred:** if it were mapped as written, every request through it would get an empty response, because it never calls `chain.doFilter`.
+- **Fix:** implement it as the central role check of A4 (with a per-action required role), or delete it.
+
+*No SQL injection found.* Every value is bound with `setObject` (`QueryExecutorImpl.java:130-138`), including in the raw SQL added on develop. Column and table names are never taken from input: criteria queries check them with `Table.getColumn`, and the 11 raw SQL statements spell them as string literals in the code (`doc/naming.md` §5.4).
 
 ### B. Web tier
 
 **B1. Many ordinary requests end in HTTP 500.** *Defect.*
-- **Unknown action:** `ActionFactoryImpl.java:49` returns null, and `Controller.java:36` throws an NPE. The navbar itself links to two such actions: `latestPost` (`navbar.jspf:5`) and `changeProfileSettings` (`:34`).
+- **On develop: changed in form.** One cause was fixed, one link was fixed, and new causes appeared.
+- **Observed (2026-11-16):** "Feed" (`latestPost`) is HTTP 200; an unknown action and "Profile settings" (`changeSettings`) are HTTP 500 with the NPE "action is null"; an unknown post slug is HTTP 200 with the no-posts text.
+- **Unknown action:** `ActionFactoryImpl.java:54` returns null, and `Controller.java:36` throws an NPE.
+  - Fixed on develop: the navbar's `latestPost` link is now registered (`ActionFactoryImpl.java:34`, mapped to `DefaultAction`).
+  - Still broken: "Profile settings" now links to `changeSettings` (`navbar.jspf:38-43`), which is not registered.
 - **Unchecked exceptions bypass the checked-exception handling:**
-  - `Optional.get()` at `PostServiceImpl.java:121` throws for any unknown `postSlug`. With the current seed that is every slug. Neither `:127` nor `PostDetailAction.java:49` catches it.
-  - `CriteriaInsertImpl.java:82-83` throws `NullPointerException` for a null non-nullable field. A sign-up without an `email` parameter gets a 500, after the `user_info` row was already inserted.
+  - Fixed on develop: an unknown `postSlug` no longer throws. `PostServiceImpl.getBySlug` returns an empty `Optional` (`:164-166`), and `PostDetailAction.java:56-57` forwards to `main.jsp`, which shows the generic error text (B6).
+  - New on develop: seven actions dereference a null `Optional` after logging a checked exception (B10). This makes an unknown email at login, any unknown or broken user login on the profile pages, and the admin's profile return HTTP 500.
+  - New on develop: `SendPostAction.java:100-102` and `SendCommentAction.java:60-62` turn every non-validation exception into a `RuntimeException`. A duplicate post title or slug, and a second comment by the same user (F2), therefore end in HTTP 500.
+  - `CriteriaInsertImpl.java:82-83` still throws `NullPointerException` for a null non-nullable field. On develop the example is an anonymous POST to `sendComment` (A4), or a post submitted without a `slug` parameter. (The old example, a sign-up without `email`, now fails validation instead.)
   - BCrypt's `IllegalArgumentException` (see A2).
 - **Fix:**
   - Map a null action to 404 or the default action.
@@ -132,120 +178,175 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Add `<error-page>` entries.
 
 **B2. Form input is decoded as ISO-8859-1.** *Defect. Follows from the Servlet spec default; not run.*
+- **On develop: unchanged, and it now affects post and comment text.**
 - Nothing calls `request.setCharacterEncoding("UTF-8")`.
 - `LocaleFilter.java:33` reads a parameter first, which locks in the default encoding for that request.
-- Browsers send UTF-8 form bodies without a charset, so a Cyrillic login (and, later, post text) is stored garbled. This app has a Russian locale and Russian seed content.
-- **Fix:** add a small encoding filter (or Tomcat's `SetCharacterEncodingFilter`) mapped before `LocaleFilter`.
+- It affects POST bodies only: Tomcat decodes GET query strings as UTF-8 by default. It is specific to Tomcat 9 and earlier; Tomcat 10+ sets UTF-8 request encoding in its default `conf/web.xml` (`doc/stack.md` §4.3).
+- Browsers send UTF-8 form bodies without a charset, so on Tomcat 9 a Cyrillic login, post or comment is stored garbled. This app has a Russian locale and Russian seed content. **Observed (2026-11-16):** a Cyrillic login submitted through a form was stored as mojibake, while Cyrillic text already in the database rendered correctly.
+- **Fix:** add a small encoding filter (or Tomcat's `SetCharacterEncodingFilter`) mapped before `LocaleFilter`, or a Servlet 4.0 `web.xml` with `<request-character-encoding>`.
 
 **B3. Links on the user-comments page are broken.** *Defect.*
-- `PostServiceImpl.java:84-87` builds `Post` objects with only the title and comments.
-- `userComment.jsp:17` therefore links with an empty `postSlug`.
-- `PostDetailAction.java:42-43` sends that to `main.jsp` with no posts.
+- **On develop: fixed.** `PostServiceImpl.getWithUserComment` now sets the slug as well as the title (`PostServiceImpl.java:108-110`), so the links at `userComment.jsp:17` work (observed 2026-11-16).
+- The page still repeats a post once per comment and has no empty state (F2, `doc/features.md` U11).
 
-**B4. Every page renders in quirks mode.** *Defect, low.*
+**B4. Every page renders in quirks mode.** *Defect, low.* **On develop: unchanged.**
 - The `style.html` prelude (`web.xml:19`) outputs `<link>` tags before the `<!DOCTYPE html>`. The doctype comes from `base.tag:6`, `login.jsp:3` and `signin.jsp:3`.
 - Under HTML parsing rules, content before the doctype switches the browser to quirks mode.
-- **Fix:** move the stylesheet links into the `<head>` in `base.tag`.
+- **Observed (2026-11-16):** the HTML starts with the `<link>` tags before `<!DOCTYPE html>`, and the `css/style.css` that `base.tag:10-11` links is a 404.
+- **Fix:** move the stylesheet links into the `<head>` in `base.tag`, and drop the `style.css` link.
 
-**B5. The redirect convention hardcodes the `/blog` context path.** *Weakness.*
+**B5. The redirect convention hardcodes the `/blog` context path.** *Weakness.* **On develop: unchanged; used more.**
 - `Controller.java:37-41` redirects whenever a view string starts with `/blog`.
-- Actions return the literal `"/blog"` (`LoginAction.java:45,63`, `SignInAction.java:46,72`).
+- Actions return the literal `"/blog"` 7 times (`LoginAction.java:73`, `LogoutAction.java:34`, `SignInAction.java:49,79`, `SendPostAction.java:60,105`, `SendCommentAction.java:65`).
 - Redirects break under any other context path. Going to `/blog` also costs an extra hop (`index.jsp` then `c:redirect`).
 - **Fix:** return a small result object (forward or redirect) and build URLs with `request.getContextPath()`.
 
 **B6. Pages cannot tell "error" from "empty".** *Weakness.*
-- Actions swallow exceptions and leave the model attribute null (`DefaultAction.java:42-46` and the others).
-- `post.jspf:2-3` shows "Some error happened" for any empty list, such as a category with no posts.
-- `userDetail.jspf` has no null check, so a failed profile lookup renders an empty card.
+- **On develop: changed in form.**
+- `DefaultAction.java:44-49` and `RelatedPostAction.java:47-58` still log the exception and leave `posts` null.
+- `post.jspf:2-3` shows "Some error happened" for any empty list, such as a category with no posts. On develop an unknown post slug and an unknown user (for `userPost` and `userComment`) also land there (`PostDetailAction.java:56-57`, `UserPostAction.java:63-64`, `UserCommentAction.java:58-59`).
+- The other actions now crash instead of rendering an empty model (B10). So the empty user card of main (`userDetail.jspf`, no null check) can no longer be reached.
 
-**B7. Smaller web-tier issues.** *Taste or weakness.*
-- **`LocaleFilter`:**
+**B7. Smaller web-tier issues.** *Taste or weakness.* **On develop: partly fixed.**
+- **`LocaleFilter`** (unchanged):
   - accepts any `language` value (`:44`);
   - creates a session for every visitor (`:26`);
-  - prints every URL to stdout (`:42`);
+  - prints every URL to stdout (`:42`), the last `System.out` in the code;
   - keeps one `latest` URL per session rather than per tab, so switching language can jump to another tab's page or replay the last GET (`:35-55`).
-- **Hardcoded UI text:** many strings bypass the message bundles (`post.jspf:3`, `postDetail.jsp:5,39,61`, `login.jsp:35,41-43`, `tag.jspf:3,6`), and `postWrite.jsp:20` hardcodes "Today 15:34". Timestamps print via `toString()` (`post.jspf:20`).
-- **Small action quirks:** nothing sets `signin_failure`, and `SendPostAction.java:41-42` answers empty input with the login page.
-- **Russian bundle encoding:** `Blog-messages_ru.properties` is UTF-8 with no escapes. That works on a Java 9+ runtime but shows garbled text on a Java 8 JVM, which is the declared target.
+- **Hardcoded UI text.** Develop moved the log-in and sign-up labels and some post-page strings into the bundles. The complete list of English text that still bypasses them:
+  - JSPs: `post.jspf:3`; `tag.jspf:3,6`; `postDetail.jsp:5` and the comment box's default text "..." (`:66`); `userComment.jsp:7`; the placeholders "Email" (`login.jsp:25`, `signin.jsp:26`) and "Login" (`signin.jsp:28`); the page titles "Write Post" (`postWrite.jsp:1`) and "Blog" (`main.jsp:1`);
+  - error messages set in Java and printed by the pages: `LoginAction.java:60,68`, `SignInAction.java:66,74`, `SendPostAction.java:83,98`, `SendCommentAction.java:58`;
+  - the Russian bundle's `blog.userLogin=Login` (`Blog-messages_ru.properties:13`).
+- **Also new:** 13 keys the new pages use are missing from both bundles (B9).
+- Timestamps print via `toString()` (`post.jspf:20`, `postDetail.jsp:20,97`). **Observed (2026-11-16):** e.g. `2026-11-16 18:11:27.0`. Untagged posts show "No tags >" (`tag.jspf:3`).
+- **Small action quirks:**
+  - Fixed on develop: `signin_failure` is now set (`SignInAction.java:65,73`); `sendPost` no longer answers empty input with the log-in page.
+  - The editor's hardcoded "Today 15:34" is still in the page (the phase 0 run saw it), but on develop it sits inside an HTML comment (`postWrite.jsp:13-15`): it is in the HTML source and a browser does not display it. Remove it.
+  - The new quirks of the write screens are in B11.
+- **Russian bundle encoding:** `Blog-messages_ru.properties` is UTF-8 with no escapes. That works on a Java 9+ runtime (observed on JDK 25, 2026-11-16) but shows garbled text on a Java 8 JVM, which is the declared target.
+
+**B8. The sign-up form cannot register anyone.** *New on develop. Defect, high (functional).*
+- **Evidence:**
+  - The form field is named `login` (`signin.jsp:28`).
+  - `SignInAction.java:58` reads `request.getParameter(USER_LOGIN)`, and `USER_LOGIN` is `"userLogin"` (`action/Action.java:11`). On main the action read `"login"`.
+  - So the login is always null, `ValidationUtil.isValidLogin` throws (`UserServiceImpl.java:88`), and the page shows "Invalid data" (`SignInAction.java:64-67`) for every submission.
+- **Consequence:** together with A2, no account can be created or used through the UI. The only way to a session login is a hand-made request that sends `userLogin` (A3).
+- **Observed (2026-11-16):** every form sign-up fails with "Invalid data"; posting `userLogin` directly registers and logs in.
+- **Same mix-up:** the "already logged in" guard checks the session attribute `USER_LOGIN` (`SignInAction.java:48`), but the login is stored under `LOGIN_PARAM` (`:78`).
+- **Fix:** read `LOGIN_PARAM` at `:48` and `:58`, or rename the form field; then test sign-up end to end.
+
+**B9. Thirteen message keys used by the new pages are missing from both bundles.** *New on develop. Defect.*
+- `blog.logout` (`navbar.jspf:35`); `blog.type`, `blog.draft`, `blog.publish`, `blog.category`, `blog.slug`, `blog.title`, `blog.text`, `blog.tag`, `blog.save` (`postWrite.jsp:23-63`); `blog.cantwritecomment`, `blog.send`, `blog.nocomment` and `blog.category` again (`postDetail.jsp:39,58,69,81`).
+- None of them is in `Blog-messages_en.properties` or `Blog-messages_ru.properties` (20 keys each, all used). Checked by grep over every `key=` in `webapp/`.
+- **Observed (2026-11-16):** all 13 render as `???blog.<key>???`. So the logout link, every label in the editor and the comment controls show that text, and the editor's text area starts with `???blog.text???...` (`postWrite.jsp:57`), which is submitted as the post body unless the author deletes it.
+- **Fix:** add the keys to both bundles.
+
+**B10. Seven actions dereference a null `Optional` after a logged exception, and the user lookups throw instead of returning empty.** *New on develop. Defect.*
+- **Pattern:** the action declares `Optional<…> x = null`, catches the service's checked exception, logs it and continues, then calls `x.isPresent()` or `x.get()` → `NullPointerException` → HTTP 500.
+  - `LoginAction.java:55-66`, `SignInAction.java:61-72`, `PostDetailAction.java:47-56`, `UserProfileAction.java:47-56`, `UserHomeAction.java:47-56`, `UserPostAction.java:58-76`, `UserCommentAction.java:55-67`.
+- **Why it is reached often:** the service methods that return `Optional` throw for the "not found" case instead of returning empty.
+  - `UserServiceImpl.getByLogin` uses `orElseThrow(UserServiceException::new)` (`:112`), and so do `authenticate` (`:71`) and `getByEmail` (`:224`).
+  - So the `if (!user.isPresent())` branches in the actions (e.g. `UserProfileAction.java:56-57`) are dead code.
+- **Triggers:** logging in with an unknown email; opening the profile, posts or comments page of a login that does not exist or has no `user_info` row (the seeded admin, D2; the seed comment author `Andrey2008`, `create.sql:145`); and any database error.
+- **Observed (2026-11-16):** an unknown email at log-in is HTTP 500 with the NPE "user is null" at `LoginAction.java:66`; the admin's profile is HTTP 500 ("UserServiceException: userinfo for: noadmin@yandex.com", then the NPE).
+- **Fix:** return `Optional.empty()` for "not found" in the services, initialise nothing to null in the actions, and let the controller's catch-all (B1) handle real errors.
+
+**B11. The new write screens give no usable feedback and land on the wrong page.** *New on develop. Weakness.*
+- **Post editor:**
+  - `SendPostAction` sets `write_failure` (`:97`) or the misspelt `write_faqilure` (`:82`) and `failure_message`, but `postWrite.jsp` displays neither, so a rejected post just shows the form again, emptied.
+  - On success it redirects to the home page (`:105`), not to the new post.
+  - The author link above the form prints `${login}` but carries `${post.userLogin}` (`postWrite.jsp:6-10`), which is empty, so it leads to the generic error page.
+- **Comment form:**
+  - A validation failure forwards to the post editor (`SendCommentAction.java:56-59`).
+  - Success redirects to the home page (`:65`), not back to the post.
+  - The text area starts with "..." (`postDetail.jsp:66`), and the form is rendered under the comments block even when the post is missing.
+- **Fix:** show the failure flags next to the fields, redirect to the post after saving, and use `placeholder` rather than default content.
 
 ### C. Connection pool and query executor
 
-**C1. Connections leak permanently on database errors, and the pool eventually blocks every request.** *Defect, high.*
+*On develop the whole `mapper` package is unchanged, so C1–C3 and C5 hold exactly as written, with the same line numbers.*
+
+**C1. Connections leak permanently on database errors, and the pool eventually blocks every request.** *Defect, high.* **On develop: unchanged.**
 - **Where it leaks:**
   - `QueryExecutorImpl.java:45-47` (and `:97-99`) calls `setAutoCommit(false)` before the statement `ps` is assigned.
   - If that call throws, the `finally` block at `:62-69` (`:119-126`) calls `ps.close()` on null and throws.
   - `pool.free(con)` is therefore skipped, and the connection stays in `busyConnections` forever.
 - **When it happens:** Connector/J 8.0.16 sends `SET autocommit=0` on every such call with default settings (verified in bytecode). So this is exactly where a connection the server dropped fails: after a MySQL restart, a network blip, or more than `wait_timeout` of idleness (8 hours by default).
+- **What does not leak:** an error after `ps` is assigned, such as the constraint violations behind B1 and F2, is rolled back and the connection is returned.
 - **Why the pool cannot catch it:** `isClosed()` (`ConnectionPoolImpl.java:50`) only reports client-side closes.
 - **How it ends:**
   - Leaked connections count toward `maxConnections=10` (`db.properties:6`).
   - With `waitIfBusy=true` (`:7`) and a `wait()` with no timeout (`ConnectionPoolImpl.java:70-72`), once ten have leaked every request thread waits forever.
   - A deployment that sits idle overnight would get there within days.
-- **Status:** reasoned from the code and the driver bytecode; not observed running. The same `finally` also hides the original exception (already in `doc/arch.md`).
+- **Observed in part (2026-11-16):** after a MySQL restart, the first request logged an NPE "Cannot invoke PreparedStatement.close() because ps is null", which hid the real error, and the page showed the no-posts text with HTTP 200 (the wrapped exception is checked, so `DefaultAction` swallows it, B6). Later requests worked on a new connection, which fits the dead one staying in `busyConnections`. Pool exhaustion after ten such leaks was not tested.
+- **Status:** the leak itself is reasoned from the code and the driver bytecode; the hidden-exception part is observed (`doc/arch.md` §7).
 
-**C2. One failed background connect stops the pool from ever growing.** *Defect.*
+**C2. One failed background connect stops the pool from ever growing.** *Defect.* **On develop: unchanged.**
 - `ConnectionPoolImpl.java:84-93` swallows the exception and never resets `connectionPending`.
 - After one failed attempt to grow the pool, it never grows again.
 - With `waitIfBusy=false`, it would also report "Connection limit reached" while still below the maximum.
 
-**C3. Every SELECT leaves a transaction open on an idle pooled connection.** *Defect, low.*
+**C3. Every SELECT leaves a transaction open on an idle pooled connection.** *Defect, low.* **On develop: unchanged.**
 - `QueryExecutorImpl.java:46,51,53` turns autocommit off and calls `commit()` before `executeQuery()`.
 - Reads are not stale, because the next use of the connection commits first.
-- But an idle pooled connection keeps metadata locks on the tables it read. So `mysql < create.sql` (which runs `DROP DATABASE`) against a running app should block until those connections are reused.
-- This follows from MySQL's documented locking; not observed.
+- But an idle pooled connection keeps metadata locks on the tables it read. So `mysql < create.sql` (which runs `DROP DATABASE`) against a running app blocks until those connections are reused.
+- **Observed (2026-11-16):** after one request, the idle pooled connection held a running InnoDB transaction and a `SHARED_READ` metadata lock; running `create.sql` with `lock_wait_timeout=5` failed with ERROR 1205.
 
 **C4. No transaction can span more than one statement, and the executor has no place to add one.** *Architectural weakness.*
+- **On develop: changed in form** (more multi-statement operations).
 - Every executor call borrows and returns its own connection.
 - So these are not atomic:
-  - `UserServiceImpl.save` (`:155-160`), `update` (`:172-175`) and `delete` (`:184-186`);
-  - `TagServiceImpl.addTag` (`:94-96`).
-- Visible today as orphan `user_info` rows after failed sign-ups.
+  - `UserServiceImpl.save` (`:171-173`), `update` (`:199-200`) and `delete` (`:211-212`);
+  - `PostServiceImpl.save` (`:205-206`): the post row, then each tag row and link (`TagServiceImpl.addPostTag`, `:94-106`), now reachable from the editor;
+  - `TagServiceImpl.addPostTag` itself, which also swallows every exception per tag (`:103-105`), so a post can be saved with some of its tags silently missing.
+- Orphan `user_info` rows after failed sign-ups are now rarer (A1).
 
-**C5. Lifecycle and robustness gaps.** *Weakness.*
+**C5. Lifecycle and robustness gaps.** *Weakness.* **On develop: unchanged.**
 - `closeAll()` is never called (`Controller.java:45-48`).
 - There is no validation query, no idle eviction, no maximum lifetime and no borrow timeout.
 - `InterruptedException` is swallowed (`:72`), and a raw thread is created every time the pool grows (`:79`).
-- On undeploy, the MySQL driver loaded from `WEB-INF/lib` stays registered with its cleanup thread. Repeated `tomcat7:redeploy` should therefore leak class loaders, with Tomcat warnings (expected Tomcat behaviour; not observed).
+- On undeploy, the MySQL driver loaded from `WEB-INF/lib` stays registered with its cleanup thread, so repeated redeploys leak class loaders. **Observed on redeploy (2026-11-16):** Tomcat warned that the JDBC driver was not unregistered and that the `mysql-cj-abandoned-connection-cleanup` thread was not stopped, and the old database connection stayed open.
+- Develop added Log4j 2 without `log4j-web` (H5), so Log4j was not stopped with the application either; phase 0 added `log4j-web`.
 
 ### D. The mapper library
 
-**D1. UPDATE writes every column, including the id, from objects whose unset fields are 0.** *Defect, latent: no UI path calls these yet.*
+**D1. UPDATE writes every column, including the id, from objects whose unset fields are 0.** *Defect, latent: no UI path calls these yet.* **On develop: unchanged; lines moved.**
 - `CriteriaUpdateImpl.java:83-90` iterates over all columns.
 - **Users:**
-  - `UserServiceImpl.convertToUserEntity` (`:134-149`) never sets `userInfoId`.
+  - `UserServiceImpl.convertToUserEntity` (`:146-160`) never sets `userInfoId`.
   - The UPDATE therefore writes `u_ui_id=0`, which violates the foreign key (`create.sql:27`).
-  - So `UserService.update` and `changePassword` always fail, after `userInfoService.update` has already committed.
-- **Comments:** `PostCommentServiceImpl.update` fails the same way. `convertPostCommentEntity` (`:79-85`) omits `postId`, giving `pc_p_id=0` (`create.sql:66`).
+  - So `UserService.update` and `changePassword` always fail, after `userInfoService.update` has already committed (`:199-200`).
+- **Comments:** `PostCommentServiceImpl.update` (`:125-137`) fails the same way. `convertPostCommentEntity` (`:81-87`) omits `postId`, giving `pc_p_id=0` (`create.sql:66`).
 - **Fix:**
   - Leave the id out of the SET clause.
   - In services, either load, modify and save, or update only the columns actually supplied.
 
-**D2. NULL handling depends on a driver quirk, and primitive fields cannot express "unset".** *Weakness, with one live defect.*
+**D2. NULL handling depends on a driver quirk, and primitive fields cannot express "unset".** *Weakness, with one live defect.* **On develop: changed in form (the live defect now ends in HTTP 500).**
 - **Driver behaviour:** `QueryExecutorImpl.java:80` reads values with `getObject(col, Long.class)`. In Connector/J 8.0.16 that returns `Long.valueOf(getLong())`, which is 0 for SQL NULL (and `false` for a NULL Boolean). Verified in bytecode.
 - **Live defect:**
   - The seeded admin's `u_ui_id` is NULL (`create.sql:22,102`) and is read as 0.
-  - `UserInfoServiceImpl.java:38` rejects 0, so the admin's profile pages are blank.
+  - `UserInfoServiceImpl.java:39` rejects 0, so `convertToUser` throws (`UserServiceImpl.java:128-130`). On main the admin's profile pages were blank; on develop they are HTTP 500 (B10, observed 2026-11-16), and the admin cannot log in even with a correct hash (A2).
 - **Latent defect:**
   - Entity fields are primitives (`entities/UserEntity.java:13`), while the metadata marks them nullable (`metadata/impl/UserEntityMetadata.java:30`).
-  - A JDBC-conformant driver returns null here; later Connector/J releases are believed to, but which ones was not checked. The setter would then throw an NPE for every user row with a NULL `u_ui_id`.
+  - A JDBC-conformant driver returns null here. Connector/J does so from **8.0.17** on (release note Bug #29446100, confirmed in bytecode; `doc/dependencies.md` §2). The setter would then throw an NPE for every user row with a NULL `u_ui_id`.
 - **Dead check:** the "nullable" check on insert and update (`CriteriaInsertImpl.java:82`, `CriteriaUpdateImpl.java:86`) can never fire for primitive fields.
 - **Fix:** use wrapper types (`Long`) for nullable columns, and do it before upgrading the driver.
 
-**D3. Exceptions leak out of the checked hierarchy.** *Weakness.*
+**D3. Exceptions leak out of the checked hierarchy.** *Weakness.* **On develop: unchanged in the mapper; two actions add deliberate ones.**
 - **Unchecked exceptions thrown by the mapper:**
   - `NullPointerException` used for validation (`CriteriaInsertImpl.java:69,83`, `CriteriaUpdateImpl.java:75,87`);
   - `CriteriaBuilderException` and `NoSuchColumnException`;
   - a plain `RuntimeException` (`BlogMetadata.java:52`).
-- All of them pass through every `catch (MapperException)` and become 500s (see B1).
+- All of them pass through every `catch (MapperException)` and become 500s (see B1). `SendPostAction.java:102` and `SendCommentAction.java:62` now also rethrow everything as `RuntimeException`.
 - `MapperException` is not a parent class of the other mapper exceptions.
 - `QueryException`, `TypedQueryException` and `EntityManagerException` are never used.
 
-**D4. The criteria API is already too limited for the queries the app needs.** *Weakness.*
-- A criteria query holds one WHERE clause and supports only equality (`CriteriaSelectImpl.java:58-61`, `CriteriaBuilder.java:13`).
+**D4. The criteria API is already too limited for the queries the app needs.** *Weakness.* **On develop: changed in form (more raw SQL).**
+- A criteria query holds one WHERE clause, supports only equality (`CriteriaSelectImpl.java:58-61`, `CriteriaBuilder.java:13`), and can add one ORDER BY. Develop's feed query uses both (`PostRepositoryImpl.java:126-129`).
 - There is no AND, OR, IN, LIKE, LIMIT, COUNT or join.
-- 7 of the 15 database-backed custom repository methods already use raw SQL, including a two-condition query on a single table (`PostCommentRepositoryImpl.java:71-73`).
+- 11 of the 19 database-backed custom repository methods use raw SQL (on main: 7 of 15). They include two-condition queries on a single table (`PostRepositoryImpl.java:66-67`, `PostCommentRepositoryImpl.java:71-73`) and a single-table equality lookup that the criteria API could express (`PostRepositoryImpl.getBySlug`, `:77-79`).
 
-**D5. API traps.** *Taste, but they will mislead the next maintainer.*
+**D5. API traps.** *Taste, but they will mislead the next maintainer.* **On develop: unchanged.**
 - **`createQuery(...)` executes immediately** (`EntityManagerImpl.java:104-126`), unlike the JPA method it imitates.
 - **`select(CriteriaSelect)` ignores its argument** (`CriteriaSelectImpl.java:82-85`).
 - **`newInstance(pool)` returns a cached singleton** and ignores the argument on later calls (`EntityManagerFactoryImpl.java:19-28`, `QueryExecutorImpl.java:29-38`).
@@ -255,16 +356,16 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - `AbstractRoot.listValues` would throw an NPE on clause entries (`:27-33`).
   - Neither of those two methods is called.
 
-**D6. The metadata classes are boilerplate and stringly typed.** *Taste or weakness.*
+**D6. The metadata classes are boilerplate and stringly typed.** *Taste or weakness.* **On develop: unchanged.**
 - The seven `metadata/impl/*Metadata` classes (584 lines in total) differ only in their static maps.
 - They use raw types, e.g. `Map<String, Field>` (`PostEntityMetadata.java:21`).
 - Column names are strings checked only when a request runs, so a typo becomes a 500.
 - **Fix:** one generic table-definition builder plus column constants would remove most of this.
 
-**D7. `UserRoleRepositoryImpl` bypasses the database.** *Weakness.*
+**D7. `UserRoleRepositoryImpl` bypasses the database.** *Weakness.* **On develop: unchanged.**
 - `find` and `getByRole` read a hardcoded map (`:15-21`, `:40-53`) that duplicates `create.sql:89-91`.
 - The inherited `getAll` reads the real table, so the two can disagree.
-- It also makes the catch at `UserServiceImpl.java:126-128` unreachable.
+- It also makes the catch at `UserServiceImpl.java:138-140` unreachable.
 
 *Thread safety is fine.* Criteria objects are created per call, and the builder, metadata and comparators are immutable after class initialisation.
 
@@ -277,9 +378,11 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - The app is about 6,200 lines of Java, and its layering already matches what a framework would impose.
   - The missing pieces (wiring, transactions, pooling) can be added with a startup listener, a small thread-bound transaction helper and HikariCP, without throwing away the learning purpose.
 
+*Owner decision (2026-11-16, `doc/plan.md` §2, decision 1): this is a learning project, so both the hand-written pool and the `mapper` are kept and improved in place. No pooling library is added; the pool fixes are in plan phase 2.*
+
 ### E. Layering, wiring, singletons
 
-**E1. Object construction is scattered, and the web layer starts the persistence layer.** *Weakness.*
+**E1. Object construction is scattered, and the web layer starts the persistence layer.** *Weakness.* **On develop: unchanged.**
 - `Controller.java:25` calls `AbstractBaseRepository.initRepository`, which builds the pool and the entity-manager factory from concrete classes (`:27-34`).
 - Each repository's field initializer reads the static `factory` (`:36`). Building any repository before `Controller.init()` therefore throws an NPE.
 - Nothing shuts any of this down.
@@ -288,73 +391,93 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - stores the action factory in the `ServletContext`;
   - closes everything in `contextDestroyed`.
 
-**E2. The interface/implementation split allows no substitution.** *Weakness, mainly for testing.*
-- Actions import service implementations directly (`PostServiceImpl` six times, `UserServiceImpl` six times), and services import repository implementations.
-- `UserServiceImpl.java:56` creates `new AuthenticationUtilImpl()`.
+**E2. The interface/implementation split allows no substitution.** *Weakness, mainly for testing.* **On develop: unchanged.**
+- Actions import service implementations directly (`PostServiceImpl` six times, `UserServiceImpl` six times, and `CategoryServiceImpl`, `TagServiceImpl` and `PostCommentServiceImpl` once each), and services import repository implementations.
+- `UserServiceImpl.java:61` creates `new AuthenticationUtilImpl()`.
 - So no service can be tested without a live MySQL. The constructor injection proposed in E1 solves this.
 
-**E3. Double-checked locking without `volatile`.** *Weakness, not an active bug.*
-- The pattern appears in every singleton, e.g. `PostServiceImpl.java:32-43`.
+**E3. Double-checked locking without `volatile`.** *Weakness, not an active bug.* **On develop: changed in form.**
+- The pattern appears in every singleton, e.g. `PostServiceImpl.java:40-49`.
 - Actions and services hold only `final` fields, which makes them safe even if published without proper synchronization.
 - Repositories (non-final `entityManager`, `AbstractBaseRepository.java:36`) and `EntityManagerImpl` (`:24-25`) are not protected that way.
-- In practice every singleton is built inside `Controller.init()`, via the `ActionFactoryImpl` constructor (`:30-42`), before any request thread exists. The two exceptions, `CategoryServiceImpl` and `JoinAction`, are never used. So the code is safe today only by accident of construction order.
-- The pattern is also inconsistent: `ActionFactoryImpl.java:19-26` locks fully, and `BlogMetadata.java:40-44` does not lock at all.
+- In practice every singleton is built inside `Controller.init()`, via the `ActionFactoryImpl` constructor (`:32-47`), before any request thread exists. On develop there are no longer any exceptions: `CategoryServiceImpl` is now reached through `SendPostAction`, and `JoinAction` is gone. The code is still safe only by accident of construction order.
+- `ActionFactoryImpl.java:19-28` now uses the same double-checked pattern as the rest; `BlogMetadata.java:40-44` still does not lock at all. Two new actions lock on another class's monitor, copied from a neighbour (`LogoutAction.java:16` on `LoginAction.class`, `SendCommentAction.java:24` on `SendPostAction.class`); harmless, but misleading.
 - **Fix:** E1 removes the need; otherwise use the holder-class idiom.
 
-**E4. Service dependencies are inconsistent.** *Taste now; a weakness once transactions exist.*
-- `PostServiceImpl.java:52-59` uses two services (comments, tags) and two other entities' repositories (users, categories).
+**E4. Service dependencies are inconsistent.** *Taste now; a weakness once transactions exist.* **On develop: changed in form.**
+- `PostServiceImpl.java:58-65` uses two services (comments, tags) and two other entities' repositories (users, categories). `PostCommentServiceImpl.java:41-44` now also uses `PostRepository`.
+- `SendPostAction.java:46-50` uses three services.
 - With transactions, service-to-service calls must share one connection, so pick one rule.
-- `CategoryServiceImpl` is never used.
+- `CategoryServiceImpl` is now used (`SendPostAction.java:48,80`).
 
-**E5. The entity/DTO split is inconsistent and lossy.** *Weakness.*
+**E5. The entity/DTO split is inconsistent and lossy.** *Weakness.* **On develop: unchanged.**
 - There are three entity classes, while four DTOs double as persisted types (`BlogMetadata.java:31-37`).
-- Hand-built partial DTOs cause view bugs (see B3).
+- Hand-built partial DTOs cause view bugs (B3 on main; `getWithUserComment` still builds posts with only title, slug and comments, `PostServiceImpl.java:108-112`).
 - `User` carries the password hash (A8) and an unused `posts` list (`dto/User.java:16`).
+- `Post.tags` became a `List<String>` on develop (`dto/Post.java:25`), so the view no longer sees tag ids.
 
-**E6. Per-entity checked exception subclasses add nothing.** *Taste.* Actions only print them, while the unchecked exceptions crash the request.
+**E6. Per-entity checked exception subclasses add nothing.** *Taste.* **On develop: changed in form.** Actions now log them with Log4j (`LOGGER.error(e)`, 11 call sites) and then, in seven actions, crash on a null `Optional` (B10), while the unchecked exceptions crash the request directly.
 
 ### F. Data model and seed data
 
-**F1. The seed script aborts, so a fresh install has no posts.** *Defect, high (functional).*
+**F1. The seed script aborts, so a fresh install has no posts.** *Defect, high (functional).* **On develop: unchanged** (`create.sql` is identical).
 - **First failure:**
   - The posts reference users 2 to 5 (`create.sql:119,124,129,135`), but only user 1 is inserted (`:102-103`).
   - The foreign key at `:52` rejects the first post insert at `:118`, and the `mysql` client stops there unless run with `--force`.
   - So no post, comment, tag or post_tag row loads.
 - **Second failure:** fix that, and the next insert breaks too. Line `:125` contains an unescaped apostrophe (`'Let's`), which is a syntax error.
-- **Result:** with post creation also unimplemented, the running app shows only "Some error happened. No posts...".
-- **Status:** the script was not executed; this is standard `mysql` batch behaviour.
+- **Result:** the running app shows only "Some error happened. No posts...".
+- **Observed (2026-11-16, MySQL 8.4.13):** the script stops with ERROR 1452 at line 118. With `--force` it also reports ERROR 1064 for the statement starting at line 123 (the apostrophe is on line 125), and ends with 3 roles, 1 user (the admin, `u_ui_id` NULL), 3 categories, 22 tags and no posts, comments or `post_tag` rows. The home page of that install is HTTP 200 with the no-posts text.
 
-**F2. Constraints contradict what the code assumes.** *Defect.*
-- **`pc_u_login UNIQUE` (`:63`)**, already noted in `doc/arch.md`, allows one comment per user in the whole system.
-  - When that is fixed, `getPostWithUserComment` (`PostRepositoryImpl.java:107-109`) will return a post once per comment.
-  - `PostServiceImpl.java:83-88` then loads all of that user's comments for each duplicate. Add `DISTINCT`.
+**F2. Constraints contradict what the code assumes.** *Defect.* **On develop: changed in form (the comment constraint is now reachable; the duplicate-tag insert is fixed).**
+- **`pc_u_login UNIQUE` (`:63`)** allows one comment per user in the whole system.
+  - On develop the comment form reaches it: a user's second comment anywhere fails at the database, and `SendCommentAction.java:60-62` turns that into HTTP 500. **Observed (2026-11-16):** the first comment saved; the second was HTTP 500 "Duplicate entry … for key 'post_comment.pc_u_login'".
+  - When it is fixed, `getPostWithUserComment` (`PostRepositoryImpl.java:110-118`) will return a post once per comment, and `PostServiceImpl.java:107-112` then loads all of that user's comments for each duplicate. Add `DISTINCT`.
 - **`c_slug` (`:38`) and `t_title` (`:73`) are used as URL identifiers but are not unique.**
   - The seed already contains two "C" tags (`:155-156`).
-  - `TagServiceImpl.addTag` (`:87-100`) inserts a new tag row on every call.
+  - Fixed on develop: tags are looked up by title before being created (`TagServiceImpl.java:96-98`). With duplicate titles, `getSingleResult` returns the first row (`QueryExecutorImpl.java:163-165`), and the same holds for categories by slug.
 - **Comment authors are a login string with no foreign key**, so renaming a user orphans their comments.
 
-**F3. Deletes and inserts that cannot succeed.** *Defect, latent.*
-- **Deletes:** `ON DELETE NO ACTION` on `post_comment` and `post_tag` (`:66-68`, `:83-85`) means:
-  - `PostServiceImpl.delete` (`:161-169`) fails for any post with comments or tags;
-  - `UserServiceImpl.delete` fails for any user with posts.
-- **Inserts:** `PostServiceImpl.save` (`:146-159`) never sets `createdAt`, which is NOT NULL (`:49`, `PostEntityMetadata.java:33`). It throws an NPE at `CriteriaInsertImpl.java:83`.
-- **Reachability:** the only write call from any action is `registrate` (`SignInAction.java:64`).
+**F3. Deletes and inserts that cannot succeed.** *Defect, latent for the deletes.* **On develop: partly fixed (the insert).**
+- **Deletes (unchanged):** `ON DELETE NO ACTION` on `post_comment` and `post_tag` (`:66-68`, `:83-85`) means:
+  - `PostServiceImpl.delete` (`:212-220`) fails for any post with comments or tags;
+  - `UserServiceImpl.delete` (`:206-216`) fails for any user with posts.
+- **Inserts (fixed on develop):** `PostServiceImpl.save` now sets `createdAt`, and `publishedAt` when the post is published (`:196-202`). `p_createdAt` is NOT NULL (`create.sql:49`, `PostEntityMetadata.java:33`). **Observed (2026-11-16):** logged in, `sendPost` saved a published post, created its two tags and linked them.
+- **Reachability:** the write calls from actions are now `registrate` (`SignInAction.java:63`), `PostService.save` (`SendPostAction.java:94`) and `PostCommentService.save` (`SendCommentAction.java:54`). No action deletes anything.
 
-**F4. Unpublished posts are public, and there is no ordering or pagination.** *Defect, latent: every seed post has `published=1`.*
-- `getAll`, `postBySlug`, `tagPost`, `categoryPost` and `userPost` never filter on `p_published` (`PostServiceImpl.java:61-75`, down to `AbstractBaseRepository.java:45-54`).
-- The feed has no ORDER BY.
+**F4. Unpublished posts are public, and there is no ordering or pagination.** *Defect.* **On develop: partly fixed.**
+- **Fixed on develop:**
+  - the feed reads only published posts, newest first (`PostRepositoryImpl.getLatestPost`, `:120-133`, used by `DefaultAction.java:45`);
+  - category and tag lists read only published posts (`:90`, `:101-102`);
+  - another user's post list reads only published posts (`getPublishedByUserId`, `:62-72`, chosen at `UserPostAction.java:66-69`).
+- **Still open:**
+  - `getBySlug` (`:74-83`) does not filter, so anyone who knows a draft's slug can read it; `getPostWithUserComment` (`:109-118`) does not filter either;
+  - category and tag lists are ordered oldest first (`ORDER BY post.p_publishedAt`, ascending, `:90,102`), and the user's own list has no ORDER BY (`:55`);
+  - there is no pagination anywhere.
+- *(On main, the review said "no ordering"; in fact the category and tag lists were already ordered, oldest first.)*
 
-**F5. Schema hygiene.** *Taste or weakness.*
+**F5. Schema hygiene.** *Taste or weakness.* **On develop: unchanged.**
 - `utf8` (`:3-4`) is MySQL's 3-byte variant and cannot store emoji; use `utf8mb4`.
 - Every primary key is also declared `UNIQUE` (`:9,14,21,36,42,61,72`), which creates a redundant second index.
 - `p_published` is nullable in the metadata (`PostEntityMetadata.java:31`) but NOT NULL in the schema (`create.sql:47`).
+- **Observed (2026-11-16):** MySQL 8.4.13 answers `create.sql` with deprecation warnings 3719 (`utf8` is an alias of `utf8mb3`), 3778 (the `utf8mb3` collation) and 1681 (integer display width, from `TINYINT(1)`).
+
+**F6. Saving a post depends on a hand-typed, unique slug, and duplicates end in HTTP 500.** *New on develop. Defect.*
+- The editor asks the author for a slug in an optional field (`postWrite.jsp:50-52`), and nothing generates one.
+- `p_slug` is `NOT NULL UNIQUE` and `p_title` is `UNIQUE` (`create.sql:45-46`). No code checks either before inserting; `PostRepository.getByTitle` exists but is unused.
+- **Consequences:**
+  - The first post saved with an empty slug is stored with `p_slug = ''`. Its links (`postSlug=`) fail validation (`PostServiceImpl.java:160`) and show the generic error page.
+  - Any later post with an empty slug, a taken slug or a taken title violates a unique key and ends in HTTP 500 (B1).
+  - Over-long titles or slugs (75 and 100 characters, `create.sql:45-46`) are not checked either. **Inferred:** MySQL's default strict mode rejects them, giving another 500.
+- **Fix:** generate the slug from the title (with Cyrillic transliteration), check both for uniqueness, and report conflicts on the form (`doc/features.md` U3).
 
 ### G. Performance
 
-**G1. N+1 queries, extra round trips per query, and no pagination.** *Weakness; fine at seed-data scale.*
-- Every list page runs 1 + 3N queries: the post rows, then category, tags and author for each post (`PostServiceImpl.java:65-69,185-188`).
+**G1. N+1 queries, extra round trips per query, and no pagination.** *Weakness; fine at seed-data scale.* **On develop: unchanged; lines moved.**
+- Every list page runs 1 + 3N queries: the post rows, then author, category and tags for each post (`PostServiceImpl.java:88-93,236-240`).
 - Each of those queries also sends `SET autocommit=0` and `COMMIT` (`QueryExecutorImpl.java:46,51`).
 - Full post bodies are loaded and then shortened in the JSP (`post.jspf:49`).
+- Saving a post adds one or two queries per tag (`TagServiceImpl.java:96-100`).
 - **Fix:**
   - one join for post, author and category;
   - one `IN (...)` query for tags;
@@ -362,53 +485,81 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 
 ### H. Build, configuration, operations
 
-**H1. The whole Java EE 8 API is bundled into the WAR.** *Weakness.*
+*The POM is described as it is on develop (`git show 28e5c76:pom.xml`), i.e. at the start of phase 0. Each finding ends with what the phase 0 POM (commit 3f4978e) changed.*
+
+**H1. The whole Java EE 8 API is bundled into the WAR.** *Weakness.* **On develop: unchanged. After phase 0: fixed.**
 - **`javaee-api:8.0.1`** is in compile scope (`pom.xml:28-32`):
-  - it puts 2 MB and 2,405 entries (Servlet 4.0, JPA, JSF, JAX-RS, EL, JSTL APIs) into `WEB-INF/lib`;
-  - it sits ahead of the provided `servlet-api:3.1.0` on the compile classpath, so code can compile against Servlet 4.0 while `web.xml` declares 3.1.
-- **`org.glassfish:javax.el:3.0.0`** (`:50-54`) bundles a second Expression Language implementation.
-- **Runtime effect:** depends on the Tomcat version; which EL implementation Tomcat ends up using was not verified.
-- **Fix:** remove both. The JSTL implementation already pulls in the JSTL API 1.2.4 (its POM was checked).
+  - it puts 2 MB and 2,405 entries (Servlet 4.0, JPA, JSF, JAX-RS, EL, JSTL APIs) into `WEB-INF/lib`, and its POM also pulls `javax.mail` 1.6.2 and `activation` 1.1 (another 0.7 MB);
+  - it sits ahead of the provided `servlet-api:3.1.0` on the compile classpath, so code can compile against Servlet 4.0 while `web.xml` declares 3.1. Nothing uses a Servlet 4.0-only API today.
+- **`org.glassfish:javax.el:3.0.0`** (`:50-54`) bundles a second Expression Language implementation, and a third copy of the `javax.el` API.
+- **Runtime effect on Tomcat 9:** Tomcat loads `javax.servlet` and `javax.el` from the container and uses its own EL implementation; the bundled GlassFish one has no service registration and is dead code (checked in the jar and in Tomcat's class-loader source; not run; `doc/dependencies.md` §7).
+- **Fix:** remove both, **and** stop the JSTL API from leaking two more API jars: `jakarta.servlet.jsp.jstl-api` 1.2.4 (pulled in by the JSTL implementation) declares `jakarta.servlet-api` 4.0.2 and `jakarta.el-api` 3.0.2 in compile scope. Pin the JSTL API to 1.2.7, or add exclusions (`doc/dependencies.md` §6).
+- **Phase 0:** done exactly so. The develop WAR had 14 jars (13,089,261 bytes); the phase 0 WAR has 9 (10,619,484 bytes) and no Servlet or EL API jar (observed in the built WAR).
 
-**H2. Old dependencies.** *Weakness.*
+**H2. Old dependencies.** *Weakness.* **On develop: unchanged; Log4j added (H5). After phase 0: partly fixed.**
 - `mysql-connector-java 8.0.16` dates from 2019 and has moved to `com.mysql:mysql-connector-j`.
-  - Later releases fix published security advisories. From memory, CVE-2021-2471 and CVE-2022-21363 affect 8.0.26 and 8.0.27 and older; confirm with a scanner.
-  - Upgrade only after fixing D2.
-- `commons-lang3 3.3.2` and `junit 3.8.1` are old.
-- `tomcat7-maven-plugin 2.2` is fine for deploying to an external Tomcat 8+, but its embedded `tomcat7:run` only supports Servlet 3.0.
+  - It is in range of five Connector/J CVEs: CVE-2020-2934, CVE-2021-2471 (≤ 8.0.26), CVE-2022-21363 (≤ 8.0.27), CVE-2023-21971 and CVE-2023-22102 (8.3 High). Its transitive `protobuf-java` 3.6.1 is in range of five more. None is practically reachable here (`doc/dependencies.md` §2).
+  - Upgrade only after fixing D2: the NULL behaviour changes at exactly 8.0.17.
+- `commons-lang3 3.3.2` and `junit 3.8.1` are old (2014, 2005).
+- `tomcat7-maven-plugin 2.2` (unreleased since 2013) is fine for deploying to an external Tomcat 8+, but its embedded `tomcat7:run` only supports Servlet 3.0.
+- **Phase 0:** commons-lang3 is 3.21.0 and JUnit is JUnit Jupiter 5.14.4. The driver stays at 8.0.16, now in `runtime` scope, until D2 is fixed in phase 2. **Observed (2026-11-16):** Connector/J 8.0.16 connects to MySQL 8.4.13 (`caching_sha2_password` over TLS), and `tomcat7:redeploy` works against a Tomcat 9.0.123 manager. The plugin is kept for deploy only; local runs use Cargo.
 
-**H3. Configuration is baked into the WAR.** *Weakness.*
+**H3. Configuration is baked into the WAR.** *Weakness.* **On develop: unchanged.**
 - `db.properties` is read from the classpath (`ConnectionPoolFactory.java:40-42`), so changing credentials needs a rebuild.
 - A missing file causes an NPE instead of a clear error (`:17-19`).
-- The JDBC URL sets neither `serverTimezone` nor `characterEncoding` (`db.properties:2`). Whether that breaks depends on the MySQL server's settings, which were not checked.
+- The JDBC URL sets neither `serverTimezone` nor `characterEncoding` (`db.properties:2`). With Connector/J 8.0.16 that means:
+  - the connection character set follows the server's `character_set_server`, which is `utf8mb4` by default on MySQL 8.x, so Cyrillic is safe there but not on a `latin1` server;
+  - a server time zone the driver does not recognise prevents connecting at all (fixed in 8.0.23) (`doc/stack.md` §3.4).
+- `log4j2.xml:4` hardcodes a Windows log directory (H5).
 
-**H4. No tests and no logging.** *Weakness.*
-- There is no `src/test`.
-- Output goes to `System.out` and `printStackTrace`; for example `LoginAction.java:52` prints `"0"`.
+**H4. No tests, and logging only partly in place.** *Weakness.* **On develop: partly fixed (logging). After phase 0: partly fixed (tests).**
+- Develop has no `src/test`. Phase 0 added 32 JUnit 5 tests that need no database: the SQL text built by the four criteria classes, `QueryUtils`, `PredicateImpl` and `ValidationUtil`. They deliberately do not assert known-wrong behaviour (the id in UPDATE's SET clause, D1; the NPEs for missing values, D3; the lax validation, A9; the typos "null refrence" and "zero legth" in `ValidationUtil.java:9,20`). There are no service or repository tests yet.
+- Develop added Log4j 2 (`pom.xml:66-75`, `log4j2.xml`): 13 classes declare a `LOGGER`, with 11 `error` and 1 `warn` call. `printStackTrace` is gone; one `System.out` remains (`LocaleFilter.java:42`).
 - The hard-wired singletons (E2) are what block unit tests.
+
+**H5. Log4j 2.16.0 is a known-vulnerable version, and its configuration is machine-specific.** *New on develop. Weakness.* **After phase 0: the version is fixed; the configuration is not.**
+- **Version** (`pom.xml:66-75`, both `log4j-api` and `log4j-core` at 2.16.0, compile scope).
+  - The Log4j security page (logging.apache.org, read 2026-11-16) lists eight Log4j 2 advisories whose ranges include 2.16.0. Six concern the two declared modules: `log4j-core` CVE-2021-45105 (fixed in 2.17.0), CVE-2021-44832 (fixed in 2.17.1), CVE-2025-68161 (2.25.3), CVE-2026-34477 and CVE-2026-34480 (2.25.4); `log4j-api` CVE-2026-49844 (2.25.5). The other two are in modules the project does not use (`log4j-1.2-api`, `log4j-layout-template-json`). OSV gives the same set, but attributes the `log4j-1.2-api` one to `log4j-core` as well.
+  - **Exposure: none found.** 45105 needs a pattern with context lookups (`${ctx:…}`) and attacker-controlled Thread Context data; `log4j2.xml` uses `%X{…}` converters and the code never writes the Thread Context. 44832 needs an attacker who can change the configuration. The others concern the Socket appender, TLS settings, `XmlLayout`, the Log4j 1 bridge and `MapMessage` JSON, none of which is used. 2.16.0 already disables the Log4Shell lookups. Scanners still flag it.
+  - The latest 2.x release is 2.26.1 (2026-06-29); neither the Log4j page nor OSV lists anything against it, and its `log4j-api` jar is Java 8 bytecode (checked).
+  - **Phase 0** upgraded to 2.26.1, made `log4j-core` `runtime` scope and added `log4j-web` (3f4978e).
+- **Configuration (still open):**
+  - `log4j2.xml:4` sets the log directory to `d:\study\training_by\apache-tomcat-9.0.58\logs`. **Observed (2026-11-16):** on Linux this creates a directory with that literal name, backslashes included, in Tomcat's working directory, with `application.log` inside. (The path also shows that the author ran Tomcat 9.0.58.)
+  - The pattern references `%X{id}` and `%X{username}` (`:12`), which nothing sets.
+  - `LOGGER.error(e)` passes only the exception, with no message.
+- **Fix:** point the file appender at a path that works on any machine (for example under `${sys:catalina.base}/logs`), or log to the console and let Tomcat collect it.
+
+**H6. A service imports a class from the JSTL jar's shaded Xalan.** *New on develop. Weakness, low.*
+- `PostServiceImpl.java:12` imports `com.oracle.wls.shaded.org.apache.xpath.functions.Function`, an internal class shaded into the JSTL 1.2.6 implementation. It is unused, as are the imports at `:8-9`.
+- Because of it, the Java code compiles only with the JSTL implementation on the classpath (verified: `javac` fails with "package com.oracle.wls.shaded.org.apache.xpath.functions does not exist" without that jar).
+- **Consequence:** replacing or upgrading the JSTL implementation (for the Jakarta migration, `doc/stack.md` §5.2) can break the build for no reason.
+- **Fix:** delete the three unused imports.
 
 ## 3. Roadmap
 
+*Items marked "done on develop" need no work beyond what the findings above still list. `doc/plan.md` turns this roadmap into the working plan.*
+
 **Stage 1: make the core loop work and close the identity hole.** About a day of local edits in roughly ten files.
 - Fix `create.sql`:
-  - add the referenced users with `user_info` rows and real bcrypt hashes;
+  - add the referenced users with `user_info` rows (including the admin's) and real bcrypt hashes;
   - escape the apostrophe;
   - drop `UNIQUE` on `pc_u_login` and add a plain index;
   - switch to `utf8mb4`.
 - Fix `createNewPassword` to hash the password.
-- `SignInAction`: set the session only on success and set `signin_failure` on failure.
-- Rotate the session id on login and sign-up, and add a logout action.
+- `SignInAction`: set the session only on success and set `signin_failure` on failure — **done on develop**. Fix the form/action parameter mismatch instead (B8).
+- Rotate the session id on login and sign-up. Add a logout action — **done on develop** (make it POST in stage 4).
 - Use `c:out` for the login in the navbar.
-- In the controller: catch-all error handling, a fallback for unknown actions, and `<error-page>` entries.
+- In the controller: catch-all error handling, a fallback for unknown actions, and `<error-page>` entries. Stop dereferencing null `Optional`s (B10).
+- Add the 13 missing message keys (B9).
 - Add a UTF-8 request-encoding filter.
 
-*Why first:* nothing else can be exercised until users can register, log in and see posts. The A1 impersonation hole must be closed before any feature trusts the session login.
+*Why first:* nothing else can be exercised until users can register, log in and see posts. Any feature that trusts the session login inherits the weaknesses of A3–A5.
 
 **Stage 2: make the persistence infrastructure safe.** One to two days, confined to `mapper/impl`, `pom.xml` and one new listener class.
-- Replace the pool with HikariCP or a JNDI DataSource.
+- Replace the pool with HikariCP or a JNDI DataSource. *Superseded by the owner's decision: fix the hand-written pool in place (`doc/plan.md` phase 2).*
 - Rewrite `QueryExecutorImpl` with try-with-resources and autocommit on for single statements. This fixes C1, C3 and the hidden exceptions.
 - Close the pool and deregister the driver when the app shuts down.
-- Remove `javaee-api` and `javax.el` from the build; add a logging library.
+- Remove `javaee-api` and `javax.el` from the build (with the JSTL API pin of H1) — **done in phase 0**. Add a logging library — **done on develop** (Log4j 2), and upgraded in phase 0 (H5).
 
 *Why second:* C1 is the most likely failure in any long-running deployment, and a correct executor is required before transactions.
 
@@ -416,73 +567,56 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - Construct everything in the listener and pass dependencies through constructors. This removes E1 to E3.
 - Add JUnit 5 tests:
   - service tests against fake repositories;
-  - repository tests against a real MySQL via Testcontainers. H2 in MySQL mode is faster but behaves differently.
-- Add a small transaction helper that binds a connection to the current thread, and use it in `registrate`, `addTag` and the deletes.
+  - repository tests against a real MySQL via Testcontainers. H2 in MySQL mode is faster but behaves differently. Testcontainers needs Docker.
+- Add a small transaction helper that binds a connection to the current thread, and use it in `registrate`, `PostService.save` with its tags, and the deletes.
 - Fix D1 and D2:
   - wrapper types for nullable columns;
   - no id in the UPDATE's SET clause;
   - `PostService.update` calls `repository.update`;
-  - `save` sets `createdAt`.
+  - `save` sets `createdAt` — **done on develop**.
 - Then upgrade Connector/J.
 
 *Why here:* write features need transactions and correct updates, and the tests protect this refactor.
 
 **Stage 4: authorization and write features.**
-- Declare a required role per action and check it centrally, reading roles from the database (replace D7's hardcoded map).
+- Declare a required role per action and check it centrally (A10's filter is the natural place), reading roles from the database (replace D7's hardcoded map).
 - Accept POST only for actions that change state, add CSRF tokens, and store the user id in the session.
-- Implement `sendPost` (slug, category, tags looked up or created), comments and profile settings.
-- Filter out unpublished posts, add ORDER BY and pagination, and remove the N+1 queries.
+- Implement `sendPost` — **saving is done on develop**; slug generation, uniqueness checks and feedback remain (F6, B11). Comments — **form done on develop**; profile settings remain.
+- Filter out unpublished posts everywhere (partly done on develop, F4), order every list newest first, add pagination, and remove the N+1 queries.
 - Add the unique constraints and cascades from F2 and F3.
 
 **Stage 5: hygiene, any time after stage 2.**
-- Replace the seven metadata classes with one generic builder, and delete dead code.
+- Replace the seven metadata classes with one generic builder, and delete dead code (including the three unused exceptions and the unused imports of H6).
 - Move all UI strings into the message bundles, and fix the DOCTYPE order.
 - Replace the `/blog` redirect convention with a result type.
 - Move configuration out of the WAR.
 
-## 4. Corrections to `doc/arch.md`
+## 4. Corrections to `doc/arch.md` (applied)
 
-1. **§5 Data model, last paragraph:** says `create.sql` seeds posts, comments and tags. It does not; the script aborts at the first post insert (F1). The `mysql < create.sql` line in `CLAUDE.md` has the same problem.
-2. **§7, "SignInAction sets the session login even when registration threw":** understated. It lets anyone take over any existing login (A1).
-3. **§7, "convertToUser … dereferences the null role":**
-   - The missing `throw` at `UserServiceImpl.java:127` is real but cannot be reached.
-   - `UserRoleRepositoryImpl.find` is an in-memory override that never throws `RepositoryException`.
-   - An unknown role id fails earlier, with `NoSuchElementException` from `.get()` at `:125`.
-4. **§7, QueryExecutor item:** misses the main consequence, the permanent connection leak and pool hang (C1). It also misses that every SELECT leaves a transaction open (C3).
-5. **§6 Error handling:** only true for checked exceptions.
-   - `NoSuchElementException`, the mapper's NPEs and BCrypt's `IllegalArgumentException` escape as 500s (B1).
-   - The profile pages render an empty card, not a placeholder message.
-6. **§5 Repositories:** does not mention `UserRoleRepositoryImpl`'s hardcoded role map (D7).
-7. **§5 Mapper:**
-   - `createQuery(...)` runs the query immediately; it does not build a deferred query.
-   - The nullable check also applies to updates, and it throws `NullPointerException` rather than a mapper exception.
-   - UPDATE includes the id column.
-   - With the pinned driver version, NULL numeric columns are read as 0 (D2).
-8. **§2 Conventions:**
-   - **"Double-checked locking":** it lacks `volatile`; `ActionFactoryImpl` uses a fully synchronized getter; the mapper singletons are `newInstance()` methods that ignore later arguments; and `UserServiceImpl` creates `AuthenticationUtilImpl` with `new`.
-   - **"Dependencies point strictly downwards":** `Controller` reaches into the repository layer to start persistence.
-9. **§3 Views:** misses that the prelude is output before the DOCTYPE (B4), and that `login.jsp` and `signin.jsp` also get `main.css` and include `base.jspf` twice (`login.jsp:1`).
-10. **§3 Actions table:**
-    - `relatedpost` with both parameters returns no posts, and with neither it calls `tagPost(null)`.
-    - `usercomment` returns posts without slug or category, so its links are dead (B3).
-    - `sendpost` with empty input returns `login.jsp`.
-11. **§4 Service layer:**
-    - The N+1 cost is exactly 1 + 3N queries for lists, plus one comments query on the detail page.
-    - `CategoryService` is never used.
-12. **§1 table:** `web.xml` declares Servlet 3.1, but the compile classpath puts Servlet 4.0 first (H1).
-
-The remaining §7 items in `doc/arch.md` were verified against the code and are accurate as written.
+This section listed twelve corrections to `doc/arch.md`. All were applied to `doc/arch.md` during the reconciliation with develop on 2026-11-16, in the form the develop code needs:
+1. Seed data: `create.sql` aborts at the first post insert (§5).
+2. Sign-up and the session: rewritten, since develop sets the session only on success (§3, §7).
+3. `convertToUser`'s missing `throw` is unreachable; an unknown role id fails earlier, at `orElseThrow` (`UserServiceImpl.java:137`) (§7).
+4. Executor: the permanent connection leak and the open transaction after every SELECT (§7).
+5. Error handling covers checked exceptions only; unchecked ones and the null-`Optional` dereferences end in HTTP 500 (§6).
+6. `UserRoleRepositoryImpl`'s hardcoded role map (§5).
+7. Mapper: `createQuery` runs immediately; the nullable check applies to inserts and updates and throws `NullPointerException`; UPDATE includes the id; NULL numerics read as 0 (§5).
+8. Conventions: no `volatile`; `newInstance()` singletons; `new AuthenticationUtilImpl()`; `Controller` reaches into the repository layer (§2).
+9. Views: the prelude precedes the DOCTYPE; `login.jsp` and `signin.jsp` get `main.css` and include `base.jspf` twice (§3).
+10. Actions table: rewritten for develop's fourteen action keys (§3).
+11. Service layer: exactly 1 + 3N queries per list plus one comments query on the detail page. "`CategoryService` is never used" no longer applies (§4).
+12. Spec levels: Servlet 4.0 first on the compile classpath; the code needs only Servlet 3.0, JSP 2.1 and EL 2.1 (§1).
 
 ## 5. Not reviewed or not verifiable
 
-- **Nothing was run.** Maven, Tomcat and MySQL were not run.
-  - C1, C3, C5, B2 and F1 are reasoned from the code, the specifications and driver bytecode.
+- **What was run.** The review itself ran nothing. The phase 0 work then ran the app (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16) and confirmed the findings listed at the top of section 2.
+  - Still reasoned only from the code: pool exhaustion after ten leaked connections (C1), C2, the D1 updates (no UI path calls them), the delete failures of F3, and every finding not listed as observed.
   - Library behaviour was checked with `javap` against the jars in `~/.m2`: jBCrypt's `hashpw`/`checkpw`, Connector/J's `getObject` and `setAutoCommit`, the JSTL POM, and the contents of `javaee-api`.
-- **Compilation is inferred, not tested.** The IDE-compiled `target/classes` contains no "Unresolved compilation" stubs, which suggests the sources compile.
-- **Environment-dependent behaviour was not checked:**
-  - how the Tomcat version handles the bundled `javaee-api` and EL jars;
-  - the MySQL server's time zone and character set;
+- **Compilation.** The develop sources compile with the JDK 25 `javac` at `--release` 8, 11, 17, 21 and 25 into a scratch directory, with `javax.servlet-api` 3.1.0, jBCrypt 0.4, `log4j-api` 2.16.0 and the JSTL 1.2.6 jar on the classpath (H6). The phase 0 build (`./mvnw clean verify`) compiles them with `--release 8` and runs the 32 tests.
+- **Environment-dependent behaviour not checked:**
+  - how a Tomcat version other than 9.0.123 handles the WAR;
+  - the time zone of the MySQL server (the observed run used MySQL 8.4.13 defaults, whose character set is `utf8mb4`);
   - the Linux kernel version for `getInstanceStrong()`.
-- **Dependency CVEs were not scanned.** The CVE IDs above are from memory.
-- **CSS** was only checked for external references (there are none); visual rendering was not reviewed.
-- **Git history** has only two commits, so it could not be determined which parts ever worked.
+- **Dependency CVEs.** The Connector/J and protobuf figures come from the NVD/OSV check in `doc/dependencies.md`; the Log4j figures from OSV on 2026-11-16. No scanner was run.
+- **CSS** was only checked for external references; the two CSS files have none. Every page does load Google Fonts through the `style.html` prelude (`style.html:1-3`). Visual rendering was not reviewed.
+- **Git history.** Develop has 35 commits (main's two plus 33, dated 2022-01-20 to 2022-01-25). The reconciliation compared main with develop's final state; individual commits were not examined, so it could not be determined which intermediate states ever worked.

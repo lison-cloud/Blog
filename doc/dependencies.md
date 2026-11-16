@@ -1,4 +1,4 @@
-*Produced on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources. Nothing was built, deployed or run.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources, and reconciled with `develop` (28e5c76) the same day. The audit describes the develop POM (`git show 28e5c76:pom.xml`), i.e. the state at the start of phase 0; `pom.xml` line numbers are the develop ones. The phase 0 build commit 3f4978e on `finish-blog` then applied most of section 6, and the phase 0 work built the WAR and ran the app (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16); what that changed or observed is marked **Phase 0** and **Observed (2026-11-16)**.*
 
 # Dependency and build-plugin audit: Blog (`by.bsuir:blog`)
 
@@ -15,7 +15,7 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 - **Derived:** worked out from scope rules, POMs or source code, but not observed in a build or a running server.
 - **Rec:** a recommendation.
 
-**How the dependency tree was established.** There is no Maven or Java on `PATH`, and nothing was built. Instead, three sources were used:
+**How the dependency tree was established.** There is no Maven or Java on `PATH`, and this audit built nothing. Instead, three sources were used:
 1. **The real resolution.** The VS Code Java extension embeds Maven 3.9.16 (m2e), and it had resolved this project's dependencies. It saved the result on 2026-11-16 at 11:54 in `~/.config/Code/User/workspaceStorage/<id>/redhat.java/jdt_ws/.metadata/.plugins/org.eclipse.m2e.jdt/blog.container`. That file is a serialized Java object. It was decoded with a small read-only parser, which gave the resolved artifacts with their scopes, in classpath order.
 2. **The POMs.** The POMs in `~/.m2/repository` were read by hand. They agree with the m2e result.
 3. **The jars.** The jars in `~/.m2` were inspected with Python `zipfile` and with `javap`/`jar` from the JDK 25.0.4.1 bundled in the extension.
@@ -26,42 +26,47 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 - the JSTL API 1.2.7 and the JSTL implementation 3.0.1;
 - junit-jupiter-api 5.14.4.
 
-`target/` contains only IDE-compiled classes; there is no WAR and no `WEB-INF/lib`. The WAR contents in section 4 are therefore **derived**.
+For develop's two additions (`log4j-api` and `log4j-core` 2.16.0), the POMs and jars in `~/.m2` (resolved by the IDE on 2026-11-16 at 17:36) were read the same way, and OSV, Maven Central and the Log4j security page were queried. A `log4j-api` 2.26.1 jar was downloaded into a scratch directory to check its class-file version.
+
+The WAR contents in section 4 were first **derived**. Phase 0 then built both the develop WAR and its own, and their `WEB-INF/lib` listings confirm section 4 (**Observed**).
 
 ## 1. Summary
 
-| # | Artifact (declared) | Version | Scope | Used? | Verdict |
-|---|---|---|---|---|---|
-| 1 | `junit:junit` | 3.8.1 (2005) | test | No. There is no `src/test`. | **Replace** with `org.junit.jupiter:junit-jupiter` 5.14.4 (test) when tests are written, or remove now. |
-| 2 | `mysql:mysql-connector-java` | 8.0.16 (2019) | compile | Yes, at runtime only. Loaded by name; no Java import. | **Replace** with `com.mysql:mysql-connector-j` 26.10.0, scope `runtime`, after fixing review D2. |
-| 3 | `javax:javaee-api` | 8.0.1 | compile (default) | Only its Servlet part, which #4 also provides. | **Remove.** |
-| 4 | `javax.servlet:javax.servlet-api` | 3.1.0 | provided | Yes: 17 files. | **Keep.** Move to 4.0.1 only together with `web.xml` 4.0; see `doc/stack.md`. |
-| 5 | `javax.servlet.jsp:javax.servlet.jsp-api` | 2.3.1 | provided | No: 0 Java references. | **Keep** as provided (IDE support only), or remove. |
-| 6 | `org.glassfish.web:jakarta.servlet.jsp.jstl` | 1.2.6 | compile | Yes: `c:`, `fmt:` and `fn:` in every page. | **Keep**, and **pin** its API `jakarta.servlet.jsp.jstl-api` to 1.2.7. |
-| 7 | `org.glassfish:javax.el` | 3.0.0 | compile | No. | **Remove.** |
-| 8 | `org.mindrot:jbcrypt` | 0.4 | compile | Yes: one class. | **Keep.** |
-| 9 | `org.apache.commons:commons-lang3` | 3.3.2 (2014) | compile | Yes: one EL function, called from one JSP. | **Upgrade** to 3.22.0, or replace it with a small method of our own. |
-| P1 | `org.apache.tomcat.maven:tomcat7-maven-plugin` | 2.2 (2013) | build plugin | `deploy` and `redeploy` (per `CLAUDE.md`). | **Keep for deploy only.** Take the credentials out of the POM, and never use `tomcat7:run`. |
-| P2 | Lifecycle plugins (compiler, resources, surefire, war) | not declared | build | Bound implicitly. | **Pin** compiler 3.16.0, resources 3.5.0, surefire 3.6.1 and war 3.5.1, and use `maven.compiler.release` 8. |
+| # | Artifact (declared on develop) | Version | Scope | Used? | Verdict | Phase 0 (3f4978e) |
+|---|---|---|---|---|---|---|
+| 1 | `junit:junit` | 3.8.1 (2005) | test | No. Develop has no `src/test`. | **Replace** with `org.junit.jupiter:junit-jupiter` 5.14.4 (test) when tests are written, or remove now. | Replaced by JUnit Jupiter 5.14.4; 32 tests |
+| 2 | `mysql:mysql-connector-java` | 8.0.16 (2019) | compile | Yes, at runtime only. Loaded by name; no Java import. | **Replace** with `com.mysql:mysql-connector-j` 26.10.0, scope `runtime`, after fixing review D2. | Kept at 8.0.16, scope `runtime`; the upgrade stays in phase 2. Observed to work with MySQL 8.4.13 |
+| 3 | `javax:javaee-api` | 8.0.1 | compile (default) | Only its Servlet part, which #4 also provides. | **Remove.** | Removed |
+| 4 | `javax.servlet:javax.servlet-api` | 3.1.0 | provided | Yes: 19 files. | **Keep.** Move to 4.0.1 only together with `web.xml` 4.0; see `doc/stack.md`. | Kept |
+| 5 | `javax.servlet.jsp:javax.servlet.jsp-api` | 2.3.1 | provided | No: 0 Java references. | **Keep** as provided (IDE support only), or remove. | Kept |
+| 6 | `org.glassfish.web:jakarta.servlet.jsp.jstl` | 1.2.6 | compile | Yes: `c:`, `fmt:` and `fn:` in every page, and one unused Java import (review H6). | **Keep**, and **pin** its API `jakarta.servlet.jsp.jstl-api` to 1.2.7. | Kept; API pinned to 1.2.7 |
+| 7 | `org.glassfish:javax.el` | 3.0.0 | compile | No. | **Remove.** | Removed |
+| 8 | `org.mindrot:jbcrypt` | 0.4 | compile | Yes: one class. | **Keep.** | Kept |
+| 9 | `org.apache.commons:commons-lang3` | 3.3.2 (2014) | compile | Yes: one EL function, called from one JSP. | **Upgrade** to 3.22.0, or replace it with a small method of our own. | 3.21.0 |
+| 10 | `org.apache.logging.log4j:log4j-api` | 2.16.0 (2021) | compile (default) | Yes: 13 loggers (develop). | **Upgrade** to 2.26.1 (§10). | 2.26.1 |
+| 11 | `org.apache.logging.log4j:log4j-core` | 2.16.0 (2021) | compile (default) | Yes, at runtime: the implementation behind #10, configured by `log4j2.xml`. | **Upgrade** to 2.26.1, scope `runtime`, and add `log4j-web` (§10). | 2.26.1 `runtime`, plus `log4j-web` 2.26.1 `runtime` |
+| P1 | `org.apache.tomcat.maven:tomcat7-maven-plugin` | 2.2 (2013) | build plugin | `deploy` and `redeploy` (per `CLAUDE.md`). | **Keep for deploy only.** Take the credentials out of the POM, and never use `tomcat7:run`. | Credentials removed; `tomcat7:redeploy` observed to work against Tomcat 9.0.123 |
+| P2 | Lifecycle plugins (compiler, resources, surefire, war) | not declared | build | Bound implicitly. | **Pin** compiler 3.16.0, resources 3.5.0, surefire 3.6.1 and war 3.5.1, and use `maven.compiler.release` 8. | Pinned as proposed, plus clean 3.5.0, install 3.2.0, deploy 3.2.0 and dependency 3.11.0; `release` 8. Cargo 1.10.30 added |
 
-**Transitive artifacts that end up in `WEB-INF/lib` today** (section 4):
+**Transitive artifacts that end up in `WEB-INF/lib` on develop** (section 4):
 
 | Transitive artifact | Brought in by | Needed? |
 |---|---|---|
 | `protobuf-java` 3.6.1 | #2 | Only by the MySQL X DevAPI, which the app does not use. |
 | `javax.mail` 1.6.2 and `activation` 1.1 | #3 | No. |
 | `jakarta.servlet.jsp.jstl-api` 1.2.4 | #6 | Yes. |
-| `jakarta.servlet-api` 4.0.2 and `jakarta.el-api` 3.0.2 | #6, via the JSTL API POM | No; these two leak in. |
+| `jakarta.servlet-api` 4.0.2 and `jakarta.el-api` 3.0.2 | #6, via the JSTL API POM | No; these two leak in. Gone in phase 0. |
 
-**Vulnerabilities in what is shipped today.** Twelve CVEs affect the versions shipped today. None is reachable through the way the application uses the libraries. The only upgrade with real security value is the MySQL driver (#2), for defence in depth. Details are in each artifact's section.
+**Vulnerabilities in what develop ships.** Eighteen CVEs affect the versions shipped on develop: main's twelve plus six in Log4j 2.16.0. None is reachable through the way the application uses the libraries. The upgrades with real security value are the MySQL driver (#2), for defence in depth, and Log4j, because every scanner flags 2.16.0. Details are in each artifact's section.
 
-| Where | CVEs in range | Exposed? |
-|---|---|---|
-| Connector/J 8.0.16 | 5, one of them High | Low exposure (see §2). |
-| protobuf-java 3.6.1 | 5 | Not reachable. |
-| `org.glassfish:javax.el` 3.0.0 | 1 | Not used by Tomcat. |
-| commons-lang3 3.3.2 | 1 | Different method. |
-| Xalan and BCEL shaded inside JSTL 1.2.6 | 2 | Not reachable. |
+| Where | CVEs in range | Exposed? | After phase 0 |
+|---|---|---|---|
+| Connector/J 8.0.16 | 5, one of them High | Low exposure (see §2). | Unchanged until phase 2 |
+| protobuf-java 3.6.1 | 5 | Not reachable. | Unchanged |
+| `org.glassfish:javax.el` 3.0.0 | 1 | Not used by Tomcat. | Removed |
+| commons-lang3 3.3.2 | 1 | Different method. | 3.21.0: none listed by OSV |
+| Xalan and BCEL shaded inside JSTL 1.2.6 | 2 | Not reachable. | Unchanged |
+| Log4j 2.16.0 (`log4j-core` 5, `log4j-api` 1) | 6 | Not reachable (§10). | 2.26.1: none listed |
 
 ## 2. Declared dependencies
 
@@ -165,9 +170,9 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
     | `javax.el` | 49 |
 
 - **Use:** only the Servlet API.
-  - 17 files import `javax.servlet` or `javax.servlet.http`, in 43 import lines (§4).
+  - On develop, 19 files import `javax.servlet` or `javax.servlet.http`, in 58 import lines (§4).
   - Nothing imports any other Java EE package; grep for `javax.persistence`, `.el`, `.faces`, `.ws`, `.mail`, `.inject`, `.annotation`, `.validation`, `.json` and others finds none.
-  - The compiled classes in `target/classes` reference 11 `javax.servlet` types, all of which exist in Servlet 3.1.
+  - On main the compiled classes referenced 11 `javax.servlet` types, all of which exist in Servlet 3.1. Develop's code still compiles against `javax.servlet-api` 3.1.0 alone, both in the scratch compile of this audit and in the phase 0 build, so it still uses nothing newer.
 - **Redundancy:** fully redundant with §4.
   - It also comes **first** on the compile classpath. The m2e order is: `junit`, `mysql`, `protobuf`, **`javaee-api`**, `javax.mail`, `activation`, **`javax.servlet-api`**, and so on. So the code compiles against Servlet 4.0 while `web.xml:2-3` declares 3.1.
   - No Servlet-4.0-only API is used today. `LocaleFilter` implements `init` and `destroy` itself (`filter/LocaleFilter.java:62,65`), so the default methods added in 4.0 are not needed.
@@ -186,15 +191,15 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
   - `javaee-api`: CDDL + GPLv2 with Classpath Exception.
   - `javax.mail` 1.6.2: CDDL/GPLv2+CE.
   - `activation`: CDDL 1.0.
-- **Verdict:** remove.
+- **Verdict:** remove. **Phase 0:** removed.
 
 ### §4 `javax.servlet:javax.servlet-api` 3.1.0, provided (`pom.xml:33-38`)
 
 - **What it is:** the Servlet 3.1 API, published 2013-04-25.
 - **Use:** the main compile-time API of the project.
-  - 17 files, all in `action/`, `controller/` and `filter/`.
-  - Examples: `controller/Controller.java:17` (`extends HttpServlet`), `filter/LocaleFilter.java:17` (`implements Filter`) and `action/Action.java:7` (the `execute(HttpServletRequest, HttpServletResponse)` signature).
-  - Today it is shadowed on the compile classpath by §3 (and by the Servlet 4.0 jar that §6 pulls in).
+  - 19 files on develop, all in `action/`, `controller/` and `filter/`.
+  - Examples: `controller/Controller.java:17` (`extends HttpServlet`), `filter/LocaleFilter.java:17` (`implements Filter`) and `action/Action.java:23` (the `execute(HttpServletRequest, HttpServletResponse)` signature).
+  - On develop it is shadowed on the compile classpath by §3 (and by the Servlet 4.0 jar that §6 pulls in). Since phase 0 it is the only Servlet API on the classpath.
 - **Scope:** `provided` is correct. Tomcat supplies the API.
 - **Version:** matches `web.xml:2-3` (version 3.1).
   - Latest `javax.servlet-api`: 4.0.1 (2018-04-20).
@@ -236,6 +241,8 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
     - **`fn:`** — 6 calls: `fn:length` 5 and `fn:trim` 1 (`tags/template/base.tag:9`).
   - `webapp/index.jsp:1` uses `c:redirect`.
   - There is no `sql:` or `x:` usage.
+  - **Develop adds a Java dependency on the jar's internals:** `service/impl/PostServiceImpl.java:12` imports the shaded class `com.oracle.wls.shaded.org.apache.xpath.functions.Function`. The import is unused, but `javac` fails without this jar on the classpath (checked). See review H6.
+  - The tag counts above are main's; develop's are in `doc/stack.md` §2.2.
 - **Scope:** `compile` is correct. Tomcat does not ship JSTL.
 - **Transitive dependencies:**
   - Its POM declares the Servlet, JSP and EL APIs as provided, so they are not transitive.
@@ -257,7 +264,7 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
     - The project uses no `x:` tags at all.
 - **Maintenance:** the `javax` line has been frozen since 2019.
 - **Licence:** EPL 2.0 or GPLv2 with Classpath Exception.
-- **Verdict:** keep 1.2.6, and pin `jakarta.servlet.jsp.jstl-api` to 1.2.7 in `<dependencyManagement>`.
+- **Verdict:** keep 1.2.6, and pin `jakarta.servlet.jsp.jstl-api` to 1.2.7 in `<dependencyManagement>`. **Phase 0:** done; the WAR now holds no Servlet or EL API jar (observed).
 
 ### §7 `org.glassfish:javax.el` 3.0.0, compile (`pom.xml:50-54`)
 
@@ -280,7 +287,7 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
   - **Exposure: none.** Tomcat does not use this implementation, and every EL expression comes from the application's own JSPs, never from user input.
 - **Latest:** 3.0.1-b12 (2020-10-12), which is still affected. The coordinates are abandoned in favour of `org.glassfish:jakarta.el`.
 - **Licence:** CDDL + GPLv2 with Classpath Exception.
-- **Verdict:** remove.
+- **Verdict:** remove. **Phase 0:** removed.
 
 ### §8 `org.mindrot:jbcrypt` 0.4, compile (`pom.xml:55-59`)
 
@@ -288,8 +295,8 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 - **Use:** one class.
   - The import is at `service/util/impl/AuthenticationUtilImpl.java:6`.
   - `BCrypt.checkpw` is called at `:27`, and `BCrypt.gensalt(10, SecureRandom.getInstanceStrong())` at `:32`.
-  - The callers are `service/impl/UserServiceImpl.java:71,83,211`.
-  - The broken hashing logic is review A2. It is not a library problem.
+  - The callers are `service/impl/UserServiceImpl.java:76,96,237` (develop).
+  - The broken hashing logic is review A2. It is not a library problem. **Observed (2026-11-16):** a real bcrypt hash written into the database by hand lets a user log in.
 - **Scope:** `compile` is correct; the jar is packaged (17 KB).
 - **Transitive dependencies:** none.
 - **Latest:** 0.4 is the latest release.
@@ -322,30 +329,51 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 - **Licence:** Apache-2.0.
 - **Verdict:** upgrade to 3.22.0.
   - **Option:** a five-line `abbreviate` method in the project, with `blog.tld:17` pointed at it. That would remove a 765 KB jar that exists for one call.
+- **Phase 0** chose 3.21.0 (2026-09-25) rather than 3.22.0. Both are past the CVE fix, both POMs target Java 8 (checked), and OSV lists nothing for 3.21.0. Moving to 3.22.0 is optional.
+
+### §10 `org.apache.logging.log4j:log4j-api` and `log4j-core` 2.16.0, compile (`pom.xml:66-75`, added on develop)
+
+- **What it is:** Apache Log4j 2. 2.16.0 was released in December 2021 (the jars in `~/.m2` are dated 2021-12-13), as the second Log4Shell fix.
+- **Use:**
+  - `log4j-api` at compile time: 13 classes declare `private static final Logger LOGGER = LogManager.getLogger(...)` (all actions except `LogoutAction`, plus `UserServiceImpl`), with 11 `error` and 1 `warn` calls (from the bytecode).
+  - `log4j-core` at runtime only, as the implementation, configured by `src/main/resources/log4j2.xml`: a console appender and a rolling file appender (review H5). No Java file imports `org.apache.logging.log4j.core`.
+- **Scope:** both are declared without a scope, so `compile`. `runtime` is more accurate for `log4j-core`.
+- **Transitive dependencies:** `log4j-core`'s POM declares `log4j-api` (compile); everything else in it is optional, provided or test. So the develop WAR gains exactly the two jars (observed).
+- **Missing companion:** `log4j-web`. The Log4j manual recommends it in a servlet container so that Log4j is started and stopped with the application (**Ext**, logging.apache.org "Jakarta EE" page; for `javax` applications it is `log4j-web`, not `log4j-jakarta-web`).
+- **Latest:** 2.26.1 (2026-06-29) on Maven Central; 2.25.5 (2026-07-01) on the older line. The 2.26.1 `log4j-api` jar is Java 8 bytecode (checked; one class is version 53). The 3.0.0 line is still in beta.
+- **Vulnerabilities** (**Ext**: the Log4j security page and OSV, 2026-11-16). Six advisories in these two modules include 2.16.0:
+  - `log4j-core`: CVE-2021-45105 (uncontrolled recursion in self-referential lookups; fixed in 2.17.0), CVE-2021-44832 (JDBC appender configuration; fixed in 2.17.1), CVE-2025-68161 (Socket appender TLS host name; 2.25.3), CVE-2026-34477 (TLS `verifyHostName` ignored; 2.25.4), CVE-2026-34480 (`XmlLayout` event loss; 2.25.4);
+  - `log4j-api`: CVE-2026-49844 (`MapMessage` JSON encoding; 2.25.5).
+  - The page lists two more that include 2.16.0, in `log4j-1.2-api` and `log4j-layout-template-json`, which the project does not use.
+  - **Exposure: none.** The configuration uses no context lookups, Socket or JDBC appender, TLS, `XmlLayout`, JSON template layout or `MapMessage`, and the code never writes the Thread Context. 2.16.0 already removed message lookups and disabled JNDI.
+  - Nothing is listed against 2.26.1.
+- **Licence:** Apache-2.0.
+- **Verdict:** upgrade both to 2.26.1, make `log4j-core` `runtime`, and add `log4j-web` 2.26.1 (`runtime`). Keep Log4j 2 rather than switching to SLF4J or `java.util.logging`: the code already uses its API.
+- **Phase 0:** done exactly so (3f4978e).
 
 ## 3. Plugins and build configuration
 
-### P1 `org.apache.tomcat.maven:tomcat7-maven-plugin` 2.2 (`pom.xml:71-82`)
+### P1 `org.apache.tomcat.maven:tomcat7-maven-plugin` 2.2 (`pom.xml:81-92`)
 
 - **Age and status** (**Ext**):
   - Released 2013-11-11 [S9]; the Central upload is dated 2013-11-07.
   - It is still the latest release 13 years later. The project page lists 2.2 as the newest version, and the trunk has never been released.
   - No `tomcat8-maven-plugin` exists on Central.
-- **`deploy`, `redeploy` and `undeploy`:** these work through the manager's text interface at `http://localhost:8080/manager/text` (`pom.xml:76`).
-  - Later Tomcat versions still serve that interface, so the plugin should still be able to deploy to Tomcat 8.5, 9, 10.1 or 11. *Derived; not tested.*
-  - The manager user needs the `manager-script` role. That is Tomcat's documented role name; it was not re-checked here.
+- **`deploy`, `redeploy` and `undeploy`:** these work through the manager's text interface at `http://localhost:8080/manager/text` (`pom.xml:86`).
+  - Later Tomcat versions still serve that interface, so the plugin should still be able to deploy to Tomcat 8.5, 9, 10.1 or 11. **Observed (2026-11-16):** `tomcat7:redeploy` works against a Tomcat 9.0.123 manager, with credentials from `~/.m2/settings.xml`. Tomcat 10.1 and 11 were not tried.
+  - The manager user needs the `manager-script` role.
 - **`run` and `run-war`** start an embedded **Tomcat 7.0.47**: `tomcat7Version` is set at line 76 of the parent `tomcat-maven-plugin-2.2.pom` [S9].
   - Tomcat 7 implements Servlet 3.0, JSP 2.2 and EL 2.2.
   - Its support ended on 2021-03-31 [S10].
   - Its class loader skips any WAR jar that contains `javax.servlet.Servlet` or `javax.el.Expression` [S8]. With today's POM, that means `javaee-api`, `jakarta.servlet-api`, `jakarta.el-api` and `javax.el`.
   - The app declares Servlet 3.1 (`web.xml:2-3`).
   - **Rec:** do not use `tomcat7:run`. This confirms review H2's remark.
-- **Credentials:** `pom.xml:79-80` commits `admin`/`admin` (review A7). The plugin source for 2.2 (`AbstractCatalinaMojo.getManager`, lines 178-217 [S9]) shows how they are chosen:
-  - Because `<server>tomcatserver</server>` is set (`pom.xml:77`), the plugin asks Maven for that server's credentials.
+- **Credentials:** on develop `pom.xml:89-90` commits `admin`/`admin` (review A7); phase 0 removed them. The plugin source for 2.2 (`AbstractCatalinaMojo.getManager`, lines 178-217 [S9]) shows how they are chosen:
+  - Because `<server>tomcatserver</server>` is set (`pom.xml:87`), the plugin asks Maven for that server's credentials.
   - When `settings.xml` has no matching entry, Maven 3.9.16 returns an *empty* `AuthenticationInfo` rather than failing. This was checked in the bytecode of `maven-compat` 3.9.16. There is no `~/.m2/settings.xml` on this machine.
   - The plugin then falls back to `admin` with an empty password.
   - Finally, **any `<username>` in the POM overrides whatever came from `settings.xml`**.
-  - **Result:** the `<server>` element has no effect today, and the committed `admin`/`admin` is always used.
+  - **Result:** on develop the `<server>` element has no effect, and the committed `admin`/`admin` is always used.
   - **Fix:**
     - delete `<username>` and `<password>` from the POM;
     - put the credentials in `~/.m2/settings.xml` under `<server><id>tomcatserver</id>`.
@@ -353,10 +381,13 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 - **Licence:** Apache-2.0.
 - **Verdict:** keep it for `deploy` and `redeploy` only, without credentials in the POM.
   - **Option:** `org.codehaus.cargo:cargo-maven3-plugin` 1.10.30 (2026-10-31) is maintained, if a maintained deployer is wanted. Its Tomcat-manager support was not examined here.
+- **Phase 0:** credentials removed, plugin kept for deploy; Cargo 1.10.30 added for local runs (`./mvnw verify cargo:run`, Tomcat 9.0.123, observed).
 
 ### P2 Lifecycle plugins left to Maven's defaults
 
-`pom.xml` declares no compiler, resources, surefire or war plugin. The versions used are therefore whatever the running Maven binds for `war` packaging:
+*Phase 0 pinned these (and clean, install, deploy and dependency) in `<pluginManagement>` and set `maven.compiler.release` 8; the wrapper fixes Maven at 3.9.16. The rest of this section describes develop.*
+
+The develop `pom.xml` declares no compiler, resources, surefire or war plugin. The versions used are therefore whatever the running Maven binds for `war` packaging:
 
 | Plugin | Maven 3.8.8 default [S11] | Maven 3.9.0 [S11] | Maven 3.9.16, the only Maven present (checked in `maven-core-3.9.16.jar`) | Latest stable on Central [S1] | Proposed |
 |---|---|---|---|---|---|
@@ -390,13 +421,13 @@ But nothing enforces that. **Rec:** use `maven.compiler.release` 8.
 - the seed script, which contains a plaintext password (`create.sql:102-103`, review A2);
 - the database credentials (`db.properties:3-4`, review A7 and H3).
 
-`WEB-INF` is not web-accessible, but the artifact itself carries both. **Rec:** move `create.sql` out of `src/main/resources` (for example to `src/main/sql`), and update the `mysql < ...` command in `CLAUDE.md` to match.
+`WEB-INF` is not web-accessible, but the artifact itself carries both. **Rec:** move `create.sql` out of `src/main/resources` (for example to `src/main/sql`), and update the `mysql < ...` command in `CLAUDE.md` and the volume in `compose.yaml` to match. Phase 0 did not do this; the plan keeps it in phase 2.
 
 ## 4. Overlaps and the resulting WAR contents
 
 ### Resolved dependencies and `WEB-INF/lib` as declared
 
-**Resolved** means m2e's Maven 3.9.16 result. **Packaged** is derived from the scopes.
+**Resolved** means m2e's Maven 3.9.16 result. **Packaged** was derived from the scopes; the develop WAR built during phase 0 contained exactly these 14 jars (**Observed**).
 
 | Jar | Size (bytes) | Scope | Brought in by | Needed at runtime? |
 |---|---|---|---|---|
@@ -412,7 +443,9 @@ But nothing enforces that. **Rec:** use `maven.compiler.release` 8.
 | `javax.el-3.0.0.jar` | 224,014 | compile | §7 | No |
 | `jbcrypt-0.4.jar` | 17,429 | compile | §8 | Yes |
 | `commons-lang3-3.3.2.jar` | 412,739 | compile | §9 | Yes (one function) |
-| **Total: 12 jars** | **10,997,804** | | | **5 needed** |
+| `log4j-api-2.16.0.jar` (develop) | 301,892 | compile | §10 | Yes |
+| `log4j-core-2.16.0.jar` (develop) | 1,789,565 | compile | §10 | Yes |
+| **Total: 14 jars** | **13,089,261** | | | **7 needed** |
 
 These are on the compile classpath but not packaged:
 - `junit-3.8.1` (test);
@@ -420,7 +453,7 @@ These are on the compile classpath but not packaged:
 
 ### Duplicate classes
 
-Across the 12 packaged jars, **296 class files appear in more than one jar**:
+Across the packaged jars of develop, **296 class files appear in more than one jar** (the Log4j jars add none):
 
 | Package | Classes | Jars |
 |---|---|---|
@@ -453,74 +486,53 @@ On the compile classpath there is also a third Servlet API: the provided `javax.
   - On Java 11 and later, the JDK no longer has them, so the WAR's copy would load if anything asked. Nothing does.
 - **On the Tomcat 7.0.47 of `tomcat7:run`:** four of these jars are not loaded at all (P1).
 
-### WAR after the proposal in section 6
+### WAR after phase 0
 
-**Derived:** 6 jars, 8,929,690 bytes, and no package provided by two jars.
+**Observed** (`target/blog/WEB-INF/lib` of the phase 0 build): 9 jars, 10,619,484 bytes, and no Servlet or EL API jar.
 
 | Jar | Size (bytes) |
 |---|---|
-| `mysql-connector-j-26.10.0.jar` | 2,618,793 |
-| `protobuf-java-4.36.1.jar` | 1,795,060 |
+| `mysql-connector-java-8.0.16.jar` (`runtime`) | 2,293,144 |
+| `protobuf-java-3.6.1.jar` | 1,421,323 |
 | `jakarta.servlet.jsp.jstl-1.2.6.jar` | 3,689,362 |
 | `jakarta.servlet.jsp.jstl-api-1.2.7.jar` | 44,343 |
 | `jbcrypt-0.4.jar` | 17,429 |
-| `commons-lang3-3.22.0.jar` | 764,703 |
+| `commons-lang3-3.21.0.jar` | 749,083 |
+| `log4j-api-2.26.1.jar` | 351,428 |
+| `log4j-core-2.26.1.jar` | 2,015,459 |
+| `log4j-web-2.26.1.jar` | 37,913 |
 
-Two further reductions are possible:
-- Excluding protobuf gives about 7.1 MB.
-- Also replacing commons-lang3 with a method of our own gives about 6.4 MB.
+The driver upgrade of phase 2 would replace the first two rows with `mysql-connector-j-26.10.0.jar` (2,618,793 bytes) and `protobuf-java-4.36.1.jar` (1,795,060). Further reductions are possible:
+- excluding protobuf (about 1.4–1.8 MB);
+- replacing commons-lang3 with a method of our own (about 0.75 MB).
 
-## 5. Claims in `doc/review.md` section H, checked
+## 5. Claims in `doc/review.md` section H, checked (applied)
 
-**H1** (`doc/review.md:365-371`):
-- **Confirmed: "`javaee-api:8.0.1` is in compile scope"** (`pom.xml:28-32`, no `<scope>`).
-- **Confirmed, and incomplete: "2 MB and 2,405 entries".** The jar is 1,987,147 bytes with 2,405 entries.
-  - It is not alone. Its POM also pulls `javax.mail` 1.6.2 (a JavaMail *implementation*) and `activation` 1.1 into `WEB-INF/lib`, which adds 722 KB.
-- **Confirmed: it "sits ahead of the provided servlet-api:3.1.0 on the compile classpath".** In m2e's resolved order it is 4th and `javax.servlet-api` is 7th.
-  - **Addition:** nothing uses a Servlet 4.0-only API today; the bytecode references 11 Servlet types, all present in 3.1. So this is a latent risk, not a current defect.
-- **Confirmed: `javax.el:3.0.0` "bundles a second Expression Language implementation"** (`com.sun.el`, 110 classes). "Second" understates it: the WAR has **three** copies of the `javax.el` API.
-- **Resolved:** the review left "which EL implementation Tomcat ends up using" unverified.
-  - **On Tomcat 9, Tomcat's own `org.apache.el` is used** (§7). The jar has no ServiceLoader registration, and Tomcat loads `javax.el` from the container first. The GlassFish implementation is dead code.
-  - On Tomcat 7, the jar is not loaded at all.
-- **Correction to "Fix: remove both. The JSTL implementation already pulls in the JSTL API 1.2.4":**
-  - Removing those two still leaves a Servlet 4.0 API jar and an EL API jar in the WAR. JSTL API 1.2.4's POM declares `jakarta.servlet-api` 4.0.2 and `jakarta.el-api` 3.0.2 in compile scope (§6).
-  - The fix also needs JSTL API 1.2.7, or exclusions on the JSTL dependency.
-
-**H2** (`doc/review.md:373-378`):
-- **Confirmed: "`mysql-connector-java 8.0.16` dates from 2019 and has moved to `com.mysql:mysql-connector-j`".** GA was 2019-04-25, and the relocation was verified in the 8.0.33 POM.
-- **Confirmed, and the list was incomplete: the CVEs "recalled from memory".**
-  - CVE-2021-2471 affects ≤ 8.0.26 and CVE-2022-21363 affects ≤ 8.0.27; both are correct.
-  - The version is also in range of CVE-2020-2934, CVE-2023-21971 and **CVE-2023-22102 (8.3 High)**.
-  - Its transitive `protobuf-java` 3.6.1 is in range of five more.
-  - None of them is practically reachable here (§2).
-- **Confirmed and sharpened: "Upgrade only after fixing D2".** The behaviour changes at exactly **8.0.17**, according to the release note and the bytecode (§2). This also answers D2's "which ones was not checked".
-- **Confirmed: "`commons-lang3 3.3.2` and `junit 3.8.1` are old".**
-  - Their Central dates are 2014-04-06 and 2005-09-20.
-  - commons-lang3 3.3.2 is in range of CVE-2025-48924, but this project is not exposed.
-- **Confirmed: "`tomcat7-maven-plugin 2.2` is fine for deploying to an external Tomcat 8+, but its embedded `tomcat7:run` only supports Servlet 3.0".** The embedded server is Tomcat 7.0.47, whose support ended in 2021. Deployment to newer Tomcat is derived, not tested.
-  - **Addition:** the plugin is unreleased since 2013.
-  - **Addition:** its `<server>` setting is overridden by the committed `admin`/`admin` (P1).
-
-**Also confirmed:**
-- **H4 ("no tests and no logging"):** grep finds 13 `System.out` / `printStackTrace` calls and no logger.
-- **The `pom.xml:79-80` citation in review A7.**
+This section checked review H1, H2, H4 and A7 against the jars, POMs and external sources, and listed additions and one correction. All were applied to `doc/review.md` during the reconciliation with develop on 2026-11-16:
+- **H1:** now includes `javax.mail`/`activation`, the three copies of the `javax.el` API, the finding that Tomcat 9 uses its own EL implementation, and the correction that the fix also needs the JSTL API pinned to 1.2.7 (or exclusions). Phase 0 implemented that fix.
+- **H2:** now gives the complete Connector/J CVE list, the protobuf count, the behaviour change at exactly 8.0.17, and the plugin's age and overridden `<server>` setting.
+- **H4:** rewritten, since develop added Log4j 2: one `System.out` and no `printStackTrace` remain; phase 0 added tests.
+- **A7:** the credential citation now points at the develop lines (`pom.xml:89-90`) and records that phase 0 removed them.
 
 ## 6. Proposed `pom.xml` sections (conservative path)
 
 ### Missing dependencies
 
 These are observations only:
-- **Logging.** There is no logging library. The code uses 13 `System.out` / `printStackTrace` calls (review H4).
-  - `java.util.logging` needs no dependency, and Tomcat routes it into its own logs.
-  - If a facade is wanted, `org.slf4j:slf4j-api` 2.0.x supports Java 8; the latest stable is 2.0.20 [S1].
-- **Test framework.** Only the unused `junit` 3.8.1 is declared; see §1.
-- **Connection pool.** The application uses its own pool (`mapper/impl/ConnectionPoolImpl.java`, review C1/C2).
-  - On Java 8, the cheapest replacement is a Tomcat JNDI DataSource, which adds no dependency to the WAR.
+- **Logging.** Main had no logging library. Develop added Log4j 2 (§10), so none is missing; the plan keeps Log4j 2 rather than adding SLF4J.
+- **Test framework.** Develop declares only the unused `junit` 3.8.1; see §1. Phase 0 replaced it with JUnit Jupiter 5.14.4.
+- **Connection pool.** The application uses its own pool (`mapper/impl/ConnectionPoolImpl.java`, review C1/C2). **Owner decision (2026-11-16, `doc/plan.md` §2):** the hand-written pool is kept and improved in place, so no pooling library is added. For reference only:
+  - on Java 8 the cheapest replacement would be a Tomcat JNDI DataSource, which adds no dependency to the WAR;
   - HikariCP's last Java 8 artifact is 4.0.3 (2021), which its README marks as deprecated. Current HikariCP (7.1.0) needs Java 11 [S14].
 
 ### The proposal
 
-This is the conservative path: stay on the `javax` namespace and keep Java 8+ compatibility. It is not applied.
+This is the conservative path: stay on the `javax` namespace and keep Java 8+ compatibility. It was written against develop's POM. **Phase 0 applied it in commit 3f4978e, with these differences:**
+- the driver stays `mysql:mysql-connector-java` 8.0.16 (in `runtime` scope) until review D2 is fixed in phase 2, as (e) below requires;
+- commons-lang3 is 3.21.0, not 3.22.0 (§9);
+- Log4j 2.26.1 (`log4j-api`; `log4j-core` and `log4j-web` in `runtime` scope) is added, as §10 recommends;
+- clean, install, deploy and dependency plugins are pinned too, and Cargo is added for local runs;
+- versions shared by several artifacts are properties (`log4j.version`, `junit.version`, `tomcat.version`).
 
 ```xml
   <properties>
@@ -648,8 +660,9 @@ This is the conservative path: stay on the `javax` namespace and keep Java 8+ co
 - **(f) commons-lang3 3.22.0.** It is past the CVE-2025-48924 fix and still runs on Java 8.
 - **(g) JUnit 3.8.1 replaced by JUnit Jupiter 5.14.4.** Alternatively, drop it until there are tests.
 - **(h) Plugins pinned.** The build no longer depends on the Maven version, and war 2.2 cannot fail on a new JDK.
-- **(i) Plugin credentials out of the POM.** This closes the `pom.xml:79-80` part of review A7.
-- **Not changed:** `jbcrypt` 0.4 (§8), and the absence of a logging library or connection pool (see "Missing dependencies" above).
+- **(i) Plugin credentials out of the POM.** This closes the `pom.xml:89-90` part of review A7.
+- **Not changed:** `jbcrypt` 0.4 (§8), and the absence of a connection-pool library (see "Missing dependencies" above).
+- **Log4j (develop's addition, not in the block above):** `log4j-api` 2.26.1, `log4j-core` 2.26.1 in `runtime` scope and `log4j-web` 2.26.1 in `runtime` scope (§10).
 
 ### Jakarta-namespace variant
 
@@ -661,8 +674,10 @@ This variant is for Tomcat 10.1 or 11. It needs Java 11 or 17 respectively; `doc
   - The API dependency needs `<exclusions>` for `jakarta.servlet-api` and `jakarta.el-api`. Its 3.0.2 POM again declares Servlet 6.0 and EL 5.0 without a scope (verified in both POMs).
   - Drop the 1.2.7 pin.
 - **Compiler:** `maven.compiler.release` 11 or 17.
+- **Logging:** `log4j-web` becomes `log4j-jakarta-web` (same version).
 - **Code changes:**
-  - change `javax.servlet` to `jakarta.servlet` in the 17 files;
+  - change `javax.servlet` to `jakarta.servlet` in the 19 files;
+  - remove the unused import of the JSTL jar's shaded Xalan class (`PostServiceImpl.java:12`, review H6) if it is still there, since the 3.0.1 implementation was not checked for that package;
   - update the `web.xml` and `blog.tld` schema namespaces.
 - **Unchanged:**
   - The taglib URIs in `base.jspf:1-3`. The 3.0.1 jar still registers `http://java.sun.com/jsp/jstl/core`, `/fmt` and `/functions` alongside `jakarta.tags.*` (checked in its TLDs).
@@ -703,23 +718,25 @@ All were checked on 2026-11-16.
 - **[S14] HikariCP README:** `https://github.com/brettwooldridge/HikariCP`.
 - **[S15] CVE-2021-2471 analyses:** `https://pyn3rd.github.io/2021/10/22/mysql-jdbc-xxe/` and `https://bugzilla.redhat.com/show_bug.cgi?id=2020583`.
 - **[S16] GitHub repository metadata:** `https://api.github.com/repos/djmdjm/jBCrypt`, `https://api.github.com/repos/patrickfav/bcrypt` and `https://api.github.com/repos/apache/tomcat-maven-plugin`.
+- **[S17] Apache Log4j** (develop reconciliation): the security page `https://logging.apache.org/security.html`, the Jakarta EE integration page `https://logging.apache.org/log4j/2.x/jakarta.html`, and the Maven Central metadata and POMs for `org.apache.logging.log4j:log4j-core`, `log4j-api` and `log4j-web`.
 
 ### Not verified
 
-- **Nothing was built.** There is no Maven CLI on this machine. The dependency tree is m2e's resolution by the same Maven 3.9.16 resolver, and the WAR contents are derived from it. *Derived:* a command-line `mvn` of the same version would produce the same tree and classpath order. `mvn dependency:tree` should confirm it before the POM is changed.
-- **Nothing was run on a server.**
-  - Tomcat's behaviour with the duplicate jars is read from the 9.0.x branch source, not observed. Tomcat 8.5, 10.1 and 11 were not checked.
-  - `tomcat7:deploy` against a Tomcat newer than 7 was not tested.
+- **The build.** This audit built nothing; there is no Maven CLI on this machine. The phase 0 work then built the develop WAR and its own through the Maven wrapper (Maven 3.9.16), and both `WEB-INF/lib` listings match section 4 (**Observed**). `./mvnw dependency:tree` is available for further checks.
+- **Running on a server.**
+  - Tomcat's behaviour with the duplicate jars is read from the 9.0.x branch source, not observed; the phase 0 WAR no longer has them. Tomcat 8.5, 10.1 and 11 were not checked.
+  - `tomcat7:redeploy` was observed to work against Tomcat 9.0.123; newer Tomcat lines were not tried.
 - **Connector/J exposure.** Oracle publishes no technical details for its Connector/J CVEs. Exposure was judged from the CVSS vectors and from how the app uses JDBC.
   - Only CVE-2021-2471 has public third-party analysis.
   - The NVD keyword search finds only CVEs whose text mentions "Connector/J".
   - OSV is incomplete for Oracle CPU advisories.
 - **Connector/J upgrade behaviour.**
-  - Connector/J 26.10 against a MySQL 8.0 server is outside Oracle's stated support, and was not tested. The server version in use is not known here (`doc/stack.md`).
+  - Connector/J 26.10 against a MySQL 8.0 server is outside Oracle's stated support, and was not tested. The current 8.0.16 driver was observed to work against MySQL 8.4.13.
   - The default of `connectionTimeZone` in 8.0.23 and later is not stated on the pages read.
   - That 8.0.17 and later return `null` for SQL NULL rests on the release note plus the change in bytecode path. `Row.getValue` was not executed.
 - **Exclusions.** Excluding `protobuf-java` from the driver, and the alternative `<exclusions>` fix for the JSTL API, were not tested.
 - **Shaded BCEL.** The version of the BCEL shaded into JSTL 1.2.6 was not identified.
 - **Maven 4.** Its default bindings were not checked. 4.0 is still at release-candidate stage on Central.
 - **Licences** are taken from the artifacts' POMs; there was no legal review.
-- **commons-lang3 3.22.0** itself was not disassembled. `abbreviate(String, int)` was confirmed in 3.20.0.
+- **commons-lang3 3.21.0 and 3.22.0** were not disassembled. `abbreviate(String, int)` was confirmed in 3.20.0.
+- **Log4j 2.26.1:** only the `log4j-api` jar's class-file version was checked; that 2.26.1 works with this configuration rests on the phase 0 run.
