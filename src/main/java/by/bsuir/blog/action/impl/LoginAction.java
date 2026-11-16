@@ -40,6 +40,11 @@ public class LoginAction
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         HttpSession session = request.getSession();
+
+        if (session.getAttribute(LOGIN_PARAM) != null) {
+            return "/blog";
+        }
+
         String email = (String) request.getParameter(EMAIL_PARAM);
 
         if (email == null) {
@@ -52,19 +57,20 @@ public class LoginAction
         try {
             user = this.userService.authenticate(email, passwd);
         } catch (ValidationException e) {
-            request.setAttribute("login_failure", true);
-            request.setAttribute("failure_message", "Invalid data");
-            return "/WEB-INF/pages/login.jsp";
+            user = Optional.empty();
         } catch (UserServiceException e) {
             throw new ActionException(e);
         }
 
         if (!user.isPresent()) {
+            // the same message for an unknown email, a wrong password and an empty field
             request.setAttribute("login_failure", true);
-            request.setAttribute("failure_message", "Wrong password or login");
+            request.setAttribute("failure_message", "blog.loginfailed");
             return "/WEB-INF/pages/login.jsp";
         }
 
+        // a new session id, so an id planted before the log-in is worth nothing afterwards
+        request.changeSessionId();
         session.setAttribute(LOGIN_PARAM, user.get().getLogin());
         return "/blog";
     }

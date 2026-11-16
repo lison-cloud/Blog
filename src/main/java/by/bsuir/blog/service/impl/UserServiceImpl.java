@@ -66,19 +66,19 @@ public class UserServiceImpl
         ValidationUtil.isValidEmail(email);
         ValidationUtil.isValidPassword(passwd);
 
-        UserEntity entity = null;
+        Optional<UserEntity> entity;
         try {
-            entity = this.userRepository.getByEmail(email).orElseThrow(UserServiceException::new);
+            entity = this.userRepository.getByEmail(email);
         } catch (UserRepositoryException e) {
             throw new UserServiceException(e);
         }
 
-        if (!this.authenticationUtil.authenticate(entity, passwd)) {
+        if (!entity.isPresent() || !this.authenticationUtil.authenticate(entity.get(), passwd)) {
             LOGGER.warn("log failed for " + email);
             return Optional.empty();
         }
 
-        return Optional.of(this.convertToUser(entity));
+        return Optional.of(this.convertToUser(entity.get()));
     }
 
     @Override
