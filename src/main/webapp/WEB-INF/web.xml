@@ -27,6 +27,24 @@
   <param-value>Blog-messages</param-value>
 </context-param> -->
 
+  <!-- Log4j is started by the first listener and stopped after all the others, so that they can
+       log while the application stops. Without these declarations log4j-web registers its
+       listener after the ones below and stops logging before they run. -->
+  <context-param>
+    <param-name>isLog4jAutoInitializationDisabled</param-name>
+    <param-value>true</param-value>
+  </context-param>
+
+  <listener>
+    <listener-class>org.apache.logging.log4j.web.Log4jServletContextListener</listener-class>
+  </listener>
+
+  <!-- Starts the connection pool before the controller is created, and closes it, deregisters
+       the JDBC driver and stops its cleanup thread when the application stops -->
+  <listener>
+    <listener-class>by.bsuir.blog.listener.PersistenceListener</listener-class>
+  </listener>
+
   <servlet>
     <servlet-name>controller</servlet-name>
     <servlet-class>by.bsuir.blog.controller.Controller</servlet-class>
@@ -49,6 +67,22 @@
   <filter-mapping>
     <filter-name>encodingFilter</filter-name>
     <url-pattern>/*</url-pattern>
+  </filter-mapping>
+
+  <!-- Required by Log4j when its automatic initialisation is disabled (see above) -->
+  <filter>
+    <filter-name>log4jServletFilter</filter-name>
+    <filter-class>org.apache.logging.log4j.web.Log4jServletFilter</filter-class>
+  </filter>
+
+  <filter-mapping>
+    <filter-name>log4jServletFilter</filter-name>
+    <url-pattern>/*</url-pattern>
+    <dispatcher>REQUEST</dispatcher>
+    <dispatcher>FORWARD</dispatcher>
+    <dispatcher>INCLUDE</dispatcher>
+    <dispatcher>ERROR</dispatcher>
+    <dispatcher>ASYNC</dispatcher>
   </filter-mapping>
 
   <filter>

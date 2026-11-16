@@ -4,16 +4,15 @@ import java.io.Serializable;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
 import by.bsuir.blog.mapper.EntityManager;
 import by.bsuir.blog.mapper.EntityManagerFactory;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
-import by.bsuir.blog.mapper.exception.ConnectionPoolFactoryException;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.impl.EntityManagerFactoryImpl;
-import by.bsuir.blog.mapper.util.ConnectionPoolFactory;
 import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
@@ -24,13 +23,12 @@ public abstract class AbstractBaseRepository<T extends Serializable>
 
     private static Metadata appMetadata = BlogMetadata.newInstance();
 
-    public static void initRepository(String fileName) throws RepositoryException {
-        try {
-            factory = EntityManagerFactoryImpl.newInstance(
-                    ConnectionPoolFactory.init(fileName));
-        } catch (ConnectionPoolFactoryException e) {
-            throw new RepositoryException("Failed to create connection pool", e);
-        }
+    /**
+     * Gives the repositories their connection pool. {@code PersistenceListener} calls it at startup,
+     * before any repository is created.
+     */
+    public static void initRepository(ConnectionPool pool) {
+        factory = EntityManagerFactoryImpl.newInstance(pool);
     }
 
     protected EntityManager entityManager = factory.entityManager();

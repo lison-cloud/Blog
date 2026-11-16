@@ -15,8 +15,6 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
-import by.bsuir.blog.repository.AbstractBaseRepository;
-import by.bsuir.blog.repository.exception.RepositoryException;
 
 public class Controller
     extends HttpServlet {
@@ -25,14 +23,10 @@ public class Controller
 
     private ActionFactory factory;
 
+    /** The persistence layer has been started by PersistenceListener before this runs */
     @Override
     public void init() throws ServletException {
         super.init();
-        try {
-            AbstractBaseRepository.initRepository("db.properties");
-        } catch (RepositoryException e) {
-            throw new ServletException("cannot init repository",e);
-        }
         this.factory = ActionFactoryImpl.getInstance();
     }
 
