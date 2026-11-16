@@ -1,31 +1,27 @@
 package by.bsuir.blog.mapper.impl;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Vector;
 
+import by.bsuir.blog.mapper.ConnectionFactory;
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.exception.ConnectionPoolException;
 
 public class ConnectionPoolImpl implements ConnectionPool, Runnable {
 
-    private String driver, url, username, password;
+    private final ConnectionFactory connectionFactory;
     private int maxConnections;
     private boolean waitIfBusy;
     private Vector<Connection> availableConnections, busyConnections;
     private boolean connectionPending = false;
 
-    public ConnectionPoolImpl(String driver, String url,
-            String username, String password,
+    public ConnectionPoolImpl(ConnectionFactory connectionFactory,
             int initialConnections,
             int maxConnections,
             boolean waitIfBusy)
             throws ConnectionPoolException {
-        this.driver = driver;
-        this.url = url;
-        this.username = username;
-        this.password = password;
+        this.connectionFactory = connectionFactory;
         this.maxConnections = maxConnections;
         this.waitIfBusy = waitIfBusy;
         if (initialConnections > maxConnections) {
@@ -94,11 +90,7 @@ public class ConnectionPoolImpl implements ConnectionPool, Runnable {
 
     private Connection makeNewConnection() throws ConnectionPoolException {
         try {
-            Class.forName(this.driver);
-            Connection connection = DriverManager.getConnection(this.url, this.username, this.password);
-            return connection;
-        } catch (ClassNotFoundException e) {
-            throw new ConnectionPoolException("Cannot find class for driver: " + this.driver,  e);
+            return this.connectionFactory.connect();
         } catch(SQLException e) {
             throw new ConnectionPoolException(e);
         }
