@@ -1,5 +1,8 @@
--- Creates the `blog` database and loads development seed data:
+-- Creates the `blog` database and its application account, and loads development seed data:
 --   mysql -u root -p < src/main/resources/create.sql
+--
+-- The application connects as `blog` (password `blog-dev`, the local development default in
+-- db.properties), which may only read and change rows in the `blog` schema.
 --
 -- Seeded development accounts (local development only; every password is <login>-dev):
 --
@@ -22,6 +25,16 @@ CREATE DATABASE blog DEFAULT CHARACTER SET 'utf8mb4'
     DEFAULT COLLATE 'utf8mb4_unicode_ci';
 
 USE blog;
+
+-- The application's database account: SELECT, INSERT, UPDATE and DELETE on the blog schema and
+-- nothing else (no DDL, no other schema, no administration). The password is a local development
+-- default; a real deployment creates its own account and passes the password in BLOG_DB_PASSWORD.
+-- The host is '%' because the server sees a connection through Docker's published port as coming
+-- from the bridge network's gateway, not from localhost. IF NOT EXISTS keeps the account, and the
+-- sessions of a running application, when this script is run again; DROP DATABASE does not
+-- remove the grant.
+CREATE USER IF NOT EXISTS 'blog'@'%' IDENTIFIED BY 'blog-dev';
+GRANT SELECT, INSERT, UPDATE, DELETE ON blog.* TO 'blog'@'%';
 
 CREATE TABLE user_role (
     ur_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,

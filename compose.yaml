@@ -3,8 +3,9 @@
 # Untested: written against the documented behaviour of the official mysql image;
 # it has not been run (no Docker was available when it was written).
 #
-# - The credentials and port match src/main/resources/db.properties
-#   (jdbc:mysql://localhost/blog, root/root). They are local-development defaults only.
+# - The port matches src/main/resources/db.properties (jdbc:mysql://localhost:3306/blog).
+#   create.sql creates the application's account blog/blog-dev, which db.properties uses;
+#   root/root is for administration. Both are local-development defaults only.
 # - create.sql runs once, when the data volume is empty. To run it again:
 #   `docker compose down -v`, then `docker compose up -d db`.
 # - The seeded development accounts are listed at the top of create.sql.
