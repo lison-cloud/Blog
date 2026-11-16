@@ -25,9 +25,12 @@ import by.bsuir.blog.mapper.exception.ConnectionPoolException;
  * <li>each connection of the pool is either in {@code idle} or in {@code busy}, never in both;</li>
  * <li>{@code opening} counts the connections being opened right now. Their slots are reserved, so
  * {@code idle + busy + opening <= maxConnections} holds at all times;</li>
- * <li>whenever a connection becomes idle or a slot is given back, {@code notifyAll()} is called in
- * the same synchronized block, and a waiting borrower re-checks its condition in a loop after every
- * wake-up. So a wake-up cannot be lost, and a spurious one does no harm.</li>
+ * <li>whenever a connection becomes idle, a slot is given back or the pool is closed,
+ * {@code notifyAll()} is called in the same synchronized block, and a waiting borrower re-checks its
+ * condition in a loop after every wake-up. So a wake-up cannot be lost, and a spurious one does no
+ * harm;</li>
+ * <li>once {@code closed} is set it stays set: from then on no borrow succeeds, and every connection
+ * that comes back or finishes opening is closed instead of being kept.</li>
  * </ul>
  * Opening, validating and closing a connection talk to the server and can take seconds, so they
  * happen outside the lock. Meanwhile the connection is already counted: it is in {@code busy}, or its
@@ -50,6 +53,7 @@ public class ConnectionPoolImpl
     private final Map<Connection, Connection> busy = new IdentityHashMap<>();
     /** Connections being opened by borrowers right now */
     private int opening;
+    private boolean closed;
 
     /**
      * @param initialConnections connections to open at once; if the database cannot be reached,
@@ -145,6 +149,9 @@ public class ConnectionPoolImpl
      */
     private synchronized Connection takeIdleOrReserveSlot(long deadline) throws ConnectionPoolException {
         while (true) {
+            if (this.closed) {
+                throw new ConnectionPoolException("The connection pool is closed");
+            }
             Connection connection = this.idle.pollLast();
             if (connection != null) {
                 this.busy.put(connection, connection);
@@ -186,9 +193,15 @@ public class ConnectionPoolImpl
         }
         synchronized (this) {
             this.opening--;
-            this.busy.put(connection, connection);
+            if (!this.closed) {
+                this.busy.put(connection, connection);
+                return connection;
+            }
+            this.notifyAll();
         }
-        return connection;
+        // the pool was closed while this connection was being opened
+        closeQuietly(connection);
+        throw new ConnectionPoolException("The connection pool is closed");
     }
 
     /** Gives back a reserved slot after a failed connect, so that a waiting borrower can try */
@@ -204,13 +217,20 @@ public class ConnectionPoolImpl
         }
         synchronized (this) {
             if (this.busy.remove(connection) == null) {
-                // freed twice, or not ours: adding it would count it twice
-                LOGGER.warn("Ignoring free() of a connection this pool has not lent");
+                // freed twice, or not ours: adding it would count it twice. After closeAll the
+                // connection has been closed already.
+                if (!this.closed) {
+                    LOGGER.warn("Ignoring free() of a connection this pool has not lent");
+                }
                 return;
             }
-            this.idle.addLast(connection);
-            this.notifyAll();
+            if (!this.closed) {
+                this.idle.addLast(connection);
+                this.notifyAll();
+                return;
+            }
         }
+        closeQuietly(connection);
     }
 
     @Override
@@ -220,7 +240,9 @@ public class ConnectionPoolImpl
         }
         synchronized (this) {
             if (this.busy.remove(connection) == null) {
-                LOGGER.warn("Ignoring discard() of a connection this pool has not lent");
+                if (!this.closed) {
+                    LOGGER.warn("Ignoring discard() of a connection this pool has not lent");
+                }
                 return;
             }
             // its slot is free: a waiting borrower may open a new connection
@@ -229,15 +251,30 @@ public class ConnectionPoolImpl
         closeQuietly(connection);
     }
 
+    /**
+     * Closes the pool for good, at application shutdown: waiting borrowers fail, later borrows are
+     * refused, and every connection is closed, including those still lent (the application is
+     * stopping, so a connection that is still lent has most likely leaked). Calling it again does
+     * nothing.
+     */
     @Override
-    public void closeAll() throws ConnectionPoolException {
+    public void closeAll() {
         List<Connection> connections = new ArrayList<>();
+        int lent;
         synchronized (this) {
+            if (this.closed) {
+                return;
+            }
+            this.closed = true;
             connections.addAll(this.idle);
             this.idle.clear();
+            lent = this.busy.size();
             connections.addAll(this.busy.keySet());
             this.busy.clear();
             this.notifyAll();
+        }
+        if (lent > 0) {
+            LOGGER.warn("Closing the connection pool while {} connection(s) are still lent", lent);
         }
         for (Connection connection : connections) {
             closeQuietly(connection);
@@ -264,7 +301,7 @@ public class ConnectionPoolImpl
     @Override
     public synchronized String toString() {
         return "ConnectionPoolImpl[idle=" + this.idle.size() + ", busy=" + this.busy.size() + ", opening="
-                + this.opening + ", max=" + this.maxConnections + "]";
+                + this.opening + ", max=" + this.maxConnections + (this.closed ? ", closed" : "") + "]";
     }
 
     private static void closeQuietly(Connection connection) {

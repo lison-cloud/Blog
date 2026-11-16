@@ -317,4 +317,74 @@ class ConnectionPoolImplTest {
         assertFalse(this.factory.fake(kept).closed);
     }
 
+    @Test
+    void testCloseAllClosesEveryConnectionAndRefusesLaterBorrows() throws Exception {
+        ConnectionPoolImpl pool = pool(2, 3, 100);
+        Connection lent = pool.getConnection();
+        pool.getConnection();
+        pool.getConnection();
+        pool.free(lent);
+
+        pool.closeAll();
+
+        assertEquals(0, this.factory.openCount());
+        assertCounts(pool, 0, 0, 0);
+        ConnectionPoolException e = assertThrows(ConnectionPoolException.class, pool::getConnection);
+        assertTrue(e.getMessage().contains("closed"), e.getMessage());
+    }
+
+    @Test
+    void testCloseAllMakesWaitingBorrowersGiveUp() throws Exception {
+        ConnectionPoolImpl pool = pool(0, 1, 10_000);
+        pool.getConnection();
+        Borrower waiting = new Borrower(pool).awaitState(Thread.State.TIMED_WAITING);
+
+        long start = System.nanoTime();
+        pool.closeAll();
+        waiting.finish();
+
+        assertInstanceOf(ConnectionPoolException.class, waiting.failure);
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 2000);
+    }
+
+    @Test
+    void testConnectionHandedBackAfterCloseAllIsNotKept() throws Exception {
+        ConnectionPoolImpl pool = pool(0, 2, 100);
+        Connection freed = pool.getConnection();
+        Connection discarded = pool.getConnection();
+
+        pool.closeAll();
+        pool.free(freed);
+        pool.discard(discarded);
+
+        assertCounts(pool, 0, 0, 0);
+        assertEquals(0, this.factory.openCount());
+    }
+
+    @Test
+    void testConnectionThatFinishesOpeningAfterCloseAllIsClosed() throws Exception {
+        ConnectionPoolImpl pool = pool(0, 1, 5000);
+        this.factory.gate = new CountDownLatch(1);
+        Borrower connecting = new Borrower(pool).awaitState(Thread.State.TIMED_WAITING);
+
+        pool.closeAll();
+        this.factory.gate.countDown();
+        connecting.finish();
+
+        assertInstanceOf(ConnectionPoolException.class, connecting.failure);
+        assertEquals(1, this.factory.created().size());
+        assertEquals(0, this.factory.openCount());
+        assertCounts(pool, 0, 0, 0);
+    }
+
+    @Test
+    void testCloseAllTwiceIsHarmless() throws Exception {
+        ConnectionPoolImpl pool = pool(1, 1, 100);
+
+        pool.closeAll();
+        pool.closeAll();
+
+        assertEquals(0, this.factory.openCount());
+    }
+
 }
