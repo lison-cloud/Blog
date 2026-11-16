@@ -5,10 +5,8 @@ import java.util.Optional;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
@@ -17,8 +15,6 @@ import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class UserProfileAction
         implements Action {
-
-    private static final Logger LOGGER = LogManager.getLogger(UserProfileAction.class);
 
     private static Action instance;
 
@@ -40,17 +36,17 @@ public class UserProfileAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String userLogin = (String) request.getParameter(USER_LOGIN);
 
-        Optional<User> user = null;
+        Optional<User> user;
         try {
             user = this.userService.getByLogin(userLogin);
         } catch (ValidationException e) {
             return "/WEB-INF/pages/main.jsp";
         } catch (UserServiceException e) {
-            LOGGER.error(e);
+            throw new ActionException(e);
         }
 
         if (!user.isPresent())

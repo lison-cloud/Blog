@@ -4,19 +4,16 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.service.PostCommentService;
+import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 
 public class SendCommentAction
         implements Action {
-    private static final Logger LOGGER = LogManager.getLogger(SendCommentAction.class);
-
     private static Action instance;
 
     public static Action getInstance() {
@@ -37,7 +34,7 @@ public class SendCommentAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         HttpSession session = request.getSession();
 
@@ -57,9 +54,8 @@ public class SendCommentAction
             request.setAttribute("write_failure", true);
             request.setAttribute("failure_message", "invalid data");
             return "/WEB-INF/pages/postWrite.jsp";
-        } catch (Exception e) {
-            LOGGER.error(e);
-            throw new RuntimeException(e);
+        } catch (ServiceException e) {
+            throw new ActionException(e);
         }
 
         return "/blog";

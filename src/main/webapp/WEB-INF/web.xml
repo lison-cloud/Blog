@@ -54,5 +54,11 @@
     <location>/WEB-INF/pages/notFound.jsp</location>
   </error-page>
 
+  <!-- Also used for exceptions that escape the servlet, e.g. when it cannot start -->
+  <error-page>
+    <error-code>500</error-code>
+    <location>/WEB-INF/pages/error.jsp</location>
+  </error-page>
+
 
 </web-app>

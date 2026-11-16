@@ -3,6 +3,8 @@ package by.bsuir.blog.action;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import by.bsuir.blog.action.exception.ActionException;
+
 public interface Action {
 
     String EMAIL_PARAM = "email";
@@ -20,5 +22,5 @@ public interface Action {
     String POST_SLUG = "slug";
     String SLUG_PARAM = "postSlug";
 
-    String execute(HttpServletRequest request, HttpServletResponse response);
+    String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException;
 }

@@ -6,10 +6,8 @@ import java.util.Optional;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.PostService;
@@ -22,8 +20,6 @@ import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class UserCommentAction
         implements Action {
-
-    private static final Logger LOGGER = LogManager.getLogger(UserCommentAction.class);
 
     private static Action instance;
 
@@ -47,12 +43,12 @@ public class UserCommentAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String userLogin = (String) request.getParameter(USER_LOGIN);
 
-        List<Post> posts = null;
-        Optional<User> user = null;
+        List<Post> posts;
+        Optional<User> user;
         try {
             user = this.userService.getByLogin(userLogin);
             if (!user.isPresent())
@@ -61,7 +57,7 @@ public class UserCommentAction
         } catch (ValidationException e) {
             return "/WEB-INF/pages/main.jsp";
         } catch (UserServiceException | PostServiceException e) {
-            LOGGER.error(e);
+            throw new ActionException(e);
         }
 
         request.setAttribute("user", user.get());

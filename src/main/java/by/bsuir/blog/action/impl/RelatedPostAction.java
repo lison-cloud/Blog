@@ -5,18 +5,16 @@ import java.util.List;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.impl.PostServiceImpl;
 
 public class RelatedPostAction
         implements Action {
-
-    private static final Logger LOGGER = LogManager.getLogger(RelatedPostAction.class);
 
     private static Action instance;
 
@@ -38,12 +36,12 @@ public class RelatedPostAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String categoryTitle = (String) request.getParameter(CATEGORY_SLUG);
         String tagTitle = (String) request.getParameter(TAG_TITLE);
 
-        List<Post> posts = null;
+        List<Post> posts;
         try {
             if (categoryTitle == null || categoryTitle.length() == 0) {
                 posts = this.postService.getTagPost(tagTitle);
@@ -52,8 +50,10 @@ public class RelatedPostAction
             } else {
                 return "/WEB-INF/pages/main.jsp";
             }
-        } catch (Exception e) {
-            LOGGER.error(e);
+        } catch (ValidationException e) {
+            return "/WEB-INF/pages/main.jsp";
+        } catch (PostServiceException e) {
+            throw new ActionException(e);
         }
         request.setAttribute("posts", posts);
         return "/WEB-INF/pages/main.jsp";

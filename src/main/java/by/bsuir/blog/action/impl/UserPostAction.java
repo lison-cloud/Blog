@@ -7,10 +7,8 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.PostService;
@@ -23,8 +21,6 @@ import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class UserPostAction
         implements Action {
-
-    private static final Logger LOGGER = LogManager.getLogger(UserPostAction.class);
 
     private static Action instance;
 
@@ -48,15 +44,15 @@ public class UserPostAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         HttpSession session = request.getSession();
         String login = (String) session.getAttribute(LOGIN_PARAM);
 
         String userLogin = (String) request.getParameter(USER_LOGIN);
 
-        Optional<User> user = null;
-        List<Post> posts = null;
+        Optional<User> user;
+        List<Post> posts;
 
         try {
             user = this.userService.getByLogin(userLogin);
@@ -70,7 +66,7 @@ public class UserPostAction
         } catch (ValidationException e) {
             return "/WEB-INF/pages/main.jsp";
         } catch (UserServiceException | PostServiceException e) {
-            LOGGER.error(e);
+            throw new ActionException(e);
         }
 
         request.setAttribute("user", user.get());

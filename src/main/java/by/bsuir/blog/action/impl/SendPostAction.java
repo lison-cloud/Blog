@@ -7,15 +7,14 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.TagService;
+import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
@@ -23,8 +22,6 @@ import by.bsuir.blog.service.impl.TagServiceImpl;
 
 public class SendPostAction
         implements Action {
-
-    private static final Logger LOGGER = LogManager.getLogger(SendPostAction.class);
 
     private static Action instance;
 
@@ -50,7 +47,7 @@ public class SendPostAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         HttpSession session = request.getSession();
 
@@ -97,9 +94,8 @@ public class SendPostAction
             request.setAttribute("write_failure", true);
             request.setAttribute("failure_message", "invalid data");
             return "/WEB-INF/pages/postWrite.jsp";
-        } catch (Exception e) {
-            LOGGER.error(e);
-            throw new RuntimeException(e);
+        } catch (ServiceException e) {
+            throw new ActionException(e);
         }
 
         return "/blog";

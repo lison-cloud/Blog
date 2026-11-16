@@ -5,10 +5,8 @@ import java.util.Optional;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
@@ -17,8 +15,6 @@ import by.bsuir.blog.service.impl.PostServiceImpl;
 
 public class PostDetailAction
         implements Action {
-
-    private static final Logger LOGGER = LogManager.getLogger(PostDetailAction.class);
 
     private static Action instance;
 
@@ -40,17 +36,17 @@ public class PostDetailAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String postSlug = (String) request.getParameter(SLUG_PARAM);
 
-        Optional<Post> post = null;
+        Optional<Post> post;
         try {
             post = this.postService.getBySlug(postSlug);
         } catch (ValidationException e) {
             return "/WEB-INF/pages/main.jsp";
         } catch (PostServiceException e) {
-            LOGGER.error(e);
+            throw new ActionException(e);
         }
 
         if (!post.isPresent())

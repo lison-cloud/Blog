@@ -6,10 +6,8 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
@@ -18,8 +16,6 @@ import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class LoginAction
         implements Action {
-
-    private static final Logger LOGGER = LogManager.getLogger(LoginAction.class);
 
     private static Action instance;
 
@@ -41,7 +37,7 @@ public class LoginAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         HttpSession session = request.getSession();
         String email = (String) request.getParameter(EMAIL_PARAM);
@@ -52,7 +48,7 @@ public class LoginAction
 
         String passwd = (String) request.getParameter(PASSWD_PARAM);
 
-        Optional<User> user = null;
+        Optional<User> user;
         try {
             user = this.userService.authenticate(email, passwd);
         } catch (ValidationException e) {
@@ -60,7 +56,7 @@ public class LoginAction
             request.setAttribute("failure_message", "Invalid data");
             return "/WEB-INF/pages/login.jsp";
         } catch (UserServiceException e) {
-            LOGGER.error(e);
+            throw new ActionException(e);
         }
 
         if (!user.isPresent()) {
