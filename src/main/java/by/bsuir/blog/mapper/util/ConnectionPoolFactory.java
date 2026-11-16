@@ -2,7 +2,14 @@ package by.bsuir.blog.mapper.util;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.exception.ConnectionPoolFactoryException;
@@ -13,8 +20,23 @@ import by.bsuir.blog.mapper.impl.ConnectionPoolImpl;
  * Builds the connection pool from a properties file on the classpath. The keys {@code driver},
  * {@code url}, {@code username} and {@code password} are required; the pool settings have the
  * defaults below.
+ * <p>
+ * Any key can be overridden from outside the application by an environment variable named
+ * {@code BLOG_DB_} followed by the key in upper case with words separated by underscores, for
+ * example {@code BLOG_DB_URL}, {@code BLOG_DB_PASSWORD} or {@code BLOG_DB_MAX_CONNECTIONS}. A
+ * variable that is set, even to an empty value, takes precedence over the file. So the file
+ * bundled in the WAR holds only local development defaults, and real credentials are given to the
+ * server's environment instead.
  */
 public class ConnectionPoolFactory {
+
+    private static final Logger LOGGER = LogManager.getLogger(ConnectionPoolFactory.class);
+
+    static final String ENVIRONMENT_PREFIX = "BLOG_DB_";
+
+    /** Every key that is read, and so can be overridden */
+    static final List<String> KEYS = Arrays.asList("driver", "url", "username", "password", "initialConnections",
+            "maxConnections", "waitIfBusy", "borrowTimeoutMillis", "validationTimeoutSeconds", "maxLifetimeMillis");
 
     private static final int DEFAULT_INITIAL_CONNECTIONS = 1;
     private static final int DEFAULT_MAX_CONNECTIONS = 10;
@@ -25,18 +47,7 @@ public class ConnectionPoolFactory {
     private static final long DEFAULT_MAX_LIFETIME_MILLIS = 1_800_000;
 
     public static ConnectionPool init(String fileName) throws ConnectionPoolFactoryException {
-        if (fileName == null) {
-            throw new ConnectionPoolFactoryException("filename to property file is null");
-        }
-        Properties prop = new Properties();
-        try (InputStream input = resource(fileName)) {
-            if (input == null) {
-                throw new ConnectionPoolFactoryException(fileName + " is not on the classpath");
-            }
-            prop.load(input);
-        } catch (IOException e) {
-            throw new ConnectionPoolFactoryException("Cannot read " + fileName, e);
-        }
+        Properties prop = settings(fileName, System.getenv());
 
         String driver = required(prop, "driver");
         String url = required(prop, "url");
@@ -65,8 +76,52 @@ public class ConnectionPoolFactory {
                     initialConnections, maxConnections, wait, borrowTimeoutMillis, validationTimeoutSeconds,
                     maxLifetimeMillis);
         } catch (IllegalArgumentException e) {
-            throw new ConnectionPoolFactoryException("Invalid pool settings in " + fileName, e);
+            throw new ConnectionPoolFactoryException("Invalid pool settings", e);
         }
+    }
+
+    /** The settings from the file, with every key that the environment sets replaced */
+    static Properties settings(String fileName, Map<String, String> environment)
+            throws ConnectionPoolFactoryException {
+        if (fileName == null) {
+            throw new ConnectionPoolFactoryException("filename to property file is null");
+        }
+        Properties prop = new Properties();
+        try (InputStream input = resource(fileName)) {
+            if (input == null) {
+                throw new ConnectionPoolFactoryException(fileName + " is not on the classpath");
+            }
+            prop.load(input);
+        } catch (IOException e) {
+            throw new ConnectionPoolFactoryException("Cannot read " + fileName, e);
+        }
+
+        List<String> overridden = new ArrayList<>();
+        for (String key : KEYS) {
+            String variable = environmentVariable(key);
+            String value = environment.get(variable);
+            if (value != null) {
+                prop.setProperty(key, value);
+                overridden.add(variable);
+            }
+        }
+        if (!overridden.isEmpty()) {
+            // names only: the values can be credentials
+            LOGGER.info("Database settings taken from the environment: {}", overridden);
+        }
+        return prop;
+    }
+
+    /** {@code maxConnections} → {@code BLOG_DB_MAX_CONNECTIONS} */
+    static String environmentVariable(String key) {
+        StringBuilder name = new StringBuilder(ENVIRONMENT_PREFIX);
+        for (char c : key.toCharArray()) {
+            if (Character.isUpperCase(c)) {
+                name.append('_');
+            }
+            name.append(Character.toUpperCase(c));
+        }
+        return name.toString();
     }
 
     private static String required(Properties prop, String key) throws ConnectionPoolFactoryException {
