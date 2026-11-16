@@ -17,7 +17,7 @@ services:
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
-      - ./src/main/resources/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
+      - ./src/main/sql/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
       - blog-db-data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]

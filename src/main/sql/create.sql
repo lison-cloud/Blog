@@ -1,5 +1,7 @@
 -- Creates the `blog` database and its application account, and loads development seed data:
---   mysql -u root -p < src/main/resources/create.sql
+--   mysql -u root -p < src/main/sql/create.sql
+-- (compose.yaml runs it when the database volume is created). It lives outside
+-- src/main/resources so that it is not packaged into the WAR.
 --
 -- The application connects as `blog` (password `blog-dev`, the local development default in
 -- db.properties), which may only read and change rows in the `blog` schema.

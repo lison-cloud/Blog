@@ -36,7 +36,7 @@ import by.bsuir.blog.mapper.Table;
  */
 class BlogMetadataTest {
 
-    private static final Path CREATE_SQL = Paths.get("src/main/resources/create.sql");
+    private static final Path CREATE_SQL = Paths.get("src/main/sql/create.sql");
 
     private static final List<Class<?>> PERSISTED_CLASSES = Arrays.asList(UserEntity.class, PostEntity.class,
             PostCommentEntity.class, UserRole.class, UserInfo.class, Tag.class, Category.class);
