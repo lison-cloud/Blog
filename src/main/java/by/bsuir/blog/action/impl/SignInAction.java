@@ -45,7 +45,7 @@ public class SignInAction
 
         HttpSession session = request.getSession();
 
-        if (session.getAttribute(USER_LOGIN) != null) {
+        if (session.getAttribute(LOGIN_PARAM) != null) {
             return "/blog";
         }
 
@@ -55,7 +55,7 @@ public class SignInAction
             return "/WEB-INF/pages/signin.jsp";
         }
 
-        String login = (String) request.getParameter(USER_LOGIN);
+        String login = (String) request.getParameter(LOGIN_PARAM);
         String passwd = (String) request.getParameter(PASSWD_PARAM);
         
         Optional<User> user = null;
