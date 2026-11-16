@@ -14,16 +14,26 @@ You need a JDK 9 or newer (the code is compiled for Java 8 with `--release 8`; t
 
 ### Database
 
-The application connects to `jdbc:mysql://localhost/blog` as `root`/`root` (`src/main/resources/db.properties`).
+The application needs MySQL 8.4 or later. The simplest way to get one is Docker Compose:
 
 ```bash
-docker compose up -d db    # MySQL 8.4 on 127.0.0.1:3306, loads create.sql on first start
+docker compose up -d db    # MySQL 8.4.13 on 127.0.0.1:3306, loads create.sql on first start
 docker compose down -v     # remove the container and its data, to load create.sql again
 ```
 
-`compose.yaml` has not been tested yet. Without Docker, load the schema into your own MySQL with `mysql -u root -p < src/main/resources/create.sql`.
+This was verified on 2026-11-16 with Docker Engine 29.10.0 and Docker Compose v5.7.1: the image is pulled, the container becomes healthy in about ten seconds, `create.sql` runs on first start without errors, and after `docker compose down -v` the next `up` runs it again. Without Docker, load the schema into your own MySQL 8.4 with `mysql -u root -p < src/main/sql/create.sql`.
 
-`create.sql` drops and recreates the `blog` database and loads development seed data: four posts, a few comments and six accounts. The accounts are listed at the top of the script; every password is the login followed by `-dev` (for example `admin` / `admin-dev`). They are for local development only.
+`create.sql` drops and recreates the `blog` database and loads development seed data: four posts, a few comments and six accounts. The accounts are listed at the top of the script; every password is the login followed by `-dev` (for example `admin` / `admin-dev`). The script also creates the database account the application uses, `blog` / `blog-dev`, which may only read and change rows in the `blog` schema. All of these are for local development only.
+
+The connection settings are in `src/main/resources/db.properties`, and they are local development defaults: `jdbc:mysql://localhost:3306/blog` as `blog` / `blog-dev`. Any key can be overridden by an environment variable of the server process named `BLOG_DB_` followed by the key in upper case with underscores between words, which takes precedence over the file:
+
+```bash
+BLOG_DB_URL='jdbc:mysql://db.example.org:3306/blog?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8&connectTimeout=5000&socketTimeout=10000' \
+BLOG_DB_USERNAME=blog BLOG_DB_PASSWORD='…' BLOG_DB_MAX_CONNECTIONS=20 \
+./mvnw verify cargo:run
+```
+
+Give real credentials that way (on a standalone Tomcat, for example in `bin/setenv.sh`), never in `db.properties`. The application starts even if the database is not reachable yet; until it is, pages that need it show an error page, and it connects by itself once the database is up.
 
 ### Run locally
 

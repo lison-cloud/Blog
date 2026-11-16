@@ -1,13 +1,16 @@
 # Local MySQL for development: `docker compose up -d db`
 #
-# Untested: written against the documented behaviour of the official mysql image;
-# it has not been run (no Docker was available when it was written).
+# Verified on 2026-11-16 with Docker Engine 29.10.0 and Docker Compose v5.7.1: the image
+# pulls, the container is healthy after about ten seconds, create.sql runs on first start
+# without errors, and `docker compose down -v` followed by `up` runs it again.
 #
 # - The port matches src/main/resources/db.properties (jdbc:mysql://localhost:3306/blog).
 #   create.sql creates the application's account blog/blog-dev, which db.properties uses;
 #   root/root is for administration. Both are local-development defaults only.
-# - create.sql runs once, when the data volume is empty. To run it again:
-#   `docker compose down -v`, then `docker compose up -d db`.
+# - create.sql (src/main/sql, not packaged into the WAR) runs once, when the data volume is
+#   empty. To run it again: `docker compose down -v`, then `docker compose up -d db`.
+# - The healthcheck pings over TCP, which the image's temporary init server does not
+#   listen on, so the container turns healthy only after create.sql has finished.
 # - The seeded development accounts are listed at the top of create.sql.
 services:
   db:
