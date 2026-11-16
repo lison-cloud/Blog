@@ -10,9 +10,6 @@
                         <c:out value="${login}" />
                     </a>
                 </span>
-                <!-- <span class="meta-info-time">
-                    Today 15:34
-                </span> -->
             </div>
         </div>
         <form class="post-write" action="<c:url value=''>
