@@ -12,9 +12,12 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
-
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 public class LocaleFilter implements Filter {
+
+    private static final Logger LOGGER = LogManager.getLogger(LocaleFilter.class);
 
     @Override
     public void doFilter(ServletRequest req, ServletResponse resp, FilterChain chain)
@@ -39,7 +42,8 @@ public class LocaleFilter implements Filter {
                 builder.append("?").append(query);
             }
             session.setAttribute("latest", builder.toString());
-            System.out.println("info: " + builder);
+            // without the query string, which can hold a password
+            LOGGER.debug("Latest page: {}", request.getRequestURL());
         } else {
             session.setAttribute("lang", locale);
             String latest = (String) session.getAttribute("latest");
