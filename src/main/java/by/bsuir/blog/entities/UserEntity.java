@@ -10,7 +10,8 @@ public class UserEntity
     private String login;
     private String hashPassword;
     
-    private long userInfoId;
+    /** {@code u_ui_id}: may be NULL, when the user has no user_info row */
+    private Long userInfoId;
     private long userRoleId;
 
     public UserEntity() {
@@ -48,11 +49,11 @@ public class UserEntity
         this.login = login;
     }
 
-    public long getUserInfoId() {
+    public Long getUserInfoId() {
         return userInfoId;
     }
 
-    public void setUserInfoId(long userInfoId) {
+    public void setUserInfoId(Long userInfoId) {
         this.userInfoId = userInfoId;
     }
 

@@ -28,7 +28,7 @@ public class PostEntityMetadata
         fields.put("p_c_id", new DefaultField<>(PostEntity::getCategoryId, PostEntity::setCategoryId, Long.class, false));
         fields.put("p_title", new DefaultField<>(PostEntity::getTitle, PostEntity::setTitle, String.class, false));
         fields.put("p_slug", new DefaultField<>(PostEntity::getSlug, PostEntity::setSlug, String.class, false));
-        fields.put("p_published", new DefaultField<>(PostEntity::isPublished, PostEntity::setPublished, Boolean.class, true));
+        fields.put("p_published", new DefaultField<>(PostEntity::isPublished, PostEntity::setPublished, Boolean.class, false));
         fields.put("p_content", new DefaultField<>(PostEntity::getContent, PostEntity::setContent, String.class, true));
         fields.put("p_createdAt", new DefaultField<>(PostEntity::getCreatedAt, PostEntity::setCreatedAt, Timestamp.class, false));
         fields.put("p_updatedAt", new DefaultField<>(PostEntity::getUpdateAt, PostEntity::setUpdateAt, Timestamp.class, true));

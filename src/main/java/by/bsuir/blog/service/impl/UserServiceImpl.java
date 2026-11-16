@@ -128,11 +128,14 @@ public class UserServiceImpl
         user.setLogin(entity.getLogin());
         user.setHashPassword(entity.getHashPassword());
 
+        // u_ui_id is nullable: a user without a user_info row has no name and no registration date
         UserInfo userInfo = null;
-        try {
-            userInfo = this.userInfoService.get(entity.getUserInfoId()).orElseThrow(UserServiceException::new);
-        } catch (UserInfoServiceException | ValidationException e) {
-            throw new UserServiceException("userinfo for: " + user.getEmail(), e);
+        if (entity.getUserInfoId() != null) {
+            try {
+                userInfo = this.userInfoService.get(entity.getUserInfoId()).orElseThrow(UserServiceException::new);
+            } catch (UserInfoServiceException | ValidationException e) {
+                throw new UserServiceException("userinfo for: " + user.getEmail(), e);
+            }
         }
 
         user.setUserInfo(userInfo);
@@ -211,7 +214,9 @@ public class UserServiceImpl
 
         try {
             this.userRepository.removeById(user.getId());
-            this.userInfoService.delete(user.getUserInfo().getId());
+            if (user.getUserInfo() != null) {
+                this.userInfoService.delete(user.getUserInfo().getId());
+            }
         } catch (RepositoryException | UserInfoServiceException e) {
             throw new UserServiceException(e);
         }
