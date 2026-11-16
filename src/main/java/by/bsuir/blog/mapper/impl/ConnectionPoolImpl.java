@@ -2,128 +2,249 @@ package by.bsuir.blog.mapper.impl;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.Vector;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import by.bsuir.blog.mapper.ConnectionFactory;
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.exception.ConnectionPoolException;
 
-public class ConnectionPoolImpl implements ConnectionPool, Runnable {
+/**
+ * A pool of at most {@code maxConnections} JDBC connections, guarded by this object's monitor.
+ * <p>
+ * Invariants; every field that changes is guarded by {@code this}:
+ * <ul>
+ * <li>each connection of the pool is either in {@code idle} or in {@code busy}, never in both;</li>
+ * <li>{@code opening} counts the connections being opened right now. Their slots are reserved, so
+ * {@code idle + busy + opening <= maxConnections} holds at all times;</li>
+ * <li>whenever a connection becomes idle or a slot is given back, {@code notifyAll()} is called in
+ * the same synchronized block, and a waiting borrower re-checks its condition in a loop after every
+ * wake-up. So a wake-up cannot be lost, and a spurious one does no harm.</li>
+ * </ul>
+ * Opening and closing a connection talk to the server and can take seconds, so they happen outside
+ * the lock. While a connection is being opened, its slot is already counted in {@code opening}.
+ */
+public class ConnectionPoolImpl
+        implements ConnectionPool {
+
+    private static final Logger LOGGER = LogManager.getLogger(ConnectionPoolImpl.class);
 
     private final ConnectionFactory connectionFactory;
-    private int maxConnections;
-    private boolean waitIfBusy;
-    private Vector<Connection> availableConnections, busyConnections;
-    private boolean connectionPending = false;
+    private final int maxConnections;
+    private final boolean waitIfBusy;
+    private final long borrowTimeoutMillis;
 
+    /** Connections ready to be lent; the most recently returned one is lent first */
+    private final Deque<Connection> idle = new ArrayDeque<>();
+    /** Connections lent out, by identity: a driver may override equals */
+    private final Map<Connection, Connection> busy = new IdentityHashMap<>();
+    /** Connections being opened by borrowers right now */
+    private int opening;
+
+    /**
+     * @param initialConnections connections to open at once; if the database cannot be reached,
+     *        the pool starts with fewer and opens them when they are needed
+     * @param waitIfBusy when all {@code maxConnections} are lent, wait for one to come back (true)
+     *        or fail at once (false)
+     * @param borrowTimeoutMillis how long a borrower waits for a connection to come back before it
+     *        gets a {@link ConnectionPoolException}
+     */
     public ConnectionPoolImpl(ConnectionFactory connectionFactory,
             int initialConnections,
             int maxConnections,
-            boolean waitIfBusy)
-            throws ConnectionPoolException {
+            boolean waitIfBusy,
+            long borrowTimeoutMillis) {
+        if (maxConnections < 1 || initialConnections < 0 || borrowTimeoutMillis < 0) {
+            throw new IllegalArgumentException("maxConnections must be at least 1, and initialConnections"
+                    + " and borrowTimeoutMillis must not be negative");
+        }
         this.connectionFactory = connectionFactory;
         this.maxConnections = maxConnections;
         this.waitIfBusy = waitIfBusy;
-        if (initialConnections > maxConnections) {
-            initialConnections = maxConnections;
-        }
-        this.availableConnections = new Vector<>(initialConnections);
-        this.busyConnections = new Vector<>();
-        for (int i = 0; i < initialConnections; i++) {
-            this.availableConnections.add(this.makeNewConnection());
-        }
-    }
+        this.borrowTimeoutMillis = borrowTimeoutMillis;
 
-    public synchronized Connection getConnection() throws ConnectionPoolException {
-        if (!this.availableConnections.isEmpty()) {
-            Connection existingConnection = this.availableConnections.lastElement();
-            int lastIndex = availableConnections.size() - 1;
-            availableConnections.removeElementAt(lastIndex);
-
-            boolean isClosed = false;
-
+        // A database that is down at startup must not stop the application from starting
+        int initial = Math.min(initialConnections, maxConnections);
+        for (int i = 0; i < initial; i++) {
+            Connection connection;
             try {
-                isClosed = existingConnection.isClosed();
+                connection = connectionFactory.connect();
             } catch (SQLException e) {
-                throw new ConnectionPoolException(e);
+                LOGGER.warn("Could not open the initial database connections; the pool will open them"
+                        + " when they are needed", e);
+                break;
             }
-
-            if (isClosed) {
-                notifyAll();
-                return (this.getConnection());
-            } else {
-                busyConnections.addElement(existingConnection);
-                return existingConnection;
+            synchronized (this) {
+                this.idle.addLast(connection);
             }
-        } else {
-            if ((totalConnections() < maxConnections) &&
-                    !connectionPending) {
-                this.makeBackgroundConnection();
-            } else if (!waitIfBusy) {
-                throw new ConnectionPoolException("Connection limit reached");
-            }
-
-            try {
-                wait();
-            } catch (InterruptedException e) {}
-            return this.getConnection();
         }
     }
 
-    private void makeBackgroundConnection() {
-        connectionPending = true;
-        Thread connectThread = new Thread(this);
-        connectThread.start();
+    /**
+     * Lends a connection: an idle one if there is one, otherwise a new one if fewer than
+     * {@code maxConnections} exist, otherwise the first one returned within the borrow timeout.
+     *
+     * @throws ConnectionPoolException if a new connection cannot be opened (the cause is the
+     *         driver's exception), if none comes back in time, or if the thread is interrupted
+     *         while waiting (its interrupt flag stays set)
+     */
+    @Override
+    public Connection getConnection() throws ConnectionPoolException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(this.borrowTimeoutMillis);
+        while (true) {
+            Connection connection = this.takeIdleOrReserveSlot(deadline);
+            if (connection == null) {
+                return this.open();
+            }
+            if (!isClosedQuietly(connection)) {
+                return connection;
+            }
+            // closed on the client side while it was idle: forget it and look again
+            this.remove(connection);
+        }
+    }
+
+    /**
+     * Waits until an idle connection or a free slot is available, or the deadline passes.
+     *
+     * @return an idle connection, already moved to {@code busy}; or null after reserving a slot
+     *         (in {@code opening}) that the caller must use to open a connection
+     */
+    private synchronized Connection takeIdleOrReserveSlot(long deadline) throws ConnectionPoolException {
+        while (true) {
+            Connection connection = this.idle.pollLast();
+            if (connection != null) {
+                this.busy.put(connection, connection);
+                return connection;
+            }
+            if (this.total() < this.maxConnections) {
+                this.opening++;
+                return null;
+            }
+            if (!this.waitIfBusy) {
+                throw new ConnectionPoolException("All " + this.maxConnections + " connections are in use");
+            }
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) {
+                throw new ConnectionPoolException("No connection came back within " + this.borrowTimeoutMillis
+                        + " ms; all " + this.maxConnections + " connections are in use");
+            }
+            try {
+                TimeUnit.NANOSECONDS.timedWait(this, remaining);
+            } catch (InterruptedException e) {
+                // keep the flag, so that the caller's thread still sees that it was interrupted
+                Thread.currentThread().interrupt();
+                throw new ConnectionPoolException("Interrupted while waiting for a connection", e);
+            }
+        }
+    }
+
+    /** Opens a connection in the slot that {@link #takeIdleOrReserveSlot} reserved */
+    private Connection open() throws ConnectionPoolException {
+        Connection connection;
+        try {
+            connection = this.connectionFactory.connect();
+        } catch (SQLException e) {
+            this.releaseSlot();
+            throw new ConnectionPoolException("Cannot open a database connection", e);
+        } catch (RuntimeException | Error e) {
+            this.releaseSlot();
+            throw e;
+        }
+        synchronized (this) {
+            this.opening--;
+            this.busy.put(connection, connection);
+        }
+        return connection;
+    }
+
+    /** Gives back a reserved slot after a failed connect, so that a waiting borrower can try */
+    private synchronized void releaseSlot() {
+        this.opening--;
+        this.notifyAll();
+    }
+
+    /** Forgets a lent connection without closing it, which frees its slot */
+    private synchronized void remove(Connection connection) {
+        this.busy.remove(connection);
+        this.notifyAll();
     }
 
     @Override
-    public void run() {
-        try {
-            Connection connection = this.makeNewConnection();
-            synchronized (this) {
-                availableConnections.addElement(connection);
-                connectionPending = false;
-                notifyAll();
+    public void free(Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        synchronized (this) {
+            if (this.busy.remove(connection) == null) {
+                // freed twice, or not ours: adding it would count it twice
+                LOGGER.warn("Ignoring free() of a connection this pool has not lent");
+                return;
             }
-        } catch (ConnectionPoolException e) {}
-    }
-
-    private Connection makeNewConnection() throws ConnectionPoolException {
-        try {
-            return this.connectionFactory.connect();
-        } catch(SQLException e) {
-            throw new ConnectionPoolException(e);
+            this.idle.addLast(connection);
+            this.notifyAll();
         }
     }
 
-    public synchronized void free(Connection connection) {
-        this.busyConnections.removeElement(connection);
-        this.availableConnections.addElement(connection);
-        notifyAll();
+    @Override
+    public void closeAll() throws ConnectionPoolException {
+        List<Connection> connections = new ArrayList<>();
+        synchronized (this) {
+            connections.addAll(this.idle);
+            this.idle.clear();
+            connections.addAll(this.busy.keySet());
+            this.busy.clear();
+            this.notifyAll();
+        }
+        for (Connection connection : connections) {
+            closeQuietly(connection);
+        }
     }
 
-    private synchronized int totalConnections() {
-        return (this.availableConnections.size() +
-                this.busyConnections.size());
+    /** Caller holds the lock */
+    private int total() {
+        return this.idle.size() + this.busy.size() + this.opening;
     }
 
-    public synchronized void closeAll() throws ConnectionPoolException {
-        this.closeConnections(availableConnections);
-        this.availableConnections = new Vector<>();
-        this.closeConnections(busyConnections);
-        this.busyConnections = new Vector<>();
+    synchronized int idleCount() {
+        return this.idle.size();
     }
 
-    private synchronized void closeConnections(Vector<Connection> connections) throws ConnectionPoolException {
+    synchronized int busyCount() {
+        return this.busy.size();
+    }
+
+    synchronized int openingCount() {
+        return this.opening;
+    }
+
+    @Override
+    public synchronized String toString() {
+        return "ConnectionPoolImpl[idle=" + this.idle.size() + ", busy=" + this.busy.size() + ", opening="
+                + this.opening + ", max=" + this.maxConnections + "]";
+    }
+
+    private static boolean isClosedQuietly(Connection connection) {
         try {
-            for (int i = 0; i < connections.size(); i++) {
-                Connection connection = connections.elementAt(i);
-                if (!connection.isClosed()) {
-                    connection.close();
-                }
-            }
+            return connection.isClosed();
         } catch (SQLException e) {
-            throw new ConnectionPoolException(e);
+            return true;
+        }
+    }
+
+    private static void closeQuietly(Connection connection) {
+        try {
+            connection.close();
+        } catch (SQLException | RuntimeException e) {
+            LOGGER.debug("Closing a pooled connection failed", e);
         }
     }
 
