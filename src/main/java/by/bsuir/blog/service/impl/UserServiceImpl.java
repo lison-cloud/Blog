@@ -20,6 +20,8 @@ import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.service.UserInfoService;
 import by.bsuir.blog.service.UserService;
+import by.bsuir.blog.service.exception.EmailTakenException;
+import by.bsuir.blog.service.exception.LoginTakenException;
 import by.bsuir.blog.service.exception.UserInfoServiceException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -82,7 +84,7 @@ public class UserServiceImpl
     }
 
     @Override
-    public Optional<User> register(String email, String login, String passwd)
+    public User register(String email, String login, String passwd)
             throws ValidationException, UserServiceException {
         ValidationUtil.isValidEmail(email);
         ValidationUtil.isValidLogin(login);
@@ -100,7 +102,8 @@ public class UserServiceImpl
         userInfo.setRegisteredAt(new Timestamp(Instant.now().toEpochMilli()));
 
         user.setUserInfo(userInfo);
-        return this.save(user) ? Optional.of(user) : Optional.empty();
+        this.save(user);
+        return user;
     }
 
     @Override
@@ -162,11 +165,10 @@ public class UserServiceImpl
     }
 
     @Override
-    public boolean save(User user) throws ValidationException, UserServiceException {
+    public void save(User user) throws ValidationException, UserServiceException {
         ValidationUtil.isPresented(user);
 
-        if (!this.isUserEmailAndLoginUnique(user))
-            return false;
+        this.checkEmailAndLoginFree(user);
 
         UserEntity entity = this.convertToUserEntity(user);
         try {
@@ -176,20 +178,18 @@ public class UserServiceImpl
         } catch (UserInfoServiceException | RepositoryException e) {
             throw new UserServiceException(e);
         }
-        return true;
     }
 
-    private boolean isUserEmailAndLoginUnique(User user) throws UserServiceException {
-
-        Optional<UserEntity> entity;
+    private void checkEmailAndLoginFree(User user)
+            throws EmailTakenException, LoginTakenException, UserServiceException {
         try {
-            entity = this.userRepository.getByEmail(user.getEmail());
-            if (!entity.isPresent())
-                entity = this.userRepository.getByLogin(user.getLogin());
+            if (this.userRepository.getByEmail(user.getEmail()).isPresent())
+                throw new EmailTakenException("email is taken");
+            if (this.userRepository.getByLogin(user.getLogin()).isPresent())
+                throw new LoginTakenException("login is taken");
         } catch (UserRepositoryException e) {
             throw new UserServiceException(e);
         }
-        return !entity.isPresent();
     }
 
     @Override

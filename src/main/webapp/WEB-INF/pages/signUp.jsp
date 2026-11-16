@@ -32,7 +32,7 @@
                         <input type="password" id="passwd" name="password" placeholder="<fmt:message key='blog.passwd' />" required>
                         <c:if test="${signup_failure}">
                             <div class="form-failure-content">
-                                <c:out value="${failure_message}" />
+                                <fmt:message key="${failure_message}" />
                             </div>
                         </c:if>
                         <input type="submit" value="<fmt:message key='blog.signup' />">
