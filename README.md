@@ -23,7 +23,7 @@ docker compose down -v     # remove the container and its data, to load create.s
 
 `compose.yaml` has not been tested yet. Without Docker, load the schema into your own MySQL with `mysql -u root -p < src/main/resources/create.sql`.
 
-Known problem: `create.sql` currently stops at the first post insert (foreign key error 1452 at line 118), so a fresh database has the roles, the `admin` user and the categories, but no posts or tags.
+`create.sql` drops and recreates the `blog` database and loads development seed data: four posts, a few comments and six accounts. The accounts are listed at the top of the script; every password is the login followed by `-dev` (for example `admin` / `admin-dev`). They are for local development only.
 
 ### Run locally
 

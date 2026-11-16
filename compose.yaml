@@ -7,8 +7,7 @@
 #   (jdbc:mysql://localhost/blog, root/root). They are local-development defaults only.
 # - create.sql runs once, when the data volume is empty. To run it again:
 #   `docker compose down -v`, then `docker compose up -d db`.
-# - Known problem: create.sql currently stops at the first post insert (review F1), and
-#   the image's init step then exits with an error. Check `docker compose logs db`.
+# - The seeded development accounts are listed at the top of create.sql.
 services:
   db:
     image: mysql:8.4.13

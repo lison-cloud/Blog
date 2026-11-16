@@ -1,7 +1,25 @@
+-- Creates the `blog` database and loads development seed data:
+--   mysql -u root -p < src/main/resources/create.sql
+--
+-- Seeded development accounts (local development only; every password is <login>-dev):
+--
+--   u_id  login       email                   role    password
+--   1     admin       noadmin@yandex.com      admin   admin-dev
+--   2     writer      writer@example.com      writer  writer-dev
+--   3     alexey      alexey@example.com      writer  alexey-dev
+--   4     fushiguro   fushiguro@example.com   writer  fushiguro-dev
+--   5     designer    designer@example.com    writer  designer-dev
+--   6     Andrey2008  andrey2008@example.com  user    Andrey2008-dev
+--
+-- The hashes are bcrypt ($2a$, cost 10) made with jBCrypt 0.4, the library the
+-- application uses; it does not accept $2b$ or $2y$ hashes.
+
+SET NAMES utf8mb4;
+
 DROP DATABASE IF EXISTS blog;
 
-CREATE DATABASE blog DEFAULT CHARACTER SET 'utf8'
-    DEFAULT COLLATE 'utf8_unicode_ci';
+CREATE DATABASE blog DEFAULT CHARACTER SET 'utf8mb4'
+    DEFAULT COLLATE 'utf8mb4_unicode_ci';
 
 USE blog;
 
@@ -44,7 +62,7 @@ CREATE TABLE post (
     p_c_id BIGINT UNSIGNED NOT NULL,
     p_title VARCHAR(75) NOT NULL UNIQUE,
     p_slug VARCHAR(100) NOT NULL UNIQUE,
-    p_published TINYINT(1) NOT NULL DEFAULT 0,
+    p_published BOOLEAN NOT NULL DEFAULT 0,
     p_content TEXT NULL DEFAULT NULL,
     p_createdAt DATETIME NOT NULL,
     p_updatedAt DATETIME NULL DEFAULT NULL,
@@ -60,9 +78,10 @@ CREATE TABLE post (
 CREATE TABLE post_comment (
     pc_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
     pc_p_id BIGINT UNSIGNED NOT NULL,
-    pc_u_login VARCHAR(50) NOT NULL UNIQUE,
+    pc_u_login VARCHAR(50) NOT NULL,
     pc_text TEXT NOT NULL,
     pc_publishedAt DATETIME NOT NULL,
+    INDEX (pc_u_login),
     FOREIGN KEY (pc_p_id) REFERENCES post (p_id) 
     ON DELETE NO ACTION
     ON UPDATE NO ACTION
@@ -90,23 +109,33 @@ INSERT INTO user_role(ur_role) VALUES ('admin');
 INSERT INTO user_role(ur_role) VALUES ('writer');
 INSERT INTO user_role(ur_role) VALUES ('user');
 
--- user_info table
--- INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt) 
--- VALUES ('Alexey', 'Erevan', '2021-11-26 23:18:37');
--- INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt) 
--- VALUES ('Writer', 'Just Writer', '2021-11-29 23:18:37');
--- INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt) 
--- VALUES ('User', 'Just User', '2021-12-20 12:18:37');
+-- user_info table: one row per user, ui_id = u_id
+INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
+VALUES ('Site', 'Administrator', '2014-06-01 09:00:00');
+INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
+VALUES ('Writer', 'Just Writer', '2014-06-15 12:00:00');
+INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
+VALUES ('Alexey', 'Erevan', '2020-12-20 10:30:00');
+INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
+VALUES ('Megumi', 'Fushiguro', '2021-11-26 23:18:37');
+INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
+VALUES ('Yuki', 'Sato', '2021-12-01 08:00:00');
+INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
+VALUES ('Andrey', NULL, '2014-08-01 20:00:00');
 
--- user table
-INSERT INTO user(u_ur_id, u_email, u_login, u_passwordHash) 
-VALUES (1, 'noadmin@yandex.com', 'admin', 'a23er54');
--- INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash) 
--- VALUES (3, 1, 'fushiguro@death.com', 'fushiguro', 'bober4ik');
--- INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash) 
--- VALUES (2, 2, 'writer@death.com', 'writer', 'justwriter');
--- INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash) 
--- VALUES (3, 3, 'user@gmail.com', 'user', 'a23er54iten1');
+-- user table: role 1 admin, 2 writer, 3 user; passwords are listed at the top of this file
+INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)
+VALUES (1, 1, 'noadmin@yandex.com', 'admin', '$2a$10$3krCTtQK4QKtKGz5pEy8/uLkKpvdDxsgInB1B0bMfleCspDwtNQq2');
+INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)
+VALUES (2, 2, 'writer@example.com', 'writer', '$2a$10$VEHXeR/gnLZDn.ac9teaWe5/sW2cdsr3Th4JvnH8icjvlJb4hzJe.');
+INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)
+VALUES (2, 3, 'alexey@example.com', 'alexey', '$2a$10$f2LTKD42iUPRwwgxaYM4.ODcjlzmtmEskRTcwqd0i8qH6Jp5ab/Yi');
+INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)
+VALUES (2, 4, 'fushiguro@example.com', 'fushiguro', '$2a$10$/cphvBYnMWQM6CObNXZJJeMrXeLnUtKR1NiCQ8HFcPpL/zXtAZ.MS');
+INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)
+VALUES (2, 5, 'designer@example.com', 'designer', '$2a$10$TaVY9PHHNwtE5c/Hd8RNnuMUiVaMrOQk5VDr7iHydXlVoywilyzv2');
+INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)
+VALUES (3, 6, 'andrey2008@example.com', 'Andrey2008', '$2a$10$0uNMNhsxr//txDO190rHx.2OIvKM4JMxfKMRIvY5wUSXy2TCdVpRO');
 
 -- category table
 INSERT INTO category(c_title, c_slug) VALUES ("Development","develop");
@@ -122,7 +151,7 @@ VALUES (2, 1, 'Расширенный материал по Java 8','Не сек
 
 INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
 VALUES (3, 1, 'The most interesting C# / .NET blogs and websites',
-'Let's take a look at the list of information sources that can be useful for the C# / .NET developers. Our list includes blogs, repositories with source code, standards and accounts of developers who covers the deep aspects of the C# and .NET.',
+'Let''s take a look at the list of information sources that can be useful for the C# / .NET developers. Our list includes blogs, repositories with source code, standards and accounts of developers who covers the deep aspects of the C# and .NET.',
  1, '599503', '2021-1-6 14:00:00', '2021-1-7 14:00:00');
 
 INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
@@ -143,6 +172,10 @@ VALUES (5, 3, 'Японский дизайн — больше, чем миним
 -- comment table
 INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
 VALUES (1, 'Andrey2008', 'Cool', '2014-08-4 22:00:00');
+INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
+VALUES (3, 'Andrey2008', 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00');
+INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
+VALUES (4, 'writer', 'Отличная статья, спасибо!', '2022-01-03 18:40:00');
 
 -- tag table 
 
