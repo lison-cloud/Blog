@@ -35,12 +35,15 @@
                                         </c:url>" class="nav-link"><fmt:message key="blog.logout" />
                                         </a>
                             </li>
+                            <%-- Hidden until profile settings exist (doc/plan.md, phase 5); there is no
+                                 changeSettings action yet, so the link only led to an error page.
                             <li style="float:right;" >
                                 <a href="<c:url value=''>
                                             <c:param name='action' value='changeSettings' />
                                         </c:url>" class="nav-link"><fmt:message key="blog.profsettings" />
                                         </a>
                             </li>
+                            --%>
                             <li style="float:right;" >
                                 <a href="<c:url value=''>
                                             <c:param name='action' value='writePost' />
