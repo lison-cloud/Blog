@@ -1,6 +1,6 @@
 # Architecture review: Blog (`by.bsuir:blog`)
 
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
 
 **Path conventions.**
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
@@ -16,6 +16,8 @@ The layering is sound for a project of this size:
 - one front controller, with one action per use case;
 - services, and repositories behind interfaces;
 - a persistence library that really is independent of the domain (nothing in `mapper` imports from outside it).
+
+**After phases 1 and 2 (2026-11-16):** the core loop works (a fresh install has posts, the seeded accounts and new sign-ups can log in), unexpected errors end on a friendly error page, and the pool and executor survive a database restart, server-side kills and exhaustion without leaking or hanging (C1–C3, C5). The application connects as a least-privilege account on a current driver. What remains is mostly C4 (transactions), D1 and F3 (updates and deletes), access control (A4, A5) and the write screens (B11, F6). The rest of this section describes develop as it was reviewed.
 
 The problems sit below that diagram. On develop the core loop still does not work:
 - The seed script aborts before inserting any posts.
@@ -59,6 +61,15 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 | H5 | Partly fixed: Log4j 2.26.1 with `log4j-web`; the Windows log path remains |
 | A7 | Partly fixed: the Tomcat manager credentials left the POM; `db.properties` still uses `root`/`root` |
 
+**Changed by phases 1 and 2** (2026-11-16; each finding's own line gives the commits and the evidence):
+
+| Status after phase 2 | Findings |
+|---|---|
+| Fixed | A1 (develop), A2, A3, A6, A7, B2, B3 (develop), B4, B6, B8, B9, B10, C1, C2, C3, C5, D2, F1, H1 (phase 0), H2, H3, H6; new in phase 2 and fixed: C6, H7 |
+| Partly fixed | A5, A9, B1, B7, D3, E1, F2, F4, F5, H4, H5 |
+| Changed in form | B11, E2, E6, G1 |
+| Unchanged | A4, A8, A10, B5, C4, D1, D4, D5, D6, D7, E3, E4, E5, F3, F6 |
+
 ### A. Authentication, identity, security
 
 **A1. A failed sign-up still logs you in as the requested login, which allows account impersonation.** *Defect, high.*
@@ -71,6 +82,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - *Original evidence on main:* `SignInAction` caught the service exception and then always ran `session.setAttribute("login", …)`; sending `?action=signin&login=admin&email=any@x&password=x` made you "admin".
 
 **A2. No account can log in.** *Defect, high.*
+- **After phases 1–2: fixed.** e28a6a4 seeds real `$2a$` hashes and a `user_info` row for every account; cf9aa7d hashes with `BCrypt.hashpw` and treats a malformed stored hash as a failed log-in. Observed 2026-11-16: all six seeded accounts log in, on Connector/J 8.0.16 (phase 1) and 26.10.0 (phase 2).
 - **On develop: unchanged.**
 - **Registered users:**
   - `service/util/impl/AuthenticationUtilImpl.java:31-33` returns `BCrypt.gensalt(...)` and ignores the password.
@@ -89,6 +101,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Treat `IllegalArgumentException` from `checkpw` as a failed login.
 
 **A3. A GET sign-up plus one unescaped expression gives reflected XSS.** *Defect, medium.*
+- **After phase 1: fixed.** The navbar prints the login with `c:out` (fc0ee72), and every other view already escaped it. What made it reachable remains under A5: sign-up still accepts GET, and a login may contain markup (b3d0db3 rejects only control characters and surrounding whitespace).
 - **On develop: unchanged in substance; the parameter and the limits changed.**
 - **Evidence:**
   - `webapp/WEB-INF/fragment/navbar.jspf:30` prints `${login}` raw. Every other user-controlled output was checked; they all go through `c:out`.
@@ -116,6 +129,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** declare a required role per action and check it in the controller or a filter (see A10).
 
 **A5. State-changing GETs, no CSRF tokens, no session-id rotation.** *Weakness.*
+- **After phase 1: partly fixed.** The session id is rotated on log-in (4868ab0) and on sign-up (f291ff4). State-changing GETs and the missing CSRF tokens remain (plan phase 4).
 - **On develop: partly fixed** (a logout action exists).
 - `Controller.java:33` handles every HTTP method.
 - The forms carry no token (`login.jsp:23`, `signin.jsp:24`, `postWrite.jsp:18-20`, `postDetail.jsp:61-64`).
@@ -129,8 +143,10 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Call `request.changeSessionId()` on login and sign-up.
 
 **A6. Stack traces reach the client.** *Weakness.* **On develop: unchanged; more paths reach it** (B1, B10). `web.xml` has no `<error-page>`. Unchecked exceptions escape, so Tomcat's default error report shows the stack trace and the server version. **Observed (2026-11-16):** with no database running, `GET /blog/controller` is HTTP 500 "cannot init repository" (`Controller.java:27`) with the stack trace and the Tomcat version.
+- **After phases 1–2: fixed.** Unknown actions and URLs get a 404 page (04bddb2), and every other failure is logged on the server and answered with a friendly 500 page (fb0266c). Observed in phase 2: with MySQL stopped, or down when the application starts, every page that needs it is that 500 page, with no stack trace.
 
 **A7. Credentials and privileges in the repository.** *Weakness.*
+- **After phase 2: fixed.** The application connects as `blog`@`'%'`, which `create.sql` creates with SELECT, INSERT, UPDATE and DELETE on `blog.*` only (561d1c0). `db.properties` holds only local development defaults, and every key can be overridden by a `BLOG_DB_*` environment variable of the server process (7d51f2f). `create.sql`, which holds the development password, is no longer packaged (30f3756). Observed 2026-11-16: the account is refused CREATE, ALTER, DROP, TRUNCATE, GRANT, FILE, SET GLOBAL and reads of the `mysql` and `performance_schema` schemas.
 - **On develop: unchanged; the POM lines moved. After phase 0: partly fixed.**
 - **Evidence:**
   - `db.properties:3-4` connects as MySQL `root`/`root`.
@@ -147,6 +163,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** keep the hash on the entity only.
 
 **A9. Minor.** **On develop: unchanged.**
+- **After phase 1: partly fixed.** Email and login are checked against the schema's limits (b3d0db3). `getInstanceStrong()` is unchanged (`AuthenticationUtilImpl.java:23`).
 - `AuthenticationUtilImpl.java:19` uses `SecureRandom.getInstanceStrong()`. On Linux this reads the blocking `/dev/random` and can stall sign-ups on kernels older than 5.6.
 - Validation only checks for non-empty values (`ValidationUtil.java:23-34`).
 
@@ -161,6 +178,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 ### B. Web tier
 
 **B1. Many ordinary requests end in HTTP 500.** *Defect.*
+- **After phases 1–2: partly fixed.** Unknown actions are 404 (04bddb2), the null `Optional`s are gone (845b994, 4868ab0), bcrypt errors are failed log-ins (cf9aa7d), and every remaining exception is logged and answered with the 500 page without a stack trace (fb0266c). Requests that still end in 500: an anonymous `sendComment` (A4) and a post without a slug or with a taken title or slug (F6).
 - **On develop: changed in form.** One cause was fixed, one link was fixed, and new causes appeared.
 - **Observed (2026-11-16):** "Feed" (`latestPost`) is HTTP 200; an unknown action and "Profile settings" (`changeSettings`) are HTTP 500 with the NPE "action is null"; an unknown post slug is HTTP 200 with the no-posts text.
 - **Unknown action:** `ActionFactoryImpl.java:54` returns null, and `Controller.java:36` throws an NPE.
@@ -178,6 +196,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Add `<error-page>` entries.
 
 **B2. Form input is decoded as ISO-8859-1.** *Defect. Follows from the Servlet spec default; not run.*
+- **After phase 1: fixed** (75a8826): `EncodingFilter` is the first filter. Observed in phase 2: a Cyrillic login submitted through the sign-up form is stored as UTF-8 (`D09FD191…`) and can log in.
 - **On develop: unchanged, and it now affects post and comment text.**
 - Nothing calls `request.setCharacterEncoding("UTF-8")`.
 - `LocaleFilter.java:33` reads a parameter first, which locks in the default encoding for that request.
@@ -190,6 +209,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - The page still repeats a post once per comment and has no empty state (F2, `doc/features.md` U11).
 
 **B4. Every page renders in quirks mode.** *Defect, low.* **On develop: unchanged.**
+- **After phase 1: fixed** (0ac36f1): the stylesheet links (`style.jspf`) are included inside `<head>`, after the doctype, and the dead `css/style.css` link is gone.
 - The `style.html` prelude (`web.xml:19`) outputs `<link>` tags before the `<!DOCTYPE html>`. The doctype comes from `base.tag:6`, `login.jsp:3` and `signin.jsp:3`.
 - Under HTML parsing rules, content before the doctype switches the browser to quirks mode.
 - **Observed (2026-11-16):** the HTML starts with the `<link>` tags before `<!DOCTYPE html>`, and the `css/style.css` that `base.tag:10-11` links is a 404.
@@ -202,12 +222,14 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** return a small result object (forward or redirect) and build URLs with `request.getContextPath()`.
 
 **B6. Pages cannot tell "error" from "empty".** *Weakness.*
+- **After phase 1: fixed** (845b994): a missing post, user, category or tag answers 404, an empty list says "No posts here yet.", and errors reach the 500 page (fb0266c).
 - **On develop: changed in form.**
 - `DefaultAction.java:44-49` and `RelatedPostAction.java:47-58` still log the exception and leave `posts` null.
 - `post.jspf:2-3` shows "Some error happened" for any empty list, such as a category with no posts. On develop an unknown post slug and an unknown user (for `userPost` and `userComment`) also land there (`PostDetailAction.java:56-57`, `UserPostAction.java:63-64`, `UserCommentAction.java:58-59`).
 - The other actions now crash instead of rendering an empty model (B10). So the empty user card of main (`userDetail.jspf`, no null check) can no longer be reached.
 
 **B7. Smaller web-tier issues.** *Taste or weakness.* **On develop: partly fixed.**
+- **After phases 1–2: partly fixed.** `LocaleFilter` logs the URL through Log4j at debug level, without the query string, instead of printing it (aba1c02); the Russian bundle is ASCII with `\uXXXX` escapes, which fixes Java 8, and `blog.userLogin` is translated (6197baa); the log-in and sign-up messages are message keys (4868ab0, f291ff4); the "Today 15:34" comment is gone (52b1bc8). Still open: any `language` value is accepted, every visitor gets a session, one `latest` URL per session, timestamps via `toString()`, "No tags>" (`tag.jspf:3`) and the other hardcoded strings.
 - **`LocaleFilter`** (unchanged):
   - accepts any `language` value (`:44`);
   - creates a session for every visitor (`:26`);
@@ -226,6 +248,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Russian bundle encoding:** `Blog-messages_ru.properties` is UTF-8 with no escapes. That works on a Java 9+ runtime (observed on JDK 25, 2026-11-16) but shows garbled text on a Java 8 JVM, which is the declared target.
 
 **B8. The sign-up form cannot register anyone.** *New on develop. Defect, high (functional).*
+- **After phase 1: fixed** (033e0f1).
 - **Evidence:**
   - The form field is named `login` (`signin.jsp:28`).
   - `SignInAction.java:58` reads `request.getParameter(USER_LOGIN)`, and `USER_LOGIN` is `"userLogin"` (`action/Action.java:11`). On main the action read `"login"`.
@@ -236,12 +259,14 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** read `LOGIN_PARAM` at `:48` and `:58`, or rename the form field; then test sign-up end to end.
 
 **B9. Thirteen message keys used by the new pages are missing from both bundles.** *New on develop. Defect.*
+- **After phase 1: fixed** (6197baa). `MessageBundlesTest` now checks that every key used in the views and the Java code is in both bundles.
 - `blog.logout` (`navbar.jspf:35`); `blog.type`, `blog.draft`, `blog.publish`, `blog.category`, `blog.slug`, `blog.title`, `blog.text`, `blog.tag`, `blog.save` (`postWrite.jsp:23-63`); `blog.cantwritecomment`, `blog.send`, `blog.nocomment` and `blog.category` again (`postDetail.jsp:39,58,69,81`).
 - None of them is in `Blog-messages_en.properties` or `Blog-messages_ru.properties` (20 keys each, all used). Checked by grep over every `key=` in `webapp/`.
 - **Observed (2026-11-16):** all 13 render as `???blog.<key>???`. So the logout link, every label in the editor and the comment controls show that text, and the editor's text area starts with `???blog.text???...` (`postWrite.jsp:57`), which is submitted as the post body unless the author deletes it.
 - **Fix:** add the keys to both bundles.
 
 **B10. Seven actions dereference a null `Optional` after a logged exception, and the user lookups throw instead of returning empty.** *New on develop. Defect.*
+- **After phase 1: fixed** (845b994, 4868ab0).
 - **Pattern:** the action declares `Optional<…> x = null`, catches the service's checked exception, logs it and continues, then calls `x.isPresent()` or `x.get()` → `NullPointerException` → HTTP 500.
   - `LoginAction.java:55-66`, `SignInAction.java:61-72`, `PostDetailAction.java:47-56`, `UserProfileAction.java:47-56`, `UserHomeAction.java:47-56`, `UserPostAction.java:58-76`, `UserCommentAction.java:55-67`.
 - **Why it is reached often:** the service methods that return `Optional` throw for the "not found" case instead of returning empty.
@@ -252,6 +277,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** return `Optional.empty()` for "not found" in the services, initialise nothing to null in the actions, and let the controller's catch-all (B1) handle real errors.
 
 **B11. The new write screens give no usable feedback and land on the wrong page.** *New on develop. Weakness.*
+- **After phase 1: changed in form.** Service failures reach the 500 page as `ActionException`s instead of `RuntimeException`s (fb0266c); the rest is unchanged, including the misspelt `write_faqilure` (`SendPostAction.java:79`).
 - **Post editor:**
   - `SendPostAction` sets `write_failure` (`:97`) or the misspelt `write_faqilure` (`:82`) and `failure_message`, but `postWrite.jsp` displays neither, so a rejected post just shows the form again, emptied.
   - On success it redirects to the home page (`:105`), not to the new post.
@@ -267,6 +293,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 *On develop the whole `mapper` package is unchanged, so C1–C3 and C5 hold exactly as written, with the same line numbers.*
 
 **C1. Connections leak permanently on database errors, and the pool eventually blocks every request.** *Defect, high.* **On develop: unchanged.**
+- **After phase 2: fixed** (fa53cb2, cd467cc, d30d998). The executor uses try-with-resources in auto-commit mode and always hands the connection back, with `discard()` after an `SQLException` that may concern the connection; the pool checks an idle connection with `isValid` before lending it and replaces a dead one; a borrower waits at most `borrowTimeoutMillis`. Observed 2026-11-16 with `maxConnections=2`: twelve MySQL stop/start cycles in a row, each with three requests while it was down (HTTP 500 in 2–8 ms) and three after (HTTP 200 with no redeploy), left the application with one connection and 47–50 Tomcat threads; `KILL` of the application's connection on the server was followed by HTTP 200 on the next request; with both connections held by queries blocked on a table lock, two more requests got the 500 page after the 3-second borrow timeout ("No connection came back within 3000 ms; all 2 connections are in use").
 - **Where it leaks:**
   - `QueryExecutorImpl.java:45-47` (and `:97-99`) calls `setAutoCommit(false)` before the statement `ps` is assigned.
   - If that call throws, the `finally` block at `:62-69` (`:119-126`) calls `ps.close()` on null and throws.
@@ -282,17 +309,20 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Status:** the leak itself is reasoned from the code and the driver bytecode; the hidden-exception part is observed (`doc/arch.md` §7).
 
 **C2. One failed background connect stops the pool from ever growing.** *Defect.* **On develop: unchanged.**
+- **After phase 2: fixed** (fa53cb2). The borrower opens the connection itself in a reserved slot; a failed connect gives the slot back, wakes the waiters and becomes the cause of the borrower's exception (`ConnectionPoolImplTest`; observed: the logged cause chain ends in `Connection refused`).
 - `ConnectionPoolImpl.java:84-93` swallows the exception and never resets `connectionPending`.
 - After one failed attempt to grow the pool, it never grows again.
 - With `waitIfBusy=false`, it would also report "Connection limit reached" while still below the maximum.
 
 **C3. Every SELECT leaves a transaction open on an idle pooled connection.** *Defect, low.* **On develop: unchanged.**
+- **After phase 2: fixed** (d30d998): each statement runs in auto-commit mode. Observed 2026-11-16: after requests, the idle pooled connection has no row in `information_schema.INNODB_TRX` and no metadata lock, and `create.sql` with `lock_wait_timeout=5` ran against the running application in 0.17 s.
 - `QueryExecutorImpl.java:46,51,53` turns autocommit off and calls `commit()` before `executeQuery()`.
 - Reads are not stale, because the next use of the connection commits first.
 - But an idle pooled connection keeps metadata locks on the tables it read. So `mysql < create.sql` (which runs `DROP DATABASE`) against a running app blocks until those connections are reused.
 - **Observed (2026-11-16):** after one request, the idle pooled connection held a running InnoDB transaction and a `SHARED_READ` metadata lock; running `create.sql` with `lock_wait_timeout=5` failed with ERROR 1205.
 
 **C4. No transaction can span more than one statement, and the executor has no place to add one.** *Architectural weakness.*
+- **After phase 2: unchanged** (plan phase 3). Every statement now runs in auto-commit mode, and `ConnectionPool` documents that connections are lent, and must come back, in that mode: a transaction helper must restore it before `free`.
 - **On develop: changed in form** (more multi-statement operations).
 - Every executor call borrows and returns its own connection.
 - So these are not atomic:
@@ -302,11 +332,17 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - Orphan `user_info` rows after failed sign-ups are now rarer (A1).
 
 **C5. Lifecycle and robustness gaps.** *Weakness.* **On develop: unchanged.**
+- **After phase 2: fixed.** `PersistenceListener` closes the pool, deregisters the JDBC drivers the application loaded and calls `AbandonedConnectionCleanupThread.checkedShutdown()` (ae07432); `closeAll` refuses later borrows (8c43147); idle connections are validated (cd467cc); waiting is bounded and keeps the interrupt flag, and no thread is started to grow the pool (fa53cb2); connections older than `maxLifetimeMillis` are retired (fc9e546). Observed on Tomcat 9.0.123: reload, undeploy and redeploy log no driver or thread warning, the manager's "find leaks" reports none, and no connection of the application survives an undeploy. The pre-phase-2 WAR, deployed alongside for comparison, still triggered both warnings and the leak report, and its connection stayed open.
 - `closeAll()` is never called (`Controller.java:45-48`).
 - There is no validation query, no idle eviction, no maximum lifetime and no borrow timeout.
 - `InterruptedException` is swallowed (`:72`), and a raw thread is created every time the pool grows (`:79`).
 - On undeploy, the MySQL driver loaded from `WEB-INF/lib` stays registered with its cleanup thread, so repeated redeploys leak class loaders. **Observed on redeploy (2026-11-16):** Tomcat warned that the JDBC driver was not unregistered and that the `mysql-cj-abandoned-connection-cleanup` thread was not stopped, and the old database connection stayed open.
 - Develop added Log4j 2 without `log4j-web` (H5), so Log4j was not stopped with the application either; phase 0 added `log4j-web`.
+
+**C6. A database that accepts connections but does not answer hangs requests.** *New in phase 2. Defect; fixed.*
+- **Observed (2026-11-16)** with `docker compose pause db`: a request hung until the client gave up after 90 s. A thread dump showed the request thread in Connector/J's handshake read (`NativeProtocol.readServerCapabilities`), called from `ConnectionPoolImpl.open()`. `connectTimeout` covers only the TCP connect, which Docker's port proxy accepts while the server is frozen.
+- The pool itself was not blocked, because the connect runs outside its lock, but up to `maxConnections` request threads could hang for as long as the server did not answer.
+- **Fixed** (2b11202): `socketTimeout=10000` on the JDBC URL bounds every read, the handshake included. Observed: the same requests end on the 500 page after 10–14 s, and the application works again as soon as the container is unpaused.
 
 ### D. The mapper library
 
@@ -322,6 +358,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - In services, either load, modify and save, or update only the columns actually supplied.
 
 **D2. NULL handling depends on a driver quirk, and primitive fields cannot express "unset".** *Weakness, with one live defect.* **On develop: changed in form (the live defect now ends in HTTP 500).**
+- **After phase 2: fixed** (5d2ee8b): `UserEntity.userInfoId` is a `Long`, `p_published` is not nullable in the metadata, and a user without a `user_info` row has no profile details instead of failing; `BlogMetadataTest` checks every column and its nullability against `create.sql`. The driver then moved to 26.10.0 (de8d0db). Observed: on 26.10.0, a user with a NULL `u_ui_id` has working profile, posts and comments pages, and the admin's profile renders.
 - **Driver behaviour:** `QueryExecutorImpl.java:80` reads values with `getObject(col, Long.class)`. In Connector/J 8.0.16 that returns `Long.valueOf(getLong())`, which is 0 for SQL NULL (and `false` for a NULL Boolean). Verified in bytecode.
 - **Live defect:**
   - The seeded admin's `u_ui_id` is NULL (`create.sql:22,102`) and is read as 0.
@@ -333,6 +370,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** use wrapper types (`Long`) for nullable columns, and do it before upgrading the driver.
 
 **D3. Exceptions leak out of the checked hierarchy.** *Weakness.* **On develop: unchanged in the mapper; two actions add deliberate ones.**
+- **After phases 1–2: partly fixed.** Actions wrap service exceptions in `ActionException` instead of `RuntimeException` (fb0266c). The mapper is unchanged, except that a value the executor cannot set is a `QueryExecutorException` naming the column (d30d998).
 - **Unchecked exceptions thrown by the mapper:**
   - `NullPointerException` used for validation (`CriteriaInsertImpl.java:69,83`, `CriteriaUpdateImpl.java:75,87`);
   - `CriteriaBuilderException` and `NoSuchColumnException`;
@@ -383,6 +421,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 ### E. Layering, wiring, singletons
 
 **E1. Object construction is scattered, and the web layer starts the persistence layer.** *Weakness.* **On develop: unchanged.**
+- **After phase 2: first half done** (ae07432). `PersistenceListener` builds the pool, gives it to the repositories through `AbstractBaseRepository.initRepository(pool)` and closes everything at shutdown; `Controller.init` no longer starts persistence. Repositories, services and actions are still singletons (plan phase 3).
 - `Controller.java:25` calls `AbstractBaseRepository.initRepository`, which builds the pool and the entity-manager factory from concrete classes (`:27-34`).
 - Each repository's field initializer reads the static `factory` (`:36`). Building any repository before `Controller.init()` therefore throws an NPE.
 - Nothing shuts any of this down.
@@ -392,6 +431,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - closes everything in `contextDestroyed`.
 
 **E2. The interface/implementation split allows no substitution.** *Weakness, mainly for testing.* **On develop: unchanged.**
+- **After phase 2: changed in form.** The pool takes a `ConnectionFactory` (503a917) and `QueryExecutorImpl` has a package-private constructor (d30d998), which the pool and executor tests use; services still cannot be tested without MySQL.
 - Actions import service implementations directly (`PostServiceImpl` six times, `UserServiceImpl` six times, and `CategoryServiceImpl`, `TagServiceImpl` and `PostCommentServiceImpl` once each), and services import repository implementations.
 - `UserServiceImpl.java:61` creates `new AuthenticationUtilImpl()`.
 - So no service can be tested without a live MySQL. The constructor injection proposed in E1 solves this.
@@ -417,10 +457,12 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - `Post.tags` became a `List<String>` on develop (`dto/Post.java:25`), so the view no longer sees tag ids.
 
 **E6. Per-entity checked exception subclasses add nothing.** *Taste.* **On develop: changed in form.** Actions now log them with Log4j (`LOGGER.error(e)`, 11 call sites) and then, in seven actions, crash on a null `Optional` (B10), while the unchecked exceptions crash the request directly.
+- **After phase 1: changed in form** (fb0266c). Actions wrap service exceptions in `ActionException`, the controller logs each failure once with the request, and no `LOGGER.error(e)` remains.
 
 ### F. Data model and seed data
 
 **F1. The seed script aborts, so a fresh install has no posts.** *Defect, high (functional).* **On develop: unchanged** (`create.sql` is identical).
+- **After phase 1: fixed** (e28a6a4). Observed on MySQL 8.4.13 (2026-11-16, by hand and through Docker Compose): no errors or warnings; 6 users, 6 `user_info` rows, 3 roles, 3 categories, 4 posts, 3 comments, 22 tags and 8 `post_tag` rows.
 - **First failure:**
   - The posts reference users 2 to 5 (`create.sql:119,124,129,135`), but only user 1 is inserted (`:102-103`).
   - The foreign key at `:52` rejects the first post insert at `:118`, and the `mysql` client stops there unless run with `--force`.
@@ -430,6 +472,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Observed (2026-11-16, MySQL 8.4.13):** the script stops with ERROR 1452 at line 118. With `--force` it also reports ERROR 1064 for the statement starting at line 123 (the apostrophe is on line 125), and ends with 3 roles, 1 user (the admin, `u_ui_id` NULL), 3 categories, 22 tags and no posts, comments or `post_tag` rows. The home page of that install is HTTP 200 with the no-posts text.
 
 **F2. Constraints contradict what the code assumes.** *Defect.* **On develop: changed in form (the comment constraint is now reachable; the duplicate-tag insert is fixed).**
+- **After phase 1: partly fixed.** `pc_u_login` is no longer UNIQUE, and a second comment by the same user is seeded (e28a6a4). Still open: `DISTINCT` in `getPostWithUserComment`, unique `c_slug` and `t_title`, the duplicate "C" tag, and the login string as the comment's author.
 - **`pc_u_login UNIQUE` (`:63`)** allows one comment per user in the whole system.
   - On develop the comment form reaches it: a user's second comment anywhere fails at the database, and `SendCommentAction.java:60-62` turns that into HTTP 500. **Observed (2026-11-16):** the first comment saved; the second was HTTP 500 "Duplicate entry … for key 'post_comment.pc_u_login'".
   - When it is fixed, `getPostWithUserComment` (`PostRepositoryImpl.java:110-118`) will return a post once per comment, and `PostServiceImpl.java:107-112` then loads all of that user's comments for each duplicate. Add `DISTINCT`.
@@ -446,6 +489,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Reachability:** the write calls from actions are now `registrate` (`SignInAction.java:63`), `PostService.save` (`SendPostAction.java:94`) and `PostCommentService.save` (`SendCommentAction.java:54`). No action deletes anything.
 
 **F4. Unpublished posts are public, and there is no ordering or pagination.** *Defect.* **On develop: partly fixed.**
+- **After phase 1: partly fixed** (20fdb02): every list is newest first. Still open: `getBySlug` shows a draft to anyone who knows its slug (`PostRepositoryImpl.java:77-83`), and there is no pagination.
 - **Fixed on develop:**
   - the feed reads only published posts, newest first (`PostRepositoryImpl.getLatestPost`, `:120-133`, used by `DefaultAction.java:45`);
   - category and tag lists read only published posts (`:90`, `:101-102`);
@@ -457,6 +501,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - *(On main, the review said "no ordering"; in fact the category and tag lists were already ordered, oldest first.)*
 
 **F5. Schema hygiene.** *Taste or weakness.* **On develop: unchanged.**
+- **After phases 1–2: mostly fixed.** The schema is `utf8mb4` and loads without warnings (e28a6a4), and `p_published` is not nullable in the metadata either (5d2ee8b). Every primary key is still also declared `UNIQUE`.
 - `utf8` (`:3-4`) is MySQL's 3-byte variant and cannot store emoji; use `utf8mb4`.
 - Every primary key is also declared `UNIQUE` (`:9,14,21,36,42,61,72`), which creates a redundant second index.
 - `p_published` is nullable in the metadata (`PostEntityMetadata.java:31`) but NOT NULL in the schema (`create.sql:47`).
@@ -474,6 +519,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 ### G. Performance
 
 **G1. N+1 queries, extra round trips per query, and no pagination.** *Weakness; fine at seed-data scale.* **On develop: unchanged; lines moved.**
+- **After phase 2: changed.** The `SET autocommit=0` and `COMMIT` around every statement are gone (d30d998), but lending an idle connection now costs one `isValid` round trip (cd467cc). The N+1 queries remain.
 - Every list page runs 1 + 3N queries: the post rows, then author, category and tags for each post (`PostServiceImpl.java:88-93,236-240`).
 - Each of those queries also sends `SET autocommit=0` and `COMMIT` (`QueryExecutorImpl.java:46,51`).
 - Full post bodies are loaded and then shortened in the JSP (`post.jspf:49`).
@@ -497,6 +543,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Phase 0:** done exactly so. The develop WAR had 14 jars (13,089,261 bytes); the phase 0 WAR has 9 (10,619,484 bytes) and no Servlet or EL API jar (observed in the built WAR).
 
 **H2. Old dependencies.** *Weakness.* **On develop: unchanged; Log4j added (H5). After phase 0: partly fixed.**
+- **After phase 2: fixed** (de8d0db): `com.mysql:mysql-connector-j` 26.10.0 in `runtime` scope, without `protobuf-java`; it supports MySQL 8.4 and later and Java 8 or later. The Connector/J and protobuf CVEs listed above concern versions the project no longer uses.
 - `mysql-connector-java 8.0.16` dates from 2019 and has moved to `com.mysql:mysql-connector-j`.
   - It is in range of five Connector/J CVEs: CVE-2020-2934, CVE-2021-2471 (≤ 8.0.26), CVE-2022-21363 (≤ 8.0.27), CVE-2023-21971 and CVE-2023-22102 (8.3 High). Its transitive `protobuf-java` 3.6.1 is in range of five more. None is practically reachable here (`doc/dependencies.md` §2).
   - Upgrade only after fixing D2: the NULL behaviour changes at exactly 8.0.17.
@@ -505,6 +552,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Phase 0:** commons-lang3 is 3.21.0 and JUnit is JUnit Jupiter 5.14.4. The driver stays at 8.0.16, now in `runtime` scope, until D2 is fixed in phase 2. **Observed (2026-11-16):** Connector/J 8.0.16 connects to MySQL 8.4.13 (`caching_sha2_password` over TLS), and `tomcat7:redeploy` works against a Tomcat 9.0.123 manager. The plugin is kept for deploy only; local runs use Cargo.
 
 **H3. Configuration is baked into the WAR.** *Weakness.* **On develop: unchanged.**
+- **After phases 1–2: fixed.** The URL sets the time zone and the character encoding (5cec53c, de8d0db); a missing file is a clear error (503a917); every setting can be overridden by a `BLOG_DB_*` environment variable, so credentials need no rebuild (7d51f2f). The log path is fixed (a8cdd0b).
 - `db.properties` is read from the classpath (`ConnectionPoolFactory.java:40-42`), so changing credentials needs a rebuild.
 - A missing file causes an NPE instead of a clear error (`:17-19`).
 - The JDBC URL sets neither `serverTimezone` nor `characterEncoding` (`db.properties:2`). With Connector/J 8.0.16 that means:
@@ -513,11 +561,13 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - `log4j2.xml:4` hardcodes a Windows log directory (H5).
 
 **H4. No tests, and logging only partly in place.** *Weakness.* **On develop: partly fixed (logging). After phase 0: partly fixed (tests).**
+- **After phases 1–2: partly fixed.** 110 JUnit 5 tests (68 after phase 1; phase 2 added the pool, executor, metadata-against-schema and settings tests), still without a database and without service or repository tests. No `System.out`, `printStackTrace` or message-less `LOGGER.error(e)` remains (aba1c02, fb0266c).
 - Develop has no `src/test`. Phase 0 added 32 JUnit 5 tests that need no database: the SQL text built by the four criteria classes, `QueryUtils`, `PredicateImpl` and `ValidationUtil`. They deliberately do not assert known-wrong behaviour (the id in UPDATE's SET clause, D1; the NPEs for missing values, D3; the lax validation, A9; the typos "null refrence" and "zero legth" in `ValidationUtil.java:9,20`). There are no service or repository tests yet.
 - Develop added Log4j 2 (`pom.xml:66-75`, `log4j2.xml`): 13 classes declare a `LOGGER`, with 11 `error` and 1 `warn` call. `printStackTrace` is gone; one `System.out` remains (`LocaleFilter.java:42`).
 - The hard-wired singletons (E2) are what block unit tests.
 
 **H5. Log4j 2.16.0 is a known-vulnerable version, and its configuration is machine-specific.** *New on develop. Weakness.* **After phase 0: the version is fixed; the configuration is not.**
+- **After phase 1: the configuration is fixed** (a8cdd0b): the file is `${catalina.base}/logs/blog.log`. The pattern still references `%X{id}` and `%X{username}`, which nothing sets (`log4j2.xml:13`).
 - **Version** (`pom.xml:66-75`, both `log4j-api` and `log4j-core` at 2.16.0, compile scope).
   - The Log4j security page (logging.apache.org, read 2026-11-16) lists eight Log4j 2 advisories whose ranges include 2.16.0. Six concern the two declared modules: `log4j-core` CVE-2021-45105 (fixed in 2.17.0), CVE-2021-44832 (fixed in 2.17.1), CVE-2025-68161 (2.25.3), CVE-2026-34477 and CVE-2026-34480 (2.25.4); `log4j-api` CVE-2026-49844 (2.25.5). The other two are in modules the project does not use (`log4j-1.2-api`, `log4j-layout-template-json`). OSV gives the same set, but attributes the `log4j-1.2-api` one to `log4j-core` as well.
   - **Exposure: none found.** 45105 needs a pattern with context lookups (`${ctx:…}`) and attacker-controlled Thread Context data; `log4j2.xml` uses `%X{…}` converters and the code never writes the Thread Context. 44832 needs an attacker who can change the configuration. The others concern the Socket appender, TLS settings, `XmlLayout`, the Log4j 1 bridge and `MapMessage` JSON, none of which is used. 2.16.0 already disables the Log4Shell lookups. Scanners still flag it.
@@ -530,16 +580,21 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** point the file appender at a path that works on any machine (for example under `${sys:catalina.base}/logs`), or log to the console and let Tomcat collect it.
 
 **H6. A service imports a class from the JSTL jar's shaded Xalan.** *New on develop. Weakness, low.*
+- **After phase 1: fixed** (52b1bc8).
 - `PostServiceImpl.java:12` imports `com.oracle.wls.shaded.org.apache.xpath.functions.Function`, an internal class shaded into the JSTL 1.2.6 implementation. It is unused, as are the imports at `:8-9`.
 - Because of it, the Java code compiles only with the JSTL implementation on the classpath (verified: `javac` fails with "package com.oracle.wls.shaded.org.apache.xpath.functions does not exist" without that jar).
 - **Consequence:** replacing or upgrading the JSTL implementation (for the Jakarta migration, `doc/stack.md` §5.2) can break the build for no reason.
 - **Fix:** delete the three unused imports.
 
+**H7. Log4j stopped before the application's own listener.** *New in phase 2. Weakness; fixed.*
+- `log4j-web` registers `Log4jServletContextListener` from its `ServletContainerInitializer`, and Tomcat 9.0.123 adds it after the listeners declared in `web.xml`, so it is destroyed first. **Observed (2026-11-16):** the shutdown messages of `PersistenceListener` (pool closed, driver deregistered, cleanup thread stopped) were missing from the log, although the work was done.
+- **Fixed** (ae07432): `web.xml` declares Log4j's listener first and sets `isLog4jAutoInitializationDisabled`, as the Log4j manual describes, and maps `Log4jServletFilter`; the messages now appear on every undeploy.
+
 ## 3. Roadmap
 
 *Items marked "done on develop" need no work beyond what the findings above still list. `doc/plan.md` turns this roadmap into the working plan.*
 
-**Stage 1: make the core loop work and close the identity hole.** About a day of local edits in roughly ten files.
+**Stage 1: make the core loop work and close the identity hole.** About a day of local edits in roughly ten files. *Done in plan phase 1 (e28a6a4..52b1bc8).*
 - Fix `create.sql`:
   - add the referenced users with `user_info` rows (including the admin's) and real bcrypt hashes;
   - escape the apostrophe;
@@ -555,7 +610,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 
 *Why first:* nothing else can be exercised until users can register, log in and see posts. Any feature that trusts the session login inherits the weaknesses of A3–A5.
 
-**Stage 2: make the persistence infrastructure safe.** One to two days, confined to `mapper/impl`, `pom.xml` and one new listener class.
+**Stage 2: make the persistence infrastructure safe.** One to two days, confined to `mapper/impl`, `pom.xml` and one new listener class. *Done in plan phase 2 (503a917..2b11202), with the pool fixed in place rather than replaced, and the D2 fix and the driver upgrade of stage 3 pulled forward.*
 - Replace the pool with HikariCP or a JNDI DataSource. *Superseded by the owner's decision: fix the hand-written pool in place (`doc/plan.md` phase 2).*
 - Rewrite `QueryExecutorImpl` with try-with-resources and autocommit on for single statements. This fixes C1, C3 and the hidden exceptions.
 - Close the pool and deregister the driver when the app shuts down.
@@ -570,11 +625,11 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - repository tests against a real MySQL via Testcontainers. H2 in MySQL mode is faster but behaves differently. Testcontainers needs Docker.
 - Add a small transaction helper that binds a connection to the current thread, and use it in `registrate`, `PostService.save` with its tags, and the deletes.
 - Fix D1 and D2:
-  - wrapper types for nullable columns;
+  - wrapper types for nullable columns — **done in phase 2** (5d2ee8b);
   - no id in the UPDATE's SET clause;
   - `PostService.update` calls `repository.update`;
   - `save` sets `createdAt` — **done on develop**.
-- Then upgrade Connector/J.
+- Then upgrade Connector/J — **done in phase 2** (de8d0db, 26.10.0).
 
 *Why here:* write features need transactions and correct updates, and the tests protect this refactor.
 
@@ -587,9 +642,9 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 
 **Stage 5: hygiene, any time after stage 2.**
 - Replace the seven metadata classes with one generic builder, and delete dead code (including the three unused exceptions and the unused imports of H6).
-- Move all UI strings into the message bundles, and fix the DOCTYPE order.
+- Move all UI strings into the message bundles, and fix the DOCTYPE order (**done in phase 1**, 0ac36f1).
 - Replace the `/blog` redirect convention with a result type.
-- Move configuration out of the WAR.
+- Move configuration out of the WAR — **done in phase 2**: environment overrides (7d51f2f), `create.sql` no longer packaged (30f3756).
 
 ## 4. Corrections to `doc/arch.md` (applied)
 
@@ -609,13 +664,13 @@ This section listed twelve corrections to `doc/arch.md`. All were applied to `do
 
 ## 5. Not reviewed or not verifiable
 
-- **What was run.** The review itself ran nothing. The phase 0 work then ran the app (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16) and confirmed the findings listed at the top of section 2.
-  - Still reasoned only from the code: pool exhaustion after ten leaked connections (C1), C2, the D1 updates (no UI path calls them), the delete failures of F3, and every finding not listed as observed.
+- **What was run.** The review itself ran nothing. The phase 0 work then ran the app (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16) and confirmed the findings listed at the top of section 2. Phases 1 and 2 ran it again after each change; phase 2 used MySQL 8.4.13 in Docker Compose (Docker Engine 29.10.0, Compose v5.7.1) and Connector/J 26.10.0, and observed the pool and lifecycle fixes as recorded under C1–C6.
+  - Still reasoned only from the code: the D1 updates (no UI path calls them), the delete failures of F3, and every finding not listed as observed. C2 is covered by unit tests and by the observed recovery after MySQL restarts, not by a reproduction of the old defect.
   - Library behaviour was checked with `javap` against the jars in `~/.m2`: jBCrypt's `hashpw`/`checkpw`, Connector/J's `getObject` and `setAutoCommit`, the JSTL POM, and the contents of `javaee-api`.
 - **Compilation.** The develop sources compile with the JDK 25 `javac` at `--release` 8, 11, 17, 21 and 25 into a scratch directory, with `javax.servlet-api` 3.1.0, jBCrypt 0.4, `log4j-api` 2.16.0 and the JSTL 1.2.6 jar on the classpath (H6). The phase 0 build (`./mvnw clean verify`) compiles them with `--release 8` and runs the 32 tests.
 - **Environment-dependent behaviour not checked:**
   - how a Tomcat version other than 9.0.123 handles the WAR;
-  - the time zone of the MySQL server (the observed run used MySQL 8.4.13 defaults, whose character set is `utf8mb4`);
+  - the time zone of the MySQL server: checked in phase 1 with a `+03:00` server and in phase 2 with a JVM in UTC+3, both with the time zone now set on the connection;
   - the Linux kernel version for `getInstanceStrong()`.
 - **Dependency CVEs.** The Connector/J and protobuf figures come from the NVD/OSV check in `doc/dependencies.md`; the Log4j figures from OSV on 2026-11-16. No scanner was run.
 - **CSS** was only checked for external references; the two CSS files have none. Every page does load Google Fonts through the `style.html` prelude (`style.html:1-3`). Visual rendering was not reviewed.
