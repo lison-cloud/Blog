@@ -29,8 +29,9 @@ import by.bsuir.blog.mapper.exception.ConnectionPoolException;
  * the same synchronized block, and a waiting borrower re-checks its condition in a loop after every
  * wake-up. So a wake-up cannot be lost, and a spurious one does no harm.</li>
  * </ul>
- * Opening and closing a connection talk to the server and can take seconds, so they happen outside
- * the lock. While a connection is being opened, its slot is already counted in {@code opening}.
+ * Opening, validating and closing a connection talk to the server and can take seconds, so they
+ * happen outside the lock. Meanwhile the connection is already counted: it is in {@code busy}, or its
+ * slot is reserved in {@code opening}.
  */
 public class ConnectionPoolImpl
         implements ConnectionPool {
@@ -41,6 +42,7 @@ public class ConnectionPoolImpl
     private final int maxConnections;
     private final boolean waitIfBusy;
     private final long borrowTimeoutMillis;
+    private final int validationTimeoutSeconds;
 
     /** Connections ready to be lent; the most recently returned one is lent first */
     private final Deque<Connection> idle = new ArrayDeque<>();
@@ -56,20 +58,25 @@ public class ConnectionPoolImpl
      *        or fail at once (false)
      * @param borrowTimeoutMillis how long a borrower waits for a connection to come back before it
      *        gets a {@link ConnectionPoolException}
+     * @param validationTimeoutSeconds how long the check of an idle connection before it is lent may
+     *        wait for the server's answer ({@link Connection#isValid}; 0 means no limit)
      */
     public ConnectionPoolImpl(ConnectionFactory connectionFactory,
             int initialConnections,
             int maxConnections,
             boolean waitIfBusy,
-            long borrowTimeoutMillis) {
-        if (maxConnections < 1 || initialConnections < 0 || borrowTimeoutMillis < 0) {
-            throw new IllegalArgumentException("maxConnections must be at least 1, and initialConnections"
-                    + " and borrowTimeoutMillis must not be negative");
+            long borrowTimeoutMillis,
+            int validationTimeoutSeconds) {
+        if (maxConnections < 1 || initialConnections < 0 || borrowTimeoutMillis < 0
+                || validationTimeoutSeconds < 0) {
+            throw new IllegalArgumentException("maxConnections must be at least 1, and initialConnections,"
+                    + " borrowTimeoutMillis and validationTimeoutSeconds must not be negative");
         }
         this.connectionFactory = connectionFactory;
         this.maxConnections = maxConnections;
         this.waitIfBusy = waitIfBusy;
         this.borrowTimeoutMillis = borrowTimeoutMillis;
+        this.validationTimeoutSeconds = validationTimeoutSeconds;
 
         // A database that is down at startup must not stop the application from starting
         int initial = Math.min(initialConnections, maxConnections);
@@ -89,8 +96,9 @@ public class ConnectionPoolImpl
     }
 
     /**
-     * Lends a connection: an idle one if there is one, otherwise a new one if fewer than
-     * {@code maxConnections} exist, otherwise the first one returned within the borrow timeout.
+     * Lends a connection: an idle one that still works if there is one, otherwise a new one if fewer
+     * than {@code maxConnections} exist, otherwise the first one returned within the borrow timeout.
+     * An idle connection that no longer works is closed and replaced.
      *
      * @throws ConnectionPoolException if a new connection cannot be opened (the cause is the
      *         driver's exception), if none comes back in time, or if the thread is interrupted
@@ -104,11 +112,28 @@ public class ConnectionPoolImpl
             if (connection == null) {
                 return this.open();
             }
-            if (!isClosedQuietly(connection)) {
+            // The server may have dropped it while it was idle (restart, wait_timeout, KILL).
+            // The check is a round trip, so it runs outside the lock; the connection is in busy.
+            boolean valid = false;
+            try {
+                valid = this.isValid(connection);
+            } finally {
+                if (!valid) {
+                    this.discard(connection);
+                }
+            }
+            if (valid) {
                 return connection;
             }
-            // closed on the client side while it was idle: forget it and look again
-            this.remove(connection);
+            LOGGER.info("Replaced an idle database connection that no longer worked");
+        }
+    }
+
+    private boolean isValid(Connection connection) {
+        try {
+            return connection.isValid(this.validationTimeoutSeconds);
+        } catch (SQLException e) {
+            return false;
         }
     }
 
@@ -172,12 +197,6 @@ public class ConnectionPoolImpl
         this.notifyAll();
     }
 
-    /** Forgets a lent connection without closing it, which frees its slot */
-    private synchronized void remove(Connection connection) {
-        this.busy.remove(connection);
-        this.notifyAll();
-    }
-
     @Override
     public void free(Connection connection) {
         if (connection == null) {
@@ -192,6 +211,22 @@ public class ConnectionPoolImpl
             this.idle.addLast(connection);
             this.notifyAll();
         }
+    }
+
+    @Override
+    public void discard(Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        synchronized (this) {
+            if (this.busy.remove(connection) == null) {
+                LOGGER.warn("Ignoring discard() of a connection this pool has not lent");
+                return;
+            }
+            // its slot is free: a waiting borrower may open a new connection
+            this.notifyAll();
+        }
+        closeQuietly(connection);
     }
 
     @Override
@@ -230,14 +265,6 @@ public class ConnectionPoolImpl
     public synchronized String toString() {
         return "ConnectionPoolImpl[idle=" + this.idle.size() + ", busy=" + this.busy.size() + ", opening="
                 + this.opening + ", max=" + this.maxConnections + "]";
-    }
-
-    private static boolean isClosedQuietly(Connection connection) {
-        try {
-            return connection.isClosed();
-        } catch (SQLException e) {
-            return true;
-        }
     }
 
     private static void closeQuietly(Connection connection) {

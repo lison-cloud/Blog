@@ -20,6 +20,7 @@ public class ConnectionPoolFactory {
     private static final int DEFAULT_MAX_CONNECTIONS = 10;
     private static final boolean DEFAULT_WAIT_IF_BUSY = true;
     private static final long DEFAULT_BORROW_TIMEOUT_MILLIS = 5000;
+    private static final int DEFAULT_VALIDATION_TIMEOUT_SECONDS = 2;
 
     public static ConnectionPool init(String fileName) throws ConnectionPoolFactoryException {
         if (fileName == null) {
@@ -45,6 +46,8 @@ public class ConnectionPoolFactory {
         String waitIfBusy = prop.getProperty("waitIfBusy");
         boolean wait = waitIfBusy == null ? DEFAULT_WAIT_IF_BUSY : Boolean.parseBoolean(waitIfBusy.trim());
         long borrowTimeoutMillis = number(prop, "borrowTimeoutMillis", DEFAULT_BORROW_TIMEOUT_MILLIS);
+        int validationTimeoutSeconds = (int) number(prop, "validationTimeoutSeconds",
+                DEFAULT_VALIDATION_TIMEOUT_SECONDS);
 
         try {
             // A driver inside WEB-INF/lib is not registered by the JDK's automatic driver loading,
@@ -56,7 +59,7 @@ public class ConnectionPoolFactory {
 
         try {
             return new ConnectionPoolImpl(new ConnectionFactoryImpl(url, username, password),
-                    initialConnections, maxConnections, wait, borrowTimeoutMillis);
+                    initialConnections, maxConnections, wait, borrowTimeoutMillis, validationTimeoutSeconds);
         } catch (IllegalArgumentException e) {
             throw new ConnectionPoolFactoryException("Invalid pool settings in " + fileName, e);
         }

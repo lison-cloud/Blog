@@ -25,7 +25,7 @@ class ConnectionPoolImplTest {
     private final FakeConnectionFactory factory = new FakeConnectionFactory();
 
     private ConnectionPoolImpl pool(int initialConnections, int maxConnections, long borrowTimeoutMillis) {
-        return new ConnectionPoolImpl(this.factory, initialConnections, maxConnections, true, borrowTimeoutMillis);
+        return new ConnectionPoolImpl(this.factory, initialConnections, maxConnections, true, borrowTimeoutMillis, 1);
     }
 
     private static void assertCounts(ConnectionPoolImpl pool, int idle, int busy, int opening) {
@@ -139,7 +139,7 @@ class ConnectionPoolImplTest {
 
     @Test
     void testFailsAtOnceWhenAllConnectionsAreInUseAndWaitIfBusyIsFalse() throws Exception {
-        ConnectionPoolImpl pool = new ConnectionPoolImpl(this.factory, 0, 1, false, 10_000);
+        ConnectionPoolImpl pool = new ConnectionPoolImpl(this.factory, 0, 1, false, 10_000, 1);
         pool.getConnection();
 
         long start = System.nanoTime();
@@ -229,6 +229,92 @@ class ConnectionPoolImplTest {
         Connection second = pool.getConnection();
         assertSame(connection, first);
         assertNotSame(first, second);
+    }
+
+    @Test
+    void testReplacesAnIdleConnectionThatNoLongerWorks() throws Exception {
+        ConnectionPoolImpl pool = pool(0, 2, 100);
+        Connection dropped = pool.getConnection();
+        pool.free(dropped);
+        this.factory.fake(dropped).valid = false;
+
+        Connection replacement = pool.getConnection();
+
+        assertNotSame(dropped, replacement);
+        assertTrue(this.factory.fake(dropped).closed);
+        assertCounts(pool, 0, 1, 0);
+        assertEquals(1, this.factory.openCount());
+    }
+
+    @Test
+    void testReplacesEveryDeadIdleConnectionAfterADatabaseRestart() throws Exception {
+        ConnectionPoolImpl pool = pool(3, 3, 100);
+        for (FakeConnection fake : this.factory.created()) {
+            fake.valid = false;
+        }
+
+        Connection connection = pool.getConnection();
+
+        assertTrue(this.factory.fake(connection).valid);
+        assertCounts(pool, 0, 1, 0);
+        assertEquals(4, this.factory.created().size());
+        assertEquals(1, this.factory.openCount());
+    }
+
+    @Test
+    void testValidationThatThrowsDoesNotKeepTheSlot() throws Exception {
+        ConnectionPoolImpl pool = pool(0, 1, 100);
+        Connection connection = pool.getConnection();
+        pool.free(connection);
+        IllegalStateException driverBug = new IllegalStateException("driver bug");
+        this.factory.fake(connection).validationFailure = driverBug;
+
+        assertSame(driverBug, assertThrows(IllegalStateException.class, pool::getConnection));
+
+        assertTrue(this.factory.fake(connection).closed);
+        assertCounts(pool, 0, 0, 0);
+        assertNotNull(pool.getConnection());
+    }
+
+    @Test
+    void testDiscardedConnectionIsClosedAndNoLongerCounted() throws Exception {
+        ConnectionPoolImpl pool = pool(0, 1, 100);
+        Connection broken = pool.getConnection();
+
+        pool.discard(broken);
+
+        assertTrue(this.factory.fake(broken).closed);
+        assertCounts(pool, 0, 0, 0);
+        Connection next = pool.getConnection();
+        assertNotSame(broken, next);
+    }
+
+    @Test
+    void testDiscardWakesABorrowerWaitingForASlot() throws Exception {
+        ConnectionPoolImpl pool = pool(0, 1, 5000);
+        Connection broken = pool.getConnection();
+
+        Borrower waiting = new Borrower(pool).awaitState(Thread.State.TIMED_WAITING);
+        pool.discard(broken);
+
+        assertNotNull(waiting.finish().connection);
+        assertNotSame(broken, waiting.connection);
+        assertCounts(pool, 0, 1, 0);
+    }
+
+    @Test
+    void testDiscardingTwiceOrDiscardingAStrangerChangesNothing() throws Exception {
+        ConnectionPoolImpl pool = pool(0, 2, 100);
+        Connection kept = pool.getConnection();
+        Connection broken = pool.getConnection();
+        pool.discard(broken);
+
+        pool.discard(broken);
+        pool.discard(new FakeConnection().connection);
+        pool.free(broken);
+
+        assertCounts(pool, 0, 1, 0);
+        assertFalse(this.factory.fake(kept).closed);
     }
 
 }

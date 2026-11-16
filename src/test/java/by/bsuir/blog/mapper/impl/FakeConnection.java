@@ -34,6 +34,8 @@ final class FakeConnection
     /** What {@code isValid} answers while the connection is open */
     volatile boolean valid = true;
     volatile boolean closed;
+    /** If set, {@code isValid} throws it, as a misbehaving driver might */
+    volatile RuntimeException validationFailure;
     volatile StatementSource statements;
 
     FakeConnection() {
@@ -57,6 +59,9 @@ final class FakeConnection
         this.calls.add(args == null || args.length == 0 ? name : name + args.length);
         switch (name) {
         case "isValid":
+            if (this.validationFailure != null) {
+                throw this.validationFailure;
+            }
             return this.valid && !this.closed;
         case "isClosed":
             return this.closed;
