@@ -306,6 +306,10 @@ public class ConnectionPoolImpl
         return this.idle.size() + this.busy.size() + this.opening;
     }
 
+    synchronized int totalCount() {
+        return this.total();
+    }
+
     synchronized int idleCount() {
         return this.idle.size();
     }

@@ -12,8 +12,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
@@ -407,6 +415,100 @@ class ConnectionPoolImplTest {
         assertNotSame(young, next);
         assertTrue(this.factory.fake(young).closed, "closed instead of being lent");
         assertCounts(pool, 0, 1, 0);
+    }
+
+    @Test
+    void testManyThreadsBorrowingAndHandingBackKeepTheInvariants() throws Exception {
+        int maxConnections = 4;
+        int threadCount = 16;
+        int rounds = 400;
+        ConnectionPoolImpl pool = new ConnectionPoolImpl(this.factory, 2, maxConnections, true, 5000, 1, 0);
+
+        Set<Connection> lent = ConcurrentHashMap.newKeySet();
+        AtomicInteger mostLentAtOnce = new AtomicInteger();
+        AtomicInteger mostCountedAtOnce = new AtomicInteger();
+        AtomicInteger failedConnects = new AtomicInteger();
+        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicBoolean running = new AtomicBoolean(true);
+
+        // samples idle + busy + opening, which must never exceed the maximum
+        Thread sampler = new Thread(() -> {
+            while (running.get()) {
+                mostCountedAtOnce.accumulateAndGet(pool.totalCount(), Math::max);
+            }
+        });
+        sampler.start();
+
+        List<Thread> threads = new ArrayList<>();
+        for (int t = 0; t < threadCount; t++) {
+            Random random = new Random(t);
+            Thread thread = new Thread(() -> {
+                try {
+                    start.await();
+                    for (int round = 0; round < rounds; round++) {
+                        if (random.nextInt(50) == 0) {
+                            this.factory.failNext(1);
+                        }
+                        Connection connection;
+                        try {
+                            connection = pool.getConnection();
+                        } catch (ConnectionPoolException e) {
+                            if (e.getCause() instanceof SQLException) {
+                                failedConnects.incrementAndGet();
+                                continue;
+                            }
+                            throw e;
+                        }
+                        FakeConnection fake = this.factory.fake(connection);
+                        if (!lent.add(connection)) {
+                            throw new AssertionError(connection + " lent to two threads at once");
+                        }
+                        if (fake.closed || !fake.valid) {
+                            throw new AssertionError(connection + " lent although closed or dead");
+                        }
+                        mostLentAtOnce.accumulateAndGet(lent.size(), Math::max);
+                        if (random.nextBoolean()) {
+                            Thread.yield();
+                        }
+                        lent.remove(connection);
+                        int action = random.nextInt(10);
+                        if (action == 0) {
+                            pool.discard(connection);
+                        } else {
+                            if (action == 1) {
+                                fake.valid = false; // the server drops it while it is idle
+                            }
+                            pool.free(connection);
+                        }
+                    }
+                } catch (Throwable e) {
+                    errors.add(e);
+                }
+            });
+            thread.start();
+            threads.add(thread);
+        }
+
+        start.countDown();
+        for (Thread thread : threads) {
+            thread.join(30_000);
+            assertFalse(thread.isAlive(), "a borrower is stuck");
+        }
+        running.set(false);
+        sampler.join();
+
+        assertTrue(errors.isEmpty(), errors.toString());
+        assertTrue(failedConnects.get() > 0, "the test should have made some connects fail");
+        assertTrue(mostLentAtOnce.get() <= maxConnections, "lent at once: " + mostLentAtOnce);
+        assertTrue(mostCountedAtOnce.get() <= maxConnections, "counted at once: " + mostCountedAtOnce);
+        assertEquals(0, pool.busyCount());
+        assertEquals(0, pool.openingCount());
+        // nothing leaked: every connection still open is idle in the pool
+        assertEquals(pool.idleCount(), this.factory.openCount());
+
+        pool.closeAll();
+        assertEquals(0, this.factory.openCount());
     }
 
 }
