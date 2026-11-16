@@ -1,0 +1,29 @@
+# Local MySQL for development: `docker compose up -d db`
+#
+# Untested: written against the documented behaviour of the official mysql image;
+# it has not been run (no Docker was available when it was written).
+#
+# - The credentials and port match src/main/resources/db.properties
+#   (jdbc:mysql://localhost/blog, root/root). They are local-development defaults only.
+# - create.sql runs once, when the data volume is empty. To run it again:
+#   `docker compose down -v`, then `docker compose up -d db`.
+# - Known problem: create.sql currently stops at the first post insert (review F1), and
+#   the image's init step then exits with an error. Check `docker compose logs db`.
+services:
+  db:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - ./src/main/resources/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
+      - blog-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  blog-db-data:
