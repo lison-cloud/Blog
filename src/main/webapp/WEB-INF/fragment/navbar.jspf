@@ -57,8 +57,8 @@
                             </li>
                             <li style="float: right;" >
                                 <a href="<c:url value=''>
-                                            <c:param name='action' value='signin' />
-                                        </c:url>" class="nav-link"><fmt:message key="blog.signin" />
+                                            <c:param name='action' value='signUp' />
+                                        </c:url>" class="nav-link"><fmt:message key="blog.signup" />
                                 </a>
                             </li>
                         </c:otherwise>

@@ -16,18 +16,18 @@ import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.impl.UserServiceImpl;
 
-public class SignInAction
+public class SignUpAction
         implements Action {
 
-    private static final Logger LOGGER = LogManager.getLogger(SignInAction.class);
+    private static final Logger LOGGER = LogManager.getLogger(SignUpAction.class);
 
     private static Action instance;
 
     public static Action getInstance() {
         if (instance == null) {
-            synchronized (SignInAction.class) {
+            synchronized (SignUpAction.class) {
                 if (instance == null) {
-                    instance = new SignInAction();
+                    instance = new SignUpAction();
                 }
             }
         }
@@ -36,7 +36,7 @@ public class SignInAction
 
     private final UserService userService;
 
-    private SignInAction() {
+    private SignUpAction() {
         this.userService = UserServiceImpl.getInstance();
     }
 
@@ -52,7 +52,7 @@ public class SignInAction
         String email = (String) request.getParameter(EMAIL_PARAM);
 
         if(email==null) {
-            return "/WEB-INF/pages/signin.jsp";
+            return "/WEB-INF/pages/signUp.jsp";
         }
 
         String login = (String) request.getParameter(LOGIN_PARAM);
@@ -62,17 +62,17 @@ public class SignInAction
         try {
             user = this.userService.registrate(email, login, passwd);
         } catch (ValidationException e) {
-            request.setAttribute("signin_failure", true);
+            request.setAttribute("signup_failure", true);
             request.setAttribute("failure_message", "Invalid data");
-            return "/WEB-INF/pages/signin.jsp";
+            return "/WEB-INF/pages/signUp.jsp";
         } catch (UserServiceException e) {
             LOGGER.error(e);
         }
 
         if(!user.isPresent()) {
-            request.setAttribute("signin_failure", true);
+            request.setAttribute("signup_failure", true);
             request.setAttribute("failure_message", "user with that email|login exists");
-            return "/WEB-INF/pages/signin.jsp";
+            return "/WEB-INF/pages/signUp.jsp";
         }
 
         session.setAttribute(LOGIN_PARAM, user.get().getLogin());

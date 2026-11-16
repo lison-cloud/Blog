@@ -36,7 +36,7 @@
                     </form>
                     <div class="form-container-bottom">
                         <fmt:message key="blog.notregistered" />
-                        <a href="<c:url value='' ><c:param name='action' value='signin' /></c:url>">
+                        <a href="<c:url value='' ><c:param name='action' value='signUp' /></c:url>">
                             <fmt:message key="blog.accountcreate" />
                         </a>
                     </div>
