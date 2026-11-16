@@ -1,5 +1,12 @@
+# IDE files
 .classpath
 .project
 .vscode/
 .settings/
+
+# Build output, including the Tomcat that cargo:run unpacks into target/cargo
 target/
+
+# Maven wrapper: mvnw, mvnw.cmd and .mvn/wrapper/maven-wrapper.properties are committed.
+# This project uses the script-only wrapper; the jar appears only if the wrapper type is changed.
+.mvn/wrapper/maven-wrapper.jar
