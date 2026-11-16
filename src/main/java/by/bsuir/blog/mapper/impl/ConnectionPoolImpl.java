@@ -46,11 +46,12 @@ public class ConnectionPoolImpl
     private final boolean waitIfBusy;
     private final long borrowTimeoutMillis;
     private final int validationTimeoutSeconds;
+    private final long maxLifetimeNanos;
 
     /** Connections ready to be lent; the most recently returned one is lent first */
-    private final Deque<Connection> idle = new ArrayDeque<>();
+    private final Deque<PooledConnection> idle = new ArrayDeque<>();
     /** Connections lent out, by identity: a driver may override equals */
-    private final Map<Connection, Connection> busy = new IdentityHashMap<>();
+    private final Map<Connection, PooledConnection> busy = new IdentityHashMap<>();
     /** Connections being opened by borrowers right now */
     private int opening;
     private boolean closed;
@@ -64,23 +65,27 @@ public class ConnectionPoolImpl
      *        gets a {@link ConnectionPoolException}
      * @param validationTimeoutSeconds how long the check of an idle connection before it is lent may
      *        wait for the server's answer ({@link Connection#isValid}; 0 means no limit)
+     * @param maxLifetimeMillis a connection older than this is closed instead of being lent again
+     *        (0 means no limit); keep it below the server's {@code wait_timeout}
      */
     public ConnectionPoolImpl(ConnectionFactory connectionFactory,
             int initialConnections,
             int maxConnections,
             boolean waitIfBusy,
             long borrowTimeoutMillis,
-            int validationTimeoutSeconds) {
+            int validationTimeoutSeconds,
+            long maxLifetimeMillis) {
         if (maxConnections < 1 || initialConnections < 0 || borrowTimeoutMillis < 0
-                || validationTimeoutSeconds < 0) {
+                || validationTimeoutSeconds < 0 || maxLifetimeMillis < 0) {
             throw new IllegalArgumentException("maxConnections must be at least 1, and initialConnections,"
-                    + " borrowTimeoutMillis and validationTimeoutSeconds must not be negative");
+                    + " borrowTimeoutMillis, validationTimeoutSeconds and maxLifetimeMillis must not be negative");
         }
         this.connectionFactory = connectionFactory;
         this.maxConnections = maxConnections;
         this.waitIfBusy = waitIfBusy;
         this.borrowTimeoutMillis = borrowTimeoutMillis;
         this.validationTimeoutSeconds = validationTimeoutSeconds;
+        this.maxLifetimeNanos = TimeUnit.MILLISECONDS.toNanos(maxLifetimeMillis);
 
         // A database that is down at startup must not stop the application from starting
         int initial = Math.min(initialConnections, maxConnections);
@@ -94,7 +99,7 @@ public class ConnectionPoolImpl
                 break;
             }
             synchronized (this) {
-                this.idle.addLast(connection);
+                this.idle.addLast(new PooledConnection(connection));
             }
         }
     }
@@ -102,7 +107,8 @@ public class ConnectionPoolImpl
     /**
      * Lends a connection: an idle one that still works if there is one, otherwise a new one if fewer
      * than {@code maxConnections} exist, otherwise the first one returned within the borrow timeout.
-     * An idle connection that no longer works is closed and replaced.
+     * An idle connection that no longer works or has reached the maximum lifetime is closed and
+     * replaced.
      *
      * @throws ConnectionPoolException if a new connection cannot be opened (the cause is the
      *         driver's exception), if none comes back in time, or if the thread is interrupted
@@ -112,9 +118,15 @@ public class ConnectionPoolImpl
     public Connection getConnection() throws ConnectionPoolException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(this.borrowTimeoutMillis);
         while (true) {
-            Connection connection = this.takeIdleOrReserveSlot(deadline);
-            if (connection == null) {
+            PooledConnection pooled = this.takeIdleOrReserveSlot(deadline);
+            if (pooled == null) {
                 return this.open();
+            }
+            Connection connection = pooled.connection;
+            if (this.isExpired(pooled)) {
+                this.discard(connection);
+                LOGGER.debug("Closed a database connection that reached its maximum lifetime");
+                continue;
             }
             // The server may have dropped it while it was idle (restart, wait_timeout, KILL).
             // The check is a round trip, so it runs outside the lock; the connection is in busy.
@@ -133,6 +145,10 @@ public class ConnectionPoolImpl
         }
     }
 
+    private boolean isExpired(PooledConnection pooled) {
+        return this.maxLifetimeNanos > 0 && System.nanoTime() - pooled.openedAt >= this.maxLifetimeNanos;
+    }
+
     private boolean isValid(Connection connection) {
         try {
             return connection.isValid(this.validationTimeoutSeconds);
@@ -147,15 +163,15 @@ public class ConnectionPoolImpl
      * @return an idle connection, already moved to {@code busy}; or null after reserving a slot
      *         (in {@code opening}) that the caller must use to open a connection
      */
-    private synchronized Connection takeIdleOrReserveSlot(long deadline) throws ConnectionPoolException {
+    private synchronized PooledConnection takeIdleOrReserveSlot(long deadline) throws ConnectionPoolException {
         while (true) {
             if (this.closed) {
                 throw new ConnectionPoolException("The connection pool is closed");
             }
-            Connection connection = this.idle.pollLast();
-            if (connection != null) {
-                this.busy.put(connection, connection);
-                return connection;
+            PooledConnection pooled = this.idle.pollLast();
+            if (pooled != null) {
+                this.busy.put(pooled.connection, pooled);
+                return pooled;
             }
             if (this.total() < this.maxConnections) {
                 this.opening++;
@@ -194,7 +210,7 @@ public class ConnectionPoolImpl
         synchronized (this) {
             this.opening--;
             if (!this.closed) {
-                this.busy.put(connection, connection);
+                this.busy.put(connection, new PooledConnection(connection));
                 return connection;
             }
             this.notifyAll();
@@ -216,7 +232,8 @@ public class ConnectionPoolImpl
             return;
         }
         synchronized (this) {
-            if (this.busy.remove(connection) == null) {
+            PooledConnection pooled = this.busy.remove(connection);
+            if (pooled == null) {
                 // freed twice, or not ours: adding it would count it twice. After closeAll the
                 // connection has been closed already.
                 if (!this.closed) {
@@ -224,9 +241,10 @@ public class ConnectionPoolImpl
                 }
                 return;
             }
-            if (!this.closed) {
-                this.idle.addLast(connection);
-                this.notifyAll();
+            // either an idle connection or a free slot appears
+            this.notifyAll();
+            if (!this.closed && !this.isExpired(pooled)) {
+                this.idle.addLast(pooled);
                 return;
             }
         }
@@ -266,7 +284,9 @@ public class ConnectionPoolImpl
                 return;
             }
             this.closed = true;
-            connections.addAll(this.idle);
+            for (PooledConnection pooled : this.idle) {
+                connections.add(pooled.connection);
+            }
             this.idle.clear();
             lent = this.busy.size();
             connections.addAll(this.busy.keySet());
@@ -302,6 +322,17 @@ public class ConnectionPoolImpl
     public synchronized String toString() {
         return "ConnectionPoolImpl[idle=" + this.idle.size() + ", busy=" + this.busy.size() + ", opening="
                 + this.opening + ", max=" + this.maxConnections + (this.closed ? ", closed" : "") + "]";
+    }
+
+    /** A connection and when it was opened */
+    private static final class PooledConnection {
+
+        private final Connection connection;
+        private final long openedAt = System.nanoTime();
+
+        private PooledConnection(Connection connection) {
+            this.connection = connection;
+        }
     }
 
     private static void closeQuietly(Connection connection) {

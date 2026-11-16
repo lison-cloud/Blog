@@ -21,6 +21,8 @@ public class ConnectionPoolFactory {
     private static final boolean DEFAULT_WAIT_IF_BUSY = true;
     private static final long DEFAULT_BORROW_TIMEOUT_MILLIS = 5000;
     private static final int DEFAULT_VALIDATION_TIMEOUT_SECONDS = 2;
+    /** 30 minutes, well below MySQL's default wait_timeout of 8 hours */
+    private static final long DEFAULT_MAX_LIFETIME_MILLIS = 1_800_000;
 
     public static ConnectionPool init(String fileName) throws ConnectionPoolFactoryException {
         if (fileName == null) {
@@ -48,6 +50,7 @@ public class ConnectionPoolFactory {
         long borrowTimeoutMillis = number(prop, "borrowTimeoutMillis", DEFAULT_BORROW_TIMEOUT_MILLIS);
         int validationTimeoutSeconds = (int) number(prop, "validationTimeoutSeconds",
                 DEFAULT_VALIDATION_TIMEOUT_SECONDS);
+        long maxLifetimeMillis = number(prop, "maxLifetimeMillis", DEFAULT_MAX_LIFETIME_MILLIS);
 
         try {
             // A driver inside WEB-INF/lib is not registered by the JDK's automatic driver loading,
@@ -59,7 +62,8 @@ public class ConnectionPoolFactory {
 
         try {
             return new ConnectionPoolImpl(new ConnectionFactoryImpl(url, username, password),
-                    initialConnections, maxConnections, wait, borrowTimeoutMillis, validationTimeoutSeconds);
+                    initialConnections, maxConnections, wait, borrowTimeoutMillis, validationTimeoutSeconds,
+                    maxLifetimeMillis);
         } catch (IllegalArgumentException e) {
             throw new ConnectionPoolFactoryException("Invalid pool settings in " + fileName, e);
         }

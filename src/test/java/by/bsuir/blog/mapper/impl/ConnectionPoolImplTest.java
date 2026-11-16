@@ -25,7 +25,8 @@ class ConnectionPoolImplTest {
     private final FakeConnectionFactory factory = new FakeConnectionFactory();
 
     private ConnectionPoolImpl pool(int initialConnections, int maxConnections, long borrowTimeoutMillis) {
-        return new ConnectionPoolImpl(this.factory, initialConnections, maxConnections, true, borrowTimeoutMillis, 1);
+        return new ConnectionPoolImpl(this.factory, initialConnections, maxConnections, true, borrowTimeoutMillis, 1,
+                0);
     }
 
     private static void assertCounts(ConnectionPoolImpl pool, int idle, int busy, int opening) {
@@ -139,7 +140,7 @@ class ConnectionPoolImplTest {
 
     @Test
     void testFailsAtOnceWhenAllConnectionsAreInUseAndWaitIfBusyIsFalse() throws Exception {
-        ConnectionPoolImpl pool = new ConnectionPoolImpl(this.factory, 0, 1, false, 10_000, 1);
+        ConnectionPoolImpl pool = new ConnectionPoolImpl(this.factory, 0, 1, false, 10_000, 1, 0);
         pool.getConnection();
 
         long start = System.nanoTime();
@@ -385,6 +386,27 @@ class ConnectionPoolImplTest {
         pool.closeAll();
 
         assertEquals(0, this.factory.openCount());
+    }
+
+    @Test
+    void testRetiresConnectionsOlderThanTheMaximumLifetime() throws Exception {
+        ConnectionPoolImpl pool = new ConnectionPoolImpl(this.factory, 1, 2, true, 100, 1, 50);
+        Connection old = this.factory.created().get(0).connection;
+        Connection returnedLate = pool.getConnection();
+        assertSame(old, returnedLate);
+
+        Thread.sleep(80);
+        pool.free(returnedLate);
+        assertTrue(this.factory.fake(old).closed, "closed instead of going back to the idle list");
+        assertCounts(pool, 0, 0, 0);
+
+        Connection young = pool.getConnection();
+        pool.free(young);
+        Thread.sleep(80);
+        Connection next = pool.getConnection();
+        assertNotSame(young, next);
+        assertTrue(this.factory.fake(young).closed, "closed instead of being lent");
+        assertCounts(pool, 0, 1, 0);
     }
 
 }
