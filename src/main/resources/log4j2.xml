@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration status="WARN">
     <Properties>
-        <Property name="basePath">d:\study\training_by\apache-tomcat-9.0.58\logs</Property>
+        <!-- Tomcat's logs directory; outside Tomcat (no catalina.base) <temp dir>/blog/logs -->
+        <Property name="basePath">${sys:catalina.base:-${sys:java.io.tmpdir}/blog}/logs</Property>
     </Properties>
     <appenders>
         <Console name="Console" target="SYSTEM_OUT">
             <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n" />
         </Console>
-        <RollingFile name="BlogFileAppender" fileName="${basePath}/application.log" filePattern="${basePath}/application-%d{MM-dd-yyyy}-%i.log">
+        <RollingFile name="BlogFileAppender" fileName="${basePath}/blog.log" filePattern="${basePath}/blog-%d{yyyy-MM-dd}-%i.log">
             <PatternLayout>
                 <pattern>%d{HH:mm:ss.SSS} [%t] %X{id} %X{username} %-5level %c{36} %l: %msg%n</pattern>
             </PatternLayout>
