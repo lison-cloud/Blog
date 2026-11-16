@@ -16,7 +16,7 @@ public interface UserService {
 
     boolean save(User user) throws ValidationException, UserServiceException;
 
-    Optional<User> registrate(String email, String login, String passwd) throws ValidationException, UserServiceException;
+    Optional<User> register(String email, String login, String passwd) throws ValidationException, UserServiceException;
 
     void changePassword(User user, String newPasswd) throws ValidationException, UserServiceException;
 

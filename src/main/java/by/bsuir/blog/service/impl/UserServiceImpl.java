@@ -82,7 +82,7 @@ public class UserServiceImpl
     }
 
     @Override
-    public Optional<User> registrate(String email, String login, String passwd)
+    public Optional<User> register(String email, String login, String passwd)
             throws ValidationException, UserServiceException {
         ValidationUtil.isValidEmail(email);
         ValidationUtil.isValidLogin(login);

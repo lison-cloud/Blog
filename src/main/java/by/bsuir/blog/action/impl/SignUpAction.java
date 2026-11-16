@@ -60,7 +60,7 @@ public class SignUpAction
         
         Optional<User> user = null;
         try {
-            user = this.userService.registrate(email, login, passwd);
+            user = this.userService.register(email, login, passwd);
         } catch (ValidationException e) {
             request.setAttribute("signup_failure", true);
             request.setAttribute("failure_message", "Invalid data");
