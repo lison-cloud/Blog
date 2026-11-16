@@ -52,7 +52,9 @@ public class PostRepositoryImpl
         public List<PostEntity> getByUserId(Object userId) throws PostRepositoryException {
                 try {
                         return this.entityManager.<PostEntity>createQuery(
-                                        "SELECT " + QueryUtils.cols(this.table) + " FROM post WHERE p_u_id = ?;",
+                                        "SELECT " + QueryUtils.cols(this.table) + " FROM post WHERE p_u_id = ?"
+                                                        // drafts have no publication date
+                                                        + " ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC;",
                                         userId, this.table).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
@@ -64,7 +66,7 @@ public class PostRepositoryImpl
                 try {
                         return this.entityManager.<PostEntity>createQuery(
                                         "SELECT " + QueryUtils.cols(this.table)
-                                                        + " FROM post WHERE p_u_id = ? AND p_published=1;",
+                                                        + " FROM post WHERE p_u_id = ? AND p_published=1 ORDER BY p_publishedAt DESC;",
                                         userId, this.table).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
@@ -87,7 +89,7 @@ public class PostRepositoryImpl
                 try {
                         return this.entityManager.<PostEntity>createQuery("SELECT " + QueryUtils.cols(this.table) +
                                         " FROM post JOIN post_tag ON post_tag.pt_p_id = post.p_id JOIN tag ON " +
-                                        "post_tag.pt_t_id=tag.t_id WHERE tag.t_title=? AND post.p_published=1 ORDER BY post.p_publishedAt;",
+                                        "post_tag.pt_t_id=tag.t_id WHERE tag.t_title=? AND post.p_published=1 ORDER BY post.p_publishedAt DESC;",
                                         tag, this.table).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
@@ -99,7 +101,7 @@ public class PostRepositoryImpl
                 try {
                         return this.entityManager.<PostEntity>createQuery("SELECT " + QueryUtils.cols(this.table) +
                                         " FROM post JOIN category ON post.p_c_id = category.c_id WHERE category.c_slug = ?"
-                                        + " AND post.p_published=1 ORDER BY post.p_publishedAt;",
+                                        + " AND post.p_published=1 ORDER BY post.p_publishedAt DESC;",
                                         categorySlug, this.table).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
