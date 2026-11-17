@@ -1,4 +1,4 @@
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources, and reconciled with `develop` (28e5c76) the same day. The audit describes the develop POM (`git show 28e5c76:pom.xml`), i.e. the state at the start of phase 0; `pom.xml` line numbers are the develop ones. The phase 0 build commit 3f4978e on `finish-blog` then applied most of section 6, and the phase 0 work built the WAR and ran the app (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16); what that changed or observed is marked **Phase 0** and **Observed (2026-11-16)**.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources, and reconciled with `develop` (28e5c76) the same day. The audit describes the develop POM (`git show 28e5c76:pom.xml`), i.e. the state at the start of phase 0; `pom.xml` line numbers are the develop ones. The phase 0 build commit 3f4978e on `finish-blog` then applied most of section 6, and the phase 0 work built the WAR and ran the app (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16); what that changed or observed is marked **Phase 0** and **Observed (2026-11-16)**. Updated the same day for phases 1 and 2 (commits e28a6a4..52b1bc8 and 503a917..2b11202, 2026-11-16): phase 2 replaced the driver with `com.mysql:mysql-connector-j` 26.10.0 without `protobuf-java` (de8d0db) and moved `create.sql` out of the WAR (30f3756), and its runs used Tomcat 9.0.123 via Cargo, JDK 25.0.4.1 and MySQL 8.4.13 started from `compose.yaml`. Those changes are marked **Phase 1** or **Phase 2** with the commit that made them; what the runs showed is marked **Observed**. Line references outside the develop-POM citations were re-checked against the code after phase 2.*
 
 # Dependency and build-plugin audit: Blog (`by.bsuir:blog`)
 
@@ -7,7 +7,7 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 **Path conventions.** These follow `doc/review.md`:
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
 - `webapp/` means `src/main/webapp/`.
-- `db.properties` and `create.sql` are in `src/main/resources/`.
+- `db.properties` is in `src/main/resources/`. `create.sql` was there too until phase 2 moved it to `src/main/sql/` (30f3756); citations of `create.sql` lines in the develop analysis refer to the old file.
 
 **How each statement was established.**
 - **Verified in the project:** a plain statement with a `path:line` citation. Counts come from `grep` over `src/`.
@@ -28,41 +28,41 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 
 For develop's two additions (`log4j-api` and `log4j-core` 2.16.0), the POMs and jars in `~/.m2` (resolved by the IDE on 2026-11-16 at 17:36) were read the same way, and OSV, Maven Central and the Log4j security page were queried. A `log4j-api` 2.26.1 jar was downloaded into a scratch directory to check its class-file version.
 
-The WAR contents in section 4 were first **derived**. Phase 0 then built both the develop WAR and its own, and their `WEB-INF/lib` listings confirm section 4 (**Observed**).
+The WAR contents in section 4 were first **derived**. Phase 0 then built both the develop WAR and its own, and their `WEB-INF/lib` listings confirm section 4 (**Observed**). The WAR built after phase 2 is listed there too (**Observed**).
 
 ## 1. Summary
 
-| # | Artifact (declared on develop) | Version | Scope | Used? | Verdict | Phase 0 (3f4978e) |
+| # | Artifact (declared on develop) | Version | Scope | Used? | Verdict | Phase 0 (3f4978e), and phases 1–2 where stated |
 |---|---|---|---|---|---|---|
-| 1 | `junit:junit` | 3.8.1 (2005) | test | No. Develop has no `src/test`. | **Replace** with `org.junit.jupiter:junit-jupiter` 5.14.4 (test) when tests are written, or remove now. | Replaced by JUnit Jupiter 5.14.4; 32 tests |
-| 2 | `mysql:mysql-connector-java` | 8.0.16 (2019) | compile | Yes, at runtime only. Loaded by name; no Java import. | **Replace** with `com.mysql:mysql-connector-j` 26.10.0, scope `runtime`, after fixing review D2. | Kept at 8.0.16, scope `runtime`; the upgrade stays in phase 2. Observed to work with MySQL 8.4.13 |
+| 1 | `junit:junit` | 3.8.1 (2005) | test | No. Develop has no `src/test`. | **Replace** with `org.junit.jupiter:junit-jupiter` 5.14.4 (test) when tests are written, or remove now. | Replaced by JUnit Jupiter 5.14.4; 32 tests. 68 after phase 1, 110 after phase 2, all without a database |
+| 2 | `mysql:mysql-connector-java` | 8.0.16 (2019) | compile | Yes, at runtime only. Loaded by name; no Java import. | **Replace** with `com.mysql:mysql-connector-j` 26.10.0, scope `runtime`, after fixing review D2. | Phase 0: kept at 8.0.16, scope `runtime`. Observed to work with MySQL 8.4.13. **Phase 2:** D2 fixed (5d2ee8b), then replaced by `com.mysql:mysql-connector-j` 26.10.0, `runtime`, with `protobuf-java` excluded (de8d0db); observed to work with MySQL 8.4.13 |
 | 3 | `javax:javaee-api` | 8.0.1 | compile (default) | Only its Servlet part, which #4 also provides. | **Remove.** | Removed |
-| 4 | `javax.servlet:javax.servlet-api` | 3.1.0 | provided | Yes: 19 files. | **Keep.** Move to 4.0.1 only together with `web.xml` 4.0; see `doc/stack.md`. | Kept |
+| 4 | `javax.servlet:javax.servlet-api` | 3.1.0 | provided | Yes: 19 files. | **Keep.** Move to 4.0.1 only together with `web.xml` 4.0; see `doc/stack.md`. | Kept. 21 files after phase 2, which added `EncodingFilter` (75a8826) and `PersistenceListener` (ae07432) |
 | 5 | `javax.servlet.jsp:javax.servlet.jsp-api` | 2.3.1 | provided | No: 0 Java references. | **Keep** as provided (IDE support only), or remove. | Kept |
-| 6 | `org.glassfish.web:jakarta.servlet.jsp.jstl` | 1.2.6 | compile | Yes: `c:`, `fmt:` and `fn:` in every page, and one unused Java import (review H6). | **Keep**, and **pin** its API `jakarta.servlet.jsp.jstl-api` to 1.2.7. | Kept; API pinned to 1.2.7 |
+| 6 | `org.glassfish.web:jakarta.servlet.jsp.jstl` | 1.2.6 | compile | Yes: `c:`, `fmt:` and `fn:` in every page, and one unused Java import (review H6). | **Keep**, and **pin** its API `jakarta.servlet.jsp.jstl-api` to 1.2.7. | Kept; API pinned to 1.2.7. Phase 1 removed the unused import (52b1bc8) |
 | 7 | `org.glassfish:javax.el` | 3.0.0 | compile | No. | **Remove.** | Removed |
 | 8 | `org.mindrot:jbcrypt` | 0.4 | compile | Yes: one class. | **Keep.** | Kept |
 | 9 | `org.apache.commons:commons-lang3` | 3.3.2 (2014) | compile | Yes: one EL function, called from one JSP. | **Upgrade** to 3.22.0, or replace it with a small method of our own. | 3.21.0 |
 | 10 | `org.apache.logging.log4j:log4j-api` | 2.16.0 (2021) | compile (default) | Yes: 13 loggers (develop). | **Upgrade** to 2.26.1 (§10). | 2.26.1 |
 | 11 | `org.apache.logging.log4j:log4j-core` | 2.16.0 (2021) | compile (default) | Yes, at runtime: the implementation behind #10, configured by `log4j2.xml`. | **Upgrade** to 2.26.1, scope `runtime`, and add `log4j-web` (§10). | 2.26.1 `runtime`, plus `log4j-web` 2.26.1 `runtime` |
 | P1 | `org.apache.tomcat.maven:tomcat7-maven-plugin` | 2.2 (2013) | build plugin | `deploy` and `redeploy` (per `CLAUDE.md`). | **Keep for deploy only.** Take the credentials out of the POM, and never use `tomcat7:run`. | Credentials removed; `tomcat7:redeploy` observed to work against Tomcat 9.0.123 |
-| P2 | Lifecycle plugins (compiler, resources, surefire, war) | not declared | build | Bound implicitly. | **Pin** compiler 3.16.0, resources 3.5.0, surefire 3.6.1 and war 3.5.1, and use `maven.compiler.release` 8. | Pinned as proposed, plus clean 3.5.0, install 3.2.0, deploy 3.2.0 and dependency 3.11.0; `release` 8. Cargo 1.10.30 added |
+| P2 | Lifecycle plugins (compiler, resources, surefire, war) | not declared | build | Bound implicitly. | **Pin** compiler 3.16.0, resources 3.5.0, surefire 3.6.1 and war 3.5.1, and use `maven.compiler.release` 8. | Pinned as proposed, plus clean 3.5.0, install 3.2.0, deploy 3.2.0 and dependency 3.11.0; `release` 8. Cargo 1.10.30 added. Phase 2 moved `create.sql` out of `src/main/resources`, so the WAR no longer carries it (30f3756) |
 
 **Transitive artifacts that end up in `WEB-INF/lib` on develop** (section 4):
 
 | Transitive artifact | Brought in by | Needed? |
 |---|---|---|
-| `protobuf-java` 3.6.1 | #2 | Only by the MySQL X DevAPI, which the app does not use. |
+| `protobuf-java` 3.6.1 | #2 | Only by the MySQL X DevAPI, which the app does not use. Gone in phase 2: 26.10.0 would bring 4.36.1, which is excluded (de8d0db). |
 | `javax.mail` 1.6.2 and `activation` 1.1 | #3 | No. |
 | `jakarta.servlet.jsp.jstl-api` 1.2.4 | #6 | Yes. |
 | `jakarta.servlet-api` 4.0.2 and `jakarta.el-api` 3.0.2 | #6, via the JSTL API POM | No; these two leak in. Gone in phase 0. |
 
-**Vulnerabilities in what develop ships.** Eighteen CVEs affect the versions shipped on develop: main's twelve plus six in Log4j 2.16.0. None is reachable through the way the application uses the libraries. The upgrades with real security value are the MySQL driver (#2), for defence in depth, and Log4j, because every scanner flags 2.16.0. Details are in each artifact's section.
+**Vulnerabilities in what develop ships.** Eighteen CVEs affect the versions shipped on develop: main's twelve plus six in Log4j 2.16.0. None is reachable through the way the application uses the libraries. The upgrades with real security value are the MySQL driver (#2), for defence in depth, and Log4j, because every scanner flags 2.16.0. Both have been made: Log4j in phase 0, the driver in phase 2. Details are in each artifact's section.
 
-| Where | CVEs in range | Exposed? | After phase 0 |
+| Where | CVEs in range | Exposed? | After phase 0, and phase 2 |
 |---|---|---|---|
-| Connector/J 8.0.16 | 5, one of them High | Low exposure (see §2). | Unchanged until phase 2 |
-| protobuf-java 3.6.1 | 5 | Not reachable. | Unchanged |
+| Connector/J 8.0.16 | 5, one of them High | Low exposure (see §2). | Phase 2 (de8d0db): gone, replaced by 26.10.0, which had nothing listed as of 2026-11-16 |
+| protobuf-java 3.6.1 | 5 | Not reachable. | Phase 2 (de8d0db): gone, excluded and not replaced |
 | `org.glassfish:javax.el` 3.0.0 | 1 | Not used by Tomcat. | Removed |
 | commons-lang3 3.3.2 | 1 | Different method. | 3.21.0: none listed by OSV |
 | Xalan and BCEL shaded inside JSTL 1.2.6 | 2 | Not reachable. | Unchanged |
@@ -87,48 +87,55 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 - **Licence:** Common Public License 1.0 (from its POM).
 - **Verdict:** replace when tests are added; until then it is harmless dead weight.
 
-### §2 `mysql:mysql-connector-java` 8.0.16, compile (`pom.xml:23-27`)
+### §2 `mysql:mysql-connector-java` 8.0.16, compile (`pom.xml:23-27`); since phase 2 `com.mysql:mysql-connector-j` 26.10.0, runtime
+
+*The analysis of 8.0.16 below is kept, because it is why the driver was replaced; the **Use** bullets describe the code after phase 2. What phase 2 did and verified is under "Phase 2: the upgrade as done" at the end of this section.*
 
 - **What it is:** MySQL Connector/J, the JDBC driver.
   - GA on 2019-04-25 (**Ext**, [S4]); the Central upload is dated 2019-03-20.
   - At release it was "suitable for use with MySQL Server versions 8.0, 5.7, and 5.6" [S4].
-- **Use:** at runtime only. No Java file imports `com.mysql`.
-  - The driver class is named in `db.properties:1` (`com.mysql.cj.jdbc.Driver`).
-  - It is loaded with `Class.forName` (`mapper/impl/ConnectionPoolImpl.java:97`) and connected through `DriverManager` (`:98`).
-  - The URL is `jdbc:mysql://localhost/blog` (`db.properties:2`). It is the classic protocol, not the X DevAPI.
+- **Use:** at runtime only. No Java file imports `com.mysql`, before or after phase 2.
+  - The driver class is named in `db.properties:8` (`com.mysql.cj.jdbc.Driver`; `:1` on develop).
+  - On develop it was loaded with `Class.forName` before every connect (`mapper/impl/ConnectionPoolImpl.java:97`). Since phase 2 it is loaded once, in `mapper/util/ConnectionPoolFactory.java:69` (503a917), because Tomcat does not register a driver from `WEB-INF/lib` through JDBC's service-provider loading (see `doc/stack.md` §2.3). Connections come from `DriverManager.getConnection` in `mapper/impl/ConnectionFactoryImpl.java:29`.
+  - `listener/PersistenceListener.java:42,97-98` names `com.mysql.cj.jdbc.AbandonedConnectionCleanupThread` as a string and calls its `checkedShutdown()` through reflection when the application stops (ae07432), so nothing compiles against the driver.
+  - The URL is `jdbc:mysql://localhost:3306/blog?…` (`db.properties:20`; `jdbc:mysql://localhost/blog` with no properties at `:2` on develop). It is the classic protocol, not the X DevAPI. Its properties are listed under "Phase 2" below.
   - JDBC features used:
-    - `getObject(column, Class)` (`mapper/impl/QueryExecutorImpl.java:80`);
-    - `setObject`;
-    - `setAutoCommit`.
+    - `getObject(column, Class)` (`mapper/impl/QueryExecutorImpl.java:169`);
+    - `setObject` (`:185`);
+    - `getGeneratedKeys` (`:97`);
+    - `Connection.isValid` (`mapper/impl/ConnectionPoolImpl.java:154`, since cd467cc).
+    - `setAutoCommit`, which develop called, is gone: since d30d998 every statement runs in auto-commit mode.
   - Features not used anywhere in `src/` (grep finds none): `SQLXML`/`getSource`, `LOAD DATA LOCAL`, `mysqlx`, BLOB/CLOB.
-- **Scope:** `compile` works, but `runtime` is more accurate. Nothing compiles against the driver, and `runtime` still packages it into `WEB-INF/lib`.
+- **Scope:** `compile` works, but `runtime` is more accurate. Nothing compiles against the driver, and `runtime` still packages it into `WEB-INF/lib`. Phase 0 made it `runtime`, and the 26.10.0 declaration keeps it (`pom.xml:63`).
   - The alternative is a Tomcat JNDI DataSource. The jar then goes into Tomcat's `lib/`, and the dependency becomes `provided` or is dropped. That is the stack decision covered in `doc/stack.md`.
 - **Transitive dependencies:** `com.google.protobuf:protobuf-java:3.6.1`, compile scope, from the driver's POM, so it is packaged.
   - Inside the driver, protobuf is referenced only by the X DevAPI packages: 385 classes in `com.mysql.cj.x`, `com.mysql.cj.protocol.x` and `com.mysql.cj.xdevapi`.
   - No class in `com.mysql.cj.jdbc` references protobuf or the X protocol (checked in the jar). It is dead weight for this app.
+  - The same holds for 26.10.0 and protobuf 4.36.1, which phase 2 excluded; see "Phase 2" below.
 - **Relocation** (**Ext**):
   - From 8.0.31 on, `mysql:mysql-connector-java` is only a relocation POM pointing to `com.mysql:mysql-connector-j` [S6].
   - The last version under the old coordinates is 8.0.33.
-  - New releases: 8.1.0 to 8.4.0 (2024-04-30), 9.0.0 to 9.7.0 (2026-04-22), 26.7.0 (2026-07-29) and **26.10.0 (2026-10-21, latest)** [S1, S4].
+  - New releases: 8.1.0 to 8.4.0 (2024-04-30), 9.0.0 to 9.7.0 (2026-04-22), 26.7.0 (2026-07-29) and **26.10.0 (2026-10-21, latest)** [S1, S4]. On Central the 26.10.0 jar is dated 2026-10-20, and `maven-metadata.xml` lists 26.10.0 as both `latest` and `release` (checked again on 2026-11-16 for phase 2) [S1].
 - **About 26.10:**
-  - It supports JRE 8 or later and implements JDBC 4.2 [S5]. The 26.10.0 jar is Java 8 bytecode (checked).
+  - It supports JRE 8 or later and implements JDBC 4.2 [S5]. The 26.10.0 jar is Java 8 bytecode (checked: class major version 52; its manifest says `Created-By: 1.8.0_461-b11` and `Specification-Version: 4.2`).
   - It "supports MySQL 8.4 and higher" [S5].
   - 9.7.0 was the last release documented for "MySQL Server version 8.0 and later" [S4].
-- **Upgrade target:** `com.mysql:mysql-connector-j:26.10.0`, if the server is MySQL 8.4 or later.
+- **Upgrade target:** `com.mysql:mysql-connector-j:26.10.0`, if the server is MySQL 8.4 or later. **Phase 2 chose exactly this** (de8d0db): the project's database is MySQL 8.4.13 (`compose.yaml`).
   - If the server must stay on 8.0, there is no clean choice. 9.7.0 is in the affected range of four July 2026 CVEs (see the vulnerabilities list below). Upgrading the server is the better path; see `doc/stack.md`.
-  - 26.10.0 pulls `protobuf-java` 4.36.1 (Java 8 bytecode, no OSV advisories) and an optional OCI SDK, which is not packaged.
+  - 26.10.0 pulls `protobuf-java` 4.36.1 (Java 8 bytecode, no OSV advisories) and an optional OCI SDK (`oci-java-sdk-common` 3.95.2), which is not packaged.
 - **Breaking changes relevant to this code:**
   - **8.0.17 fixed the NULL-to-0 behaviour that review D2 relies on** (**Ext** [S4], confirmed in bytecode).
     - The release note reads: "`ResultSetImpl.getObject()`, when autoboxing a value of a primitive type retrieved from a column, returned a non-null object when the retrieved value was null (Bug #29446100)".
     - In 8.0.16, `getObject(int, Long.class)` returns `Long.valueOf(getLong(i))`.
     - In 8.0.17 and 26.10.0, the same branch returns `thisRow.getValue(i, longValueFactory)`.
-    - So any upgrade past 8.0.16 makes nullable columns read as `null`. Setters that take primitive fields (`entities/UserEntity.java:13`) then throw an NPE. That is review D2's latent defect, which becomes live. The order the review asks for still holds: fix D2 first.
+    - So any upgrade past 8.0.16 makes nullable columns read as `null`. Setters that take primitive fields (on develop `entities/UserEntity.java:13`, a `long`) then throw an NPE. That is review D2's latent defect, which becomes live. The order the review asks for still holds: fix D2 first.
+    - **Phase 2 fixed D2 first** (5d2ee8b): the field is now a `Long` (`entities/UserEntity.java:14`).
   - **8.0.23 changed time-zone handling** (**Ext** [S4], `news-8-0-23`).
     - It added `connectionTimeZone`, `preserveInstants` and `forceConnectionTimeZoneToSession`, and `serverTimezone` became an alias.
     - Before 8.0.23, a server time zone the driver did not recognise stopped the connection from being established.
-    - `db.properties:2` sets none of these (review H3), so timestamp columns should be re-checked after the upgrade.
+    - On develop `db.properties:2` set none of these (review H3). Phase 1 set `serverTimezone=UTC` (5cec53c); phase 2 uses `connectionTimeZone=UTC` with `forceConnectionTimeZoneToSession=true` (de8d0db), and the timestamp behaviour was checked against the real server (below).
   - **Unchanged:** the driver class name `com.mysql.cj.jdbc.Driver` (it is present in the 26.10.0 jar) and the URL syntax.
-- **Vulnerabilities** in the declared version (**Ext**, NVD [S3] and OSV [S2]). Oracle publishes CVSS vectors but no technical details for Connector/J CVEs.
+- **Vulnerabilities** in the declared version (**Ext**, NVD [S3] and OSV [S2]). Oracle publishes CVSS vectors but no technical details for Connector/J CVEs. **Since phase 2 none of these applies:** 8.0.16 is no longer declared or packaged (de8d0db).
 
   | CVE | Affected | CVSS 3.1 | Fixed in | Preconditions (vector) | This project exposed? |
   |---|---|---|---|---|---|
@@ -151,6 +158,30 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
   - `mysql-connector-j`: GPLv2 with Universal FOSS Exception 1.0.
 - **Verdict:** replace with `com.mysql:mysql-connector-j:26.10.0` in `runtime` scope, after fixing review D2. Check the timestamp behaviour against the real server.
   - **Option:** exclude `protobuf-java`, which saves 1.8 MB. *Derived:* this is safe for `jdbc:mysql://` URLs, but it was not tested.
+  - **Phase 2: done**, with the option taken; the exclusion is now verified (below).
+
+**Phase 2: the upgrade as done.**
+- **Order.** Review D2 was fixed first (5d2ee8b): `UserEntity.userInfoId` became a `Long`, the metadata of `p_published` was made not nullable to match the schema, and `BlogMetadataTest` checks every column's field type and nullability against `create.sql`. **Observed:** a user whose `u_ui_id` is NULL renders on 26.10.0.
+- **Declaration** (`pom.xml:56-70`, de8d0db): `com.mysql:mysql-connector-j:26.10.0`, scope `runtime`, with an `<exclusion>` of `com.google.protobuf:protobuf-java`. The driver class name is unchanged, and the driver is still loaded with `Class.forName` (once, since 503a917).
+- **Why this version.** It is the current release [S1]. It supports MySQL 8.4 and higher, JRE 8 or higher and JDBC 4.2 [S5], which matches the project's MySQL 8.4.13 and its Java 8 target, and its classes are Java 8 bytecode (above). Nothing was listed against it as of 2026-11-16, while 9.7.x and 26.7.0 have advisories (above).
+- **The `protobuf-java` exclusion, verified.**
+  - The 26.10.0 POM declares `protobuf-java` 4.36.1 (compile) and `oci-java-sdk-common` 3.95.2 (optional, so never resolved).
+  - `jdeps -verbose:class` on the 26.10.0 jar (checked): the 373 classes that reference `com.google.protobuf` all sit in `com.mysql.cj.x.protobuf` (352), `com.mysql.cj.protocol.x` (19) and `com.mysql.cj.xdevapi` (2).
+  - Outside those three packages, only `com.mysql.cj.DataStoreMetadataImpl` and `com.mysql.cj.MysqlxSession` refer to them, and those two are referenced only from `com.mysql.cj.xdevapi`. No class in `com.mysql.cj.jdbc` refers to any of them.
+  - **Observed:** without protobuf, every page renders and all six seeded accounts log in. The WAR holds 8 jars instead of 9 (section 4).
+- **URL properties** (`db.properties:20`):
+  - `connectionTimeZone=UTC`. Phase 1 had set `serverTimezone=UTC` (5cec53c), which is now its alias.
+  - `forceConnectionTimeZoneToSession=true`. It replaces phase 1's `sessionVariables=time_zone='%2B00:00'`, whose `+` had to be written `%2B` because the driver URL-decodes property values.
+  - `characterEncoding=UTF-8`, set in phase 1 (5cec53c).
+  - `connectTimeout=5000`, so a connect to an unreachable server fails after 5 seconds.
+  - `socketTimeout=10000` (2b11202). With the database container paused, requests hung in the driver's handshake read (`NativeProtocol.readServerCapabilities`), which `connectTimeout` does not cover. **Observed** with `docker compose pause`: requests now end on the 500 page after 10 to 14 seconds.
+- **Observed** with the JVM in Europe/Minsk (UTC+3) against MySQL 8.4.13:
+  - timestamps are written as UTC (equal to `UTC_TIMESTAMP()`) and shown in the JVM's zone;
+  - the session `time_zone` is `+00:00`;
+  - `character_set_client` and `character_set_connection` are `utf8mb4`, and `collation_connection` is `utf8mb4_0900_ai_ci`;
+  - Cyrillic text and a 4-byte emoji round-trip.
+- **Redeploy.** At shutdown `PersistenceListener` closes the pool, deregisters the JDBC drivers loaded by the web application's class loader and calls `AbandonedConnectionCleanupThread.checkedShutdown()` (ae07432; the method is public and static in 26.10.0, checked). **Observed** on Tomcat 9.0.123: undeploy and redeploy no longer warn about the driver or its cleanup thread, and the manager's `findleaks` reports nothing. The pre-phase-2 WAR, deployed alongside for comparison, still triggered both warnings.
+- **Settings and account, for completeness.** Every `db.properties` key can be overridden by an environment variable `BLOG_DB_<KEY>` (7d51f2f), and the application connects as the MySQL account `blog`@`'%'`, which has SELECT, INSERT, UPDATE and DELETE on `blog.*` only (561d1c0). Neither depends on the driver version; `doc/stack.md` §2.3 has the details.
 
 ### §3 `javax:javaee-api` 8.0.1, compile by default (`pom.xml:28-32`)
 
@@ -241,7 +272,7 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
     - **`fn:`** — 6 calls: `fn:length` 5 and `fn:trim` 1 (`tags/template/base.tag:9`).
   - `webapp/index.jsp:1` uses `c:redirect`.
   - There is no `sql:` or `x:` usage.
-  - **Develop adds a Java dependency on the jar's internals:** `service/impl/PostServiceImpl.java:12` imports the shaded class `com.oracle.wls.shaded.org.apache.xpath.functions.Function`. The import is unused, but `javac` fails without this jar on the classpath (checked). See review H6.
+  - **Develop adds a Java dependency on the jar's internals:** `service/impl/PostServiceImpl.java:12` imports the shaded class `com.oracle.wls.shaded.org.apache.xpath.functions.Function`. The import is unused, but `javac` fails without this jar on the classpath (checked). See review H6. **Phase 1 removed it** (52b1bc8); no Java file refers to `com.oracle.wls` any more.
   - The tag counts above are main's; develop's are in `doc/stack.md` §2.2.
 - **Scope:** `compile` is correct. Tomcat does not ship JSTL.
 - **Transitive dependencies:**
@@ -293,17 +324,16 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 
 - **What it is:** Damien Miller's bcrypt for Java. The Central upload is dated 2017-02-13.
 - **Use:** one class.
-  - The import is at `service/util/impl/AuthenticationUtilImpl.java:6`.
-  - `BCrypt.checkpw` is called at `:27`, and `BCrypt.gensalt(10, SecureRandom.getInstanceStrong())` at `:32`.
-  - The callers are `service/impl/UserServiceImpl.java:76,96,237` (develop).
+  - On develop: the import at `service/util/impl/AuthenticationUtilImpl.java:6`, `BCrypt.checkpw` at `:27`, `BCrypt.gensalt(10, SecureRandom.getInstanceStrong())` at `:32`, and the callers at `service/impl/UserServiceImpl.java:76,96,237`.
   - The broken hashing logic is review A2. It is not a library problem. **Observed (2026-11-16):** a real bcrypt hash written into the database by hand lets a user log in.
+  - **Phase 1 fixed A2** (cf9aa7d): `BCrypt.hashpw(passwd, BCrypt.gensalt(10, RANDOM))` at `AuthenticationUtilImpl.java:47`, and `BCrypt.checkpw` at `:36`, where a hash jBCrypt cannot parse now counts as a failed log-in instead of an exception. The import is at `:8`; the callers are `UserServiceImpl.java:78,98,246`.
 - **Scope:** `compile` is correct; the jar is packaged (17 KB).
 - **Transitive dependencies:** none.
 - **Latest:** 0.4 is the latest release.
   - The upstream repository's last commit is from 2013-05-10, and its last push from 2017 [S16]. It is unmaintained but small and stable.
 - **Behaviour worth knowing** (checked in bytecode): `hashpw` and `checkpw` accept only the `$2$` and `$2a$` prefixes.
   - Anything else throws `IllegalArgumentException("Invalid salt revision")`. That includes `$2b$` and `$2y$` hashes, which many other tools produce.
-  - So when review A2's fix seeds real hashes into `create.sql`, they must be `$2a$` hashes.
+  - So when review A2's fix seeds real hashes into `create.sql`, they must be `$2a$` hashes. **Phase 1** seeds `$2a$` hashes with cost 10, made with jBCrypt 0.4 (e28a6a4); all six seeded accounts log in (**Observed**).
 - **Vulnerabilities:**
   - CVE-2015-0886: an integer overflow that weakens hashes with the maximum cost factor. It affects versions "before 0.4" (NVD [S3]), so 0.4 is not affected.
   - OSV lists nothing for 0.4.
@@ -350,6 +380,10 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 - **Licence:** Apache-2.0.
 - **Verdict:** upgrade both to 2.26.1, make `log4j-core` `runtime`, and add `log4j-web` 2.26.1 (`runtime`). Keep Log4j 2 rather than switching to SLF4J or `java.util.logging`: the code already uses its API.
 - **Phase 0:** done exactly so (3f4978e).
+- **Phases 1 and 2** changed the configuration, not the artifacts:
+  - `log4j2.xml:5,11` writes `blog.log` to `${sys:catalina.base}/logs`, falling back to `<java.io.tmpdir>/blog/logs` outside Tomcat, instead of develop's hardcoded Windows path (a8cdd0b, review H5).
+  - `web.xml:33-40` disables `log4j-web`'s automatic initialisation (`isLog4jAutoInitializationDisabled`) and declares `Log4jServletContextListener` as the first listener, and `web.xml:73-86` maps `Log4jServletFilter` (ae07432). Otherwise `log4j-web` registers its listener after `PersistenceListener` and stops logging before that listener's shutdown messages are written.
+  - The last `System.out` call went to a Log4j logger (aba1c02). After phase 2, 9 classes declare a logger. Of the actions only `WritePostAction` still does: the others now throw `ActionException`, and the controller logs it (fb0266c).
 
 ## 3. Plugins and build configuration
 
@@ -421,7 +455,9 @@ But nothing enforces that. **Rec:** use `maven.compiler.release` 8.
 - the seed script, which contains a plaintext password (`create.sql:102-103`, review A2);
 - the database credentials (`db.properties:3-4`, review A7 and H3).
 
-`WEB-INF` is not web-accessible, but the artifact itself carries both. **Rec:** move `create.sql` out of `src/main/resources` (for example to `src/main/sql`), and update the `mysql < ...` command in `CLAUDE.md` and the volume in `compose.yaml` to match. Phase 0 did not do this; the plan keeps it in phase 2.
+`WEB-INF` is not web-accessible, but the artifact itself carries both. **Rec:** move `create.sql` out of `src/main/resources` (for example to `src/main/sql`), and update the `mysql < ...` command in `CLAUDE.md` and the volume in `compose.yaml` to match. Phase 0 did not do this.
+
+**Phase 2 did** (30f3756): `create.sql` is now `src/main/sql/create.sql`, which Maven does not package, and `compose.yaml` mounts it from there; `CLAUDE.md` gives the new `mysql` command. The WAR built after phase 2 holds `log4j2.xml`, `db.properties` and the two message bundles in `WEB-INF/classes`, and no `create.sql` (**Observed**). `db.properties` is still packaged, but since phase 2 it holds only local development defaults: the account `blog` / `blog-dev` that `create.sql` creates (561d1c0), instead of `root`/`root`. Every key can be overridden by an environment variable `BLOG_DB_<KEY>` without rebuilding the WAR (7d51f2f).
 
 ## 4. Overlaps and the resulting WAR contents
 
@@ -506,6 +542,23 @@ The driver upgrade of phase 2 would replace the first two rows with `mysql-conne
 - excluding protobuf (about 1.4–1.8 MB);
 - replacing commons-lang3 with a method of our own (about 0.75 MB).
 
+### WAR after phase 2
+
+**Observed** (`target/blog.war` built from 2b11202): 8,844,514 bytes, with 8 jars totalling 9,523,810 bytes. Phase 2 replaced the first two rows above with the 26.10.0 driver alone and excluded protobuf (de8d0db), so it took the first reduction; commons-lang3 is still there.
+
+| Jar | Size (bytes) |
+|---|---|
+| `mysql-connector-j-26.10.0.jar` (`runtime`) | 2,618,793 |
+| `jakarta.servlet.jsp.jstl-1.2.6.jar` | 3,689,362 |
+| `jakarta.servlet.jsp.jstl-api-1.2.7.jar` | 44,343 |
+| `jbcrypt-0.4.jar` | 17,429 |
+| `commons-lang3-3.21.0.jar` | 749,083 |
+| `log4j-api-2.26.1.jar` | 351,428 |
+| `log4j-core-2.26.1.jar` | 2,015,459 |
+| `log4j-web-2.26.1.jar` | 37,913 |
+
+`WEB-INF/classes` holds `log4j2.xml`, `db.properties`, `Blog-messages_en.properties` and `Blog-messages_ru.properties`, and no `create.sql` (30f3756; see P2).
+
 ## 5. Claims in `doc/review.md` section H, checked (applied)
 
 This section checked review H1, H2, H4 and A7 against the jars, POMs and external sources, and listed additions and one correction. All were applied to `doc/review.md` during the reconciliation with develop on 2026-11-16:
@@ -521,14 +574,14 @@ This section checked review H1, H2, H4 and A7 against the jars, POMs and externa
 These are observations only:
 - **Logging.** Main had no logging library. Develop added Log4j 2 (§10), so none is missing; the plan keeps Log4j 2 rather than adding SLF4J.
 - **Test framework.** Develop declares only the unused `junit` 3.8.1; see §1. Phase 0 replaced it with JUnit Jupiter 5.14.4.
-- **Connection pool.** The application uses its own pool (`mapper/impl/ConnectionPoolImpl.java`, review C1/C2). **Owner decision (2026-11-16, `doc/plan.md` §2):** the hand-written pool is kept and improved in place, so no pooling library is added. For reference only:
+- **Connection pool.** The application uses its own pool (`mapper/impl/ConnectionPoolImpl.java`, review C1/C2). **Owner decision (2026-11-16, `doc/plan.md` §2):** the hand-written pool is kept and improved in place, so no pooling library is added. **Phase 2 did so** (503a917..d30d998): validation with `Connection.isValid` on borrow, discarding of broken connections, a bounded wait, a maximum lifetime and a final `closeAll`, with no new dependency. For reference only:
   - on Java 8 the cheapest replacement would be a Tomcat JNDI DataSource, which adds no dependency to the WAR;
   - HikariCP's last Java 8 artifact is 4.0.3 (2021), which its README marks as deprecated. Current HikariCP (7.1.0) needs Java 11 [S14].
 
 ### The proposal
 
 This is the conservative path: stay on the `javax` namespace and keep Java 8+ compatibility. It was written against develop's POM. **Phase 0 applied it in commit 3f4978e, with these differences:**
-- the driver stays `mysql:mysql-connector-java` 8.0.16 (in `runtime` scope) until review D2 is fixed in phase 2, as (e) below requires;
+- the driver stays `mysql:mysql-connector-java` 8.0.16 (in `runtime` scope) until review D2 is fixed in phase 2, as (e) below requires. **Phase 2 then applied (e)** (de8d0db, after the D2 fix in 5d2ee8b), with an `<exclusion>` of `protobuf-java` added;
 - commons-lang3 is 3.21.0, not 3.22.0 (§9);
 - Log4j 2.26.1 (`log4j-api`; `log4j-core` and `log4j-web` in `runtime` scope) is added, as §10 recommends;
 - clean, install, deploy and dependency plugins are pinned too, and Cargo is added for local runs;
@@ -657,6 +710,7 @@ This is the conservative path: stay on the `javax` namespace and keep Java 8+ co
   - It needs MySQL 8.4 or later on the server side.
   - Fix review D2 first: from 8.0.17 on, NULLs arrive as `null`.
   - Re-test `TIMESTAMP` columns, because of the 8.0.23 time-zone change.
+  - **Phase 2 did all of this** (5d2ee8b, de8d0db), with MySQL 8.4.13 from `compose.yaml`; the time-zone behaviour of the `DATETIME` columns was checked (§2).
 - **(f) commons-lang3 3.22.0.** It is past the CVE-2025-48924 fix and still runs on Java 8.
 - **(g) JUnit 3.8.1 replaced by JUnit Jupiter 5.14.4.** Alternatively, drop it until there are tests.
 - **(h) Plugins pinned.** The build no longer depends on the Maven version, and war 2.2 cannot fail on a new JDK.
@@ -676,8 +730,8 @@ This variant is for Tomcat 10.1 or 11. It needs Java 11 or 17 respectively; `doc
 - **Compiler:** `maven.compiler.release` 11 or 17.
 - **Logging:** `log4j-web` becomes `log4j-jakarta-web` (same version).
 - **Code changes:**
-  - change `javax.servlet` to `jakarta.servlet` in the 19 files;
-  - remove the unused import of the JSTL jar's shaded Xalan class (`PostServiceImpl.java:12`, review H6) if it is still there, since the 3.0.1 implementation was not checked for that package;
+  - change `javax.servlet` to `jakarta.servlet` in the 19 files (21 since phase 2, with 66 import lines);
+  - the unused import of the JSTL jar's shaded Xalan class (develop's `PostServiceImpl.java:12`, review H6) had to go, since the 3.0.1 implementation was not checked for that package; phase 1 removed it (52b1bc8);
   - update the `web.xml` and `blog.tld` schema namespaces.
 - **Unchanged:**
   - The taglib URIs in `base.jspf:1-3`. The 3.0.1 jar still registers `http://java.sun.com/jsp/jstl/core`, `/fmt` and `/functions` alongside `jakarta.tags.*` (checked in its TLDs).
@@ -722,19 +776,20 @@ All were checked on 2026-11-16.
 
 ### Not verified
 
-- **The build.** This audit built nothing; there is no Maven CLI on this machine. The phase 0 work then built the develop WAR and its own through the Maven wrapper (Maven 3.9.16), and both `WEB-INF/lib` listings match section 4 (**Observed**). `./mvnw dependency:tree` is available for further checks.
+- **The build.** This audit built nothing; there is no Maven CLI on this machine. The phase 0 work then built the develop WAR and its own through the Maven wrapper (Maven 3.9.16), and both `WEB-INF/lib` listings match section 4 (**Observed**); so does the WAR built after phase 2. `./mvnw dependency:tree` is available for further checks.
 - **Running on a server.**
   - Tomcat's behaviour with the duplicate jars is read from the 9.0.x branch source, not observed; the phase 0 WAR no longer has them. Tomcat 8.5, 10.1 and 11 were not checked.
   - `tomcat7:redeploy` was observed to work against Tomcat 9.0.123; newer Tomcat lines were not tried.
+  - The phase 2 WAR was run on Tomcat 9.0.123 (JDK 25.0.4.1) against MySQL 8.4.13 from `compose.yaml`, including undeploy and redeploy (**Observed**, §2). No other combination was run.
 - **Connector/J exposure.** Oracle publishes no technical details for its Connector/J CVEs. Exposure was judged from the CVSS vectors and from how the app uses JDBC.
   - Only CVE-2021-2471 has public third-party analysis.
   - The NVD keyword search finds only CVEs whose text mentions "Connector/J".
   - OSV is incomplete for Oracle CPU advisories.
 - **Connector/J upgrade behaviour.**
-  - Connector/J 26.10 against a MySQL 8.0 server is outside Oracle's stated support, and was not tested. The current 8.0.16 driver was observed to work against MySQL 8.4.13.
-  - The default of `connectionTimeZone` in 8.0.23 and later is not stated on the pages read.
-  - That 8.0.17 and later return `null` for SQL NULL rests on the release note plus the change in bytecode path. `Row.getValue` was not executed.
-- **Exclusions.** Excluding `protobuf-java` from the driver, and the alternative `<exclusions>` fix for the JSTL API, were not tested.
+  - Connector/J 26.10 against a MySQL 8.0 server is outside Oracle's stated support, and was not tested. The 8.0.16 driver was observed to work against MySQL 8.4.13 in phase 0, and 26.10.0 in phase 2. Neither was tried against MySQL 9.7, a 26.x Innovation release or MariaDB.
+  - The default of `connectionTimeZone` in 8.0.23 and later is not stated on the pages read. It no longer matters here: since phase 2 the URL sets it (§2).
+  - That 8.0.17 and later return `null` for SQL NULL rests on the release note plus the change in bytecode path; `Row.getValue` was not executed. Since 5d2ee8b the code accepts either a `null` or a value for the nullable `u_ui_id`, and a user with a NULL `u_ui_id` was observed to render on 26.10.0, but that does not show which of the two the driver returned.
+- **Exclusions.** Excluding `protobuf-java` from the driver is now verified: `jdeps` on the 26.10.0 jar, and a phase 2 run without it (§2). The alternative `<exclusions>` fix for the JSTL API was not tested.
 - **Shaded BCEL.** The version of the BCEL shaded into JSTL 1.2.6 was not identified.
 - **Maven 4.** Its default bindings were not checked. 4.0 is still at release-candidate stage on Central.
 - **Licences** are taken from the artifacts' POMs; there was no legal review.
