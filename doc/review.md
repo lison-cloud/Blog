@@ -343,6 +343,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Observed (2026-11-16)** with `docker compose pause db`: a request hung until the client gave up after 90 s. A thread dump showed the request thread in Connector/J's handshake read (`NativeProtocol.readServerCapabilities`), called from `ConnectionPoolImpl.open()`. `connectTimeout` covers only the TCP connect, which Docker's port proxy accepts while the server is frozen.
 - The pool itself was not blocked, because the connect runs outside its lock, but up to `maxConnections` request threads could hang for as long as the server did not answer.
 - **Fixed** (2b11202): `socketTimeout=10000` on the JDBC URL bounds every read, the handshake included. Observed: the same requests end on the 500 page after 10–14 s, and the application works again as soon as the container is unpaused.
+- **Observed (2026-11-17), the bound is up to about twice `socketTimeout` over TLS.** When the server stops answering in the middle of a query (a table held by `LOCK TABLES … WRITE`), the request ended after 19–20 s, not 10 s. A thread dump showed why: after the read timeout, Connector/J closes the TLS socket (`SSLSocketImpl.close` → `duplexCloseOutput` → `bruteForceCloseInput`), and that close waits a second time. With `sslMode=DISABLED` on the URL the same test ended after 10.06 s. The wait is still bounded and the connection is discarded afterwards, so nothing hangs; TLS was kept, and the comment in `db.properties` now states the real bound.
 
 ### D. The mapper library
 
