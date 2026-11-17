@@ -1,6 +1,6 @@
 # Functionality review: Blog (`by.bsuir:blog`)
 
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code (actions, services, repositories, JSPs, CSS, message bundles and `create.sql`), and reconciled with `develop` (28e5c76) the same day. It describes the develop code. This review did not run the app; later that day the phase 0 work ran it (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16), and statements it confirmed are marked **Observed (2026-11-16)**.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code (actions, services, repositories, JSPs, CSS, message bundles and `create.sql`), and reconciled with `develop` (28e5c76) the same day. This review did not run the app; later that day the phase 0 work ran it (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16), and statements it confirmed are marked **Observed (2026-11-16)**. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes the code after phase 2: every status those phases changed names the commit that changed it, and the develop notes are kept where they explain how a feature got where it is.*
 
 This document looks at the application as a product: what visitors and members can do today, what the UI is like, and what features are missing or worth adding. It complements `doc/arch.md` (how the code is built) and `doc/review.md` (technical defects and a technical roadmap). Technical findings are not repeated here. They are referenced by their ids in `doc/review.md`, for example "review A2".
 
@@ -8,14 +8,16 @@ This document looks at the application as a product: what visitors and members c
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
 - `pages/`, `fragment/` and `tags/` mean `src/main/webapp/WEB-INF/pages/`, `.../fragment/` and `.../tags/template/`.
 - `css/` means `src/main/webapp/css/`, and `web.xml` means `src/main/webapp/WEB-INF/web.xml`.
-- `messages_en` and `messages_ru` mean `src/main/resources/Blog-messages_en.properties` and `..._ru.properties`. `create.sql` is in `src/main/resources/`.
+- `messages_en` and `messages_ru` mean `src/main/resources/Blog-messages_en.properties` and `..._ru.properties`. `create.sql` is in `src/main/sql/` (it moved there from `src/main/resources/` in 30f3756, so it is no longer packaged into the WAR).
 
 **How to read the statements.**
 - A plain statement with a `path:line` citation was checked in the code.
 - **Inferred:** behaviour or appearance deduced from the code plus standard browser, servlet or Java behaviour, and not observed.
 - **Observed (2026-11-16):** seen in the phase 0 run.
+- **Observed after phase 1/2 (2026-11-16):** seen in a run that phase 1 or phase 2 recorded in its commit messages or in `doc/review.md` (Tomcat 9.0.123 via Cargo; MySQL 8.4.13 by hand and in Docker Compose; Connector/J 8.0.16 in phase 1 and 26.10.0 in phase 2).
 - **Judgement:** product opinion.
 - **On develop:** says what develop changed compared with main, where that matters.
+- **Phase 1** / **Phase 2:** says what those phases changed, with the commit.
 
 **Status words used in the capability tables.**
 
@@ -30,36 +32,38 @@ This document looks at the application as a product: what visitors and members c
 
 ## 1. Summary
 
-**Current state.** The app is a multi-author reading site whose write side has been started on develop but cannot be reached through the UI.
-- **Reading works.** A visitor can list published posts newest first, filter them by category or tag, read a post with its comments, and open an author's page with that author's posts and comments.
-- **Writing exists but is locked away.**
-  - Develop added a post editor that really saves posts (as drafts or published), a comment form and a log-out.
-  - But nobody can get a session: the sign-up form always fails with "Invalid data" (review B8), and log-in fails for every account (review A2).
-  - With a session obtained by a hand-made sign-up request, a user can publish (after typing a unique slug by hand, review F6) and comment once in the whole system (review F2).
+**Current state (after phase 2).** The app is a multi-author reading site with a working account system and a basic write side.
+- **Reading works.** A visitor can list published posts newest first, filter them by category or tag, read a post with its comments, and open an author's page with that author's posts and comments. Since 20fdb02 every list is newest first, not only the feed.
+- **Accounts work (phase 1).** The sign-up form registers a new account and logs it in (033e0f1, cf9aa7d, f291ff4, b3d0db3), log-in works for new and seeded accounts (cf9aa7d, 4868ab0, e28a6a4), and log-out exists (develop).
+- **Writing works, with rough edges.**
+  - Develop added a post editor that really saves posts (as drafts or published) and a comment form. Since e28a6a4 a user can comment more than once.
+  - A slug must still be typed by hand and be unique (review F6), errors are not shown on the forms (review B11), and any logged-in user can publish (review A4).
   - Nothing on screen can edit a profile, edit or delete content, or use the admin and writer roles.
-- **A fresh install has nothing to read.** The seed script stops before the posts (review F1), so the home page shows "Some error happened. No posts...".
+- **A fresh install has content.** Since e28a6a4 the seed script loads completely: four posts, three comments, 22 tags and six accounts with documented development passwords (2.0).
+- **Errors are honest (phase 1).** An unknown page, post, user, category or tag answers 404 with a "Page not found" page (04bddb2, 845b994), any failure answers a friendly 500 page without a stack trace (fb0266c), and an empty list says "No posts here yet." (845b994).
+- **Phase 2 is mostly invisible to users.** The app now deploys while the database is down, shows the 500 page until the database answers, and recovers after a database restart without a redeploy (review C1, C2, C5; observed after phase 2).
 
 The service layer is still further along than the UI. Comment deletion, category and tag CRUD, and post deletion exist without any screen, and several of those methods fail when called (review D1, F3).
 
 **UI.**
 - **Judgement:** the templated pages share one simple, coherent reading layout: dark header, sticky navbar, a single column of white cards, and a footer.
 - The weak points are these:
-  - feedback: one "Some error happened" message covers both errors and empty results, and the new forms show no error at all;
-  - labels: every label in the new editor and comment form, and the log-out link, show `???blog.…???` because 13 message keys are missing (review B9);
-  - dead ends: the "Profile settings" link crashes, several user pages crash for unknown users, and the log-in and sign-up pages have no way back;
-  - text that is hardcoded or not translated;
+  - feedback: the editor and comment form show no error at all and land on the home page (review B11). (Phase 1 fixed the other half: "Some error happened" no longer covers errors and empty results alike, 845b994.)
+  - labels: fixed in 6197baa. The 13 missing message keys exist, so no label shows `???blog.…???` any more (review B9);
+  - dead ends: the log-in and sign-up pages have no way back. (Phase 1 hid the crashing "Profile settings" link, 60910d8, and unknown users now get the 404 page, 845b994.);
+  - text that is hardcoded or not translated, less of it since 845b994 and 6197baa (3.8);
   - no mobile layout at all;
   - several basic accessibility problems.
 
 **Top missing features:**
-- sign-up and log-in that work;
+- sign-up and log-in that work (done in phase 1; U1, U2);
 - writing posts without typing a slug, with feedback on errors;
-- comments beyond one per user;
+- comments beyond one per user (done in e28a6a4), and deleting your own;
 - editing and deleting your own content;
 - pagination;
 - publishing a draft later;
 - an admin role that can actually moderate;
-- error and empty states that tell the truth.
+- error and empty states that tell the truth (done in phase 1; N1).
 
 Section 6 gives the order.
 
@@ -67,59 +71,63 @@ Section 6 gives the order.
 
 ### 2.0 What a fresh install contains
 
-- `create.sql` creates the three roles (`create.sql:89-91`), one user `admin` (`:102-103`) and three categories (`:112-114`). It then stops at the first post insert (`:118`), as review F1 explains. So there are no posts, comments or tags.
-- The only account cannot log in, for two independent reasons:
-  - its password is stored in plain text (review A2);
-  - it has no `user_info` row. Its `u_ui_id` is NULL (`create.sql:22,102`), and `authenticate` fails on that too (review A2, D2).
-- No new account can be created through the sign-up form (review B8).
-- **Observed (2026-11-16):** after `create.sql` (run with `--force`), the database holds 3 roles, the admin, 3 categories, 22 tags, and no posts, comments or post-tag links; the home page is HTTP 200 with "Some error happened. No posts...". Every category link shows the same text. On develop no action through the UI succeeds in writing anything.
+- `create.sql` creates the application's database account `blog` (`create.sql:38-39`, 561d1c0), the three roles (`:123-125`), six accounts with a `user_info` row each (`:128-153`), three categories (`:156-158`), four published posts (`:162-183`), three comments (`:188-193`), 22 tags (`:197-220`) and 8 post-tag links (`:223-230`).
+  - **Phase 1:** fixed in e28a6a4 (review F1). Before, the script stopped at the first post insert, so there were no posts, comments or tag links.
+- **The six accounts** log in with the development password `<login>-dev`, listed at the top of the script (`create.sql:9-17`):
+  - `admin`, role admin;
+  - `writer`, `alexey`, `fushiguro` and `designer`, role writer, the authors of the four posts;
+  - `Andrey2008`, role user, the author of two seed comments.
+  - Before e28a6a4 the admin was the only account, and it could not log in: its password was plain text and it had no `user_info` row (review A2, D2).
+- New accounts can be created through the sign-up form (review B8, fixed in 033e0f1).
+- **Observed after phase 1/2 (2026-11-16):** the script loads on MySQL 8.4.13 with no errors or warnings, by hand and through Docker Compose, and leaves 6 users, 6 `user_info` rows, 3 roles, 3 categories, 4 posts, 3 comments, 22 tags and 8 `post_tag` rows; all six seeded accounts log in.
+- **Observed (2026-11-16), before phase 1:** after `create.sql` (run with `--force`), the database held 3 roles, the admin, 3 categories, 22 tags, and no posts, comments or post-tag links; the home page was HTTP 200 with "Some error happened. No posts...", and on develop no action through the UI could write anything.
 
-The tables below describe what the code does once the database holds valid data. On a fresh install most "Working" rows have nothing to show.
+The tables below describe the code after phase 2. Since e28a6a4 a fresh install has data for every reading row.
 
 ### 2.1 Anonymous visitor
 
 | Capability | Status | Evidence | Notes |
 |---|---|---|---|
-| List all posts (home page) | Working | `DefaultAction.java:41-51`, `PostServiceImpl.java:84-99`, `PostRepositoryImpl.java:120-133`, `pages/main.jsp` | **On develop:** published posts only, newest first. Reached through the header logo (`fragment/header.jspf:3`), `/blog` or "Feed". No pagination. |
-| "Feed" link in the navbar | Working | `fragment/navbar.jspf:4-6` links to `latestPost`, registered at `ActionFactoryImpl.java:34` | **On develop:** fixed; it shows the same list as the home page (observed: HTTP 200). |
-| Browse a category | Working | `navbar.jspf:7-24` (three fixed slugs), `fragment/post.jspf:39-44`, `RelatedPostAction.java:50-51`, `PostRepositoryImpl.java:97-107` | Published posts only, oldest first (`:102`). An empty category shows the error text (review B6). |
-| Browse a tag | Working, but only from the tag links on a post | `fragment/tag.jspf:7-16`, `RelatedPostAction.java:48-49`, `PostRepositoryImpl.java:85-95` | No page lists the tags. Published only, oldest first (`:90`). |
-| Read a post | Working for a known slug | `PostDetailAction.java:42-61`, `pages/postDetail.jsp` | **On develop:** an unknown slug shows the generic error page instead of HTTP 500 (observed: HTTP 200 with the no-posts text). A draft can be read by anyone who knows its slug (review F4). See 3.9 for how the text is shown. |
-| Read comments | Working (read only for visitors) | `postDetail.jsp:75-108`, `PostServiceImpl.java:171-172` | Anonymous visitors see `???blog.cantwritecomment???` above the comments (review B9). |
-| View an author's profile | Partly working | `UserProfileAction.java:42-61`, `pages/userProfile.jsp:1-2`, `fragment/userDetail.jspf:1-24` | The card shows name and surname, `@login` and three tabs, and nothing else. Nothing ever sets name or surname (see U7), so for registered users the name line is blank. **On develop:** an unknown login, the admin (no `user_info` row, review D2; observed) and a commenter who is not a registered user (the seed author `Andrey2008`, `create.sql:145`) now give HTTP 500 instead of an empty card (review B10). |
-| View an author's posts | Working | `UserPostAction.java:50-79`, `pages/userPost.jsp` | **On develop:** visitors see only published posts (`PostRepositoryImpl.java:62-72`). No order (`:55,66-67`). |
-| View an author's comments | Partly working | `UserCommentAction.java:49-70`, `pages/userComment.jsp:4-45` | **On develop:** the post links work (review B3 fixed; observed). A post is listed once per comment (review F2), and a user with no comments gets no message (3.4). |
-| Switch language (EN/RU) | Partly working | `fragment/language.jspf:1-14`, `filter/LocaleFilter.java:33-55` | Hover-only menu on templated pages. **On develop:** the commented-out menu was removed from the log-in and sign-up pages, so it is entirely absent there. Many strings are not translated (3.8). |
-| Register ("Sign in") | In UI, broken | `pages/signin.jsp:24-39`, `SignInAction.java:44-80`, `UserServiceImpl.java:84-104` | **On develop:** the form sends `login`, but the action reads `userLogin`, so every submission shows "Invalid data" (review B8). A hand-made request that sends `userLogin` registers the account and logs it in. A taken email or login is now reported ("user with that email\|login exists") and no longer logs you in (review A1). The stored password is still unusable (review A2). All of this was observed on 2026-11-16. |
-| Log in | In UI, broken | `pages/login.jsp`, `LoginAction.java:43-74` | Fails for every account (review A2). **On develop:** a registered user with the right password gets "Wrong password or login"; the admin and an unknown email give HTTP 500 (review A2, B10). All observed on 2026-11-16. With a real bcrypt hash written into the database by hand, log-in worked. |
-| Search, archive, RSS, pagination, about page | Absent | No action for them in `ActionFactoryImpl.java:32-47`, and no page or query | |
+| List all posts (home page) | Working | `DefaultAction.java:37-47`, `PostServiceImpl.java:80-95`, `PostRepositoryImpl.java:122-135`, `pages/main.jsp` | **On develop:** published posts only, newest first. Reached through the header logo (`fragment/header.jspf:3`), `/blog` or "Feed". No pagination. |
+| "Feed" link in the navbar | Working | `fragment/navbar.jspf:4-6` links to `latestPost`, registered at `ActionFactoryImpl.java:37` | **On develop:** fixed; it shows the same list as the home page (observed: HTTP 200). |
+| Browse a category | Working | `navbar.jspf:7-24` (three fixed slugs), `fragment/post.jspf:39-44`, `RelatedPostAction.java:58-61`, `PostRepositoryImpl.java:99-109` | Published posts only. **Phase 1:** newest first (`:104`, 20fdb02); an empty category says "No posts here yet.", and an unknown one answers 404 (845b994, review B6). |
+| Browse a tag | Working, but only from the tag links on a post | `fragment/tag.jspf:7-16`, `RelatedPostAction.java:54-57`, `PostRepositoryImpl.java:87-97` | No page lists the tags. Published only. **Phase 1:** newest first (`:92`, 20fdb02); an unknown tag answers 404 (845b994). |
+| Read a post | Working | `PostDetailAction.java:38-57`, `pages/postDetail.jsp` | **Phase 1:** an unknown or empty slug answers 404 with "Page not found" (845b994); on develop it was HTTP 200 with the no-posts text. A draft can be read by anyone who knows its slug (review F4). See 3.9 for how the text is shown. |
+| Read comments | Working (read only for visitors) | `postDetail.jsp:68-101`, `PostServiceImpl.java:167-168` | Anonymous visitors see "Log in to write a comment." above the comments (`postDetail.jsp:50-52`; the key was added in 6197baa, review B9). It is not a link. |
+| View an author's profile | Partly working | `UserProfileAction.java:38-57`, `pages/userProfile.jsp:1-2`, `fragment/userDetail.jspf:1-24` | The card shows name and surname, `@login` and three tabs, and nothing else. The seeded accounts have names (e28a6a4), but nothing lets a user set one (see U7), so for users who signed up the name line is blank. **Phase 1:** an unknown login answers 404 (845b994); the admin and `Andrey2008` now have `user_info` rows (e28a6a4). **Phase 2:** a user without a `user_info` row gets a card without name details instead of an error (5d2ee8b). **Observed after phase 2:** on Connector/J 26.10.0 a user with no `user_info` row has working profile, posts and comments pages, and the admin's profile renders (review D2). |
+| View an author's posts | Working | `UserPostAction.java:46-75`, `pages/userPost.jsp` | **On develop:** visitors see only published posts (`PostRepositoryImpl.java:64-74`). **Phase 1:** newest first (`:69`, 20fdb02). |
+| View an author's comments | Partly working | `UserCommentAction.java:45-66`, `pages/userComment.jsp:4-48` | **On develop:** the post links work (review B3 fixed; observed). **Phase 1:** a user with no comments gets "No comments yet." (`userComment.jsp:4-6`, 845b994). A post is still listed once per comment (review F2), which became reachable when e28a6a4 allowed several comments per user (3.4). |
+| Switch language (EN/RU) | Partly working | `fragment/language.jspf:1-14`, `filter/LocaleFilter.java:36-60` | Hover-only menu on templated pages. **On develop:** the commented-out menu was removed from the log-in and sign-up pages, so it is entirely absent there. Some strings are still not translated (3.8). |
+| Register ("Sign up") | Working | `pages/signUp.jsp:25-40`, `SignUpAction.java:39-74`, `UserServiceImpl.java:86-107` | **Phase 1:** the action reads the form's `login` field (033e0f1, review B8); the stored password is a real bcrypt hash (cf9aa7d, review A2); a taken email, a taken login and invalid input each get their own message in English or Russian (f291ff4); email and login are checked against the schema's 50-character limits (b3d0db3); the session id changes on success (f291ff4). The action, page and label were renamed from "Sign in" to "Sign up" (7cd9bab). A failed sign-up does not log anyone in (review A1, fixed on develop). The action still accepts GET (review A5). **Observed after phase 1/2:** a Cyrillic login signed up through the form is stored as UTF-8 and can log in. |
+| Log in | Working | `pages/login.jsp`, `LoginAction.java:39-76` | **Phase 1:** an unknown email, a wrong password and an empty field all show "Wrong email or password." in the UI language (4868ab0); a malformed stored hash is a failed log-in, not HTTP 500 (cf9aa7d); the session id changes on success (4868ab0); a user who is already logged in is sent to the home page. **Observed after phase 1/2:** all six seeded accounts log in. **Before phase 1** (observed 2026-11-16): log-in failed for every account (review A2, B10). |
+| Search, archive, RSS, pagination, about page | Absent | No action for them in `ActionFactoryImpl.java:36-49`, and no page or query | |
 
 ### 2.2 Logged-in user
 
-On develop there is no way to become logged in through the UI (2.1). The only way is a hand-made sign-up request that sends the `userLogin` parameter (review B8, A3). The rows below describe what such a session can do.
+Since phase 1 a session comes from the log-in or sign-up form (2.1). On develop the only way to one was a hand-made sign-up request that sent the `userLogin` parameter (review B8, A3).
 
 | Capability | Status | Evidence | Notes |
 |---|---|---|---|
-| See that you are logged in | Working | `navbar.jspf:25-49` | The navbar shows your login, a log-out link, "Profile settings" and "Write Post" instead of "Log in" / "Sign in". The login is printed unescaped (review A3). The log-out label renders as `???blog.logout???` (review B9). |
-| My page | Partly working | `UserHomeAction.java:42-61`, `pages/userHome.jsp:1-2` | The same card as the public profile, with nothing personal on it: no settings, no drafts list, no email. |
-| Write a post | Partly working | `pages/postWrite.jsp`, `SendPostAction.java:52-106`, `PostServiceImpl.java:192-210` | **On develop:** saves the post with title, body, category (three fixed slugs), space-separated tags and a draft/publish choice, then redirects to the home page (observed: a published post with two new tags was saved and linked). Gaps: the slug must be typed by hand and be unique, and a duplicate title or slug gives HTTP 500 (review F6); errors are never shown (review B11); every label shows `???blog.…???` and the body starts as `???blog.text???...` (review B9); any logged-in user can publish (review A4); the post and its tags are not saved atomically, and failing tags are dropped silently (review C4). |
-| Edit or delete your own post | Backend only (defective) | `PostServiceImpl.java:179-220` | `update` inserts a new row (`:186`). `delete` fails for any post with comments or tags (review F3). |
-| Comment on a post | Partly working (once per user) | `postDetail.jsp:55-74`, `SendCommentAction.java:39-66`, `PostCommentServiceImpl.java:99-123` | **On develop:** the form under the post saves the comment and redirects to the home page. Because `pc_u_login` is `UNIQUE` (`create.sql:63`), each user's second comment anywhere gives HTTP 500 (review F2; observed). The text box starts with "..." and the button label is `???blog.send???` (review B9, B11). |
+| See that you are logged in | Working | `navbar.jspf:25-52` | The navbar shows your login, "Log out" and "Write Post" instead of "Log in" / "Sign up". **Phase 1:** the login is escaped (fc0ee72, review A3), the log-out label exists (6197baa, review B9), and "Profile settings" is hidden (60910d8). |
+| My page | Partly working | `UserHomeAction.java:38-60`, `pages/userHome.jsp:1-2` | The same card as the public profile, with nothing personal on it: no settings, no drafts list, no email. **Phase 1:** without a session it redirects to the log-in page (`UserHomeAction.java:41-44`, 845b994). |
+| Write a post | Partly working | `pages/postWrite.jsp`, `SendPostAction.java:49-102`, `PostServiceImpl.java:188-206` | **On develop:** saves the post with title, body, category (three fixed slugs), space-separated tags and a draft/publish choice, then redirects to the home page (observed: a published post with two new tags was saved and linked). Gaps: the slug must be typed by hand and be unique, and a taken title or slug ends on the 500 page (review F6; since fb0266c the friendly page, not a stack trace); errors are never shown (review B11); since 6197baa the labels are translated, but the body still starts as "Text..." (`postWrite.jsp:54`); any logged-in user can publish (review A4); the post and its tags are not saved atomically, and failing tags are dropped silently (review C4). |
+| Edit or delete your own post | Backend only (defective) | `PostServiceImpl.java:175-216` | `update` inserts a new row (`:182`). `delete` fails for any post with comments or tags (review F3). |
+| Comment on a post | Partly working | `postDetail.jsp:47-66`, `SendCommentAction.java:36-62`, `PostCommentServiceImpl.java:99-123` | **On develop:** the form under the post saves the comment and redirects to the home page, not back to the post (review B11). **Phase 1:** a user can comment more than once, because `pc_u_login` is no longer `UNIQUE` (`create.sql:96,99`, e28a6a4, review F2); the button says "Send" (6197baa). The text box still starts with "..." (`postDetail.jsp:59`), and an anonymous POST to `sendComment` ends on the 500 page (review A4). |
 | Edit or delete your own comment | Backend only (edit defective) | `PostCommentServiceImpl.java:125-147` | `update` fails (review D1); `delete` works. |
-| Profile settings (name, surname, password) | In UI, broken; backend defective | `navbar.jspf:38-43` links to the unregistered `changeSettings` (HTTP 500); `UserServiceImpl.java:193-204,231-239` | `update` and `changePassword` always fail (review D1). |
-| Log out | Working | `LogoutAction.java:28-35`, `navbar.jspf:32-37` | **On develop:** new. It invalidates the session and redirects home (observed). It is a GET link (review A5), labelled `???blog.logout???`. |
-| Delete your account | Backend only (defective) | `UserServiceImpl.java:206-216` | Fails for a user who has posts (review F3). |
-| Drafts, publish later | Partly working | `postWrite.jsp:22-32`, `SendPostAction.java:90-92`, `PostServiceImpl.java:196-202`, `UserPostAction.java:66-69` | **On develop:** the editor saves a post as a draft (`p_published = 0`, no `p_publishedAt`). Drafts are hidden from the feed, category and tag lists and from other users' post lists, and shown in their author's "Posts" tab with no draft marker and a blank date. There is no way to publish a draft later (`update` is defective), and anyone with the slug can read it (review F4). |
+| Profile settings (name, surname, password) | Backend only (defective) | `navbar.jspf:38-46` hides the link in a JSP comment; `UserServiceImpl.java:198-209,240-248` | **Phase 1:** the link to the unregistered `changeSettings` crashed with HTTP 500 on develop; 60910d8 hid it until U7 exists. `update` and `changePassword` always fail (review D1). |
+| Log out | Working | `LogoutAction.java:28-35`, `navbar.jspf:32-37` | **On develop:** new. It invalidates the session and redirects home (observed). It is a GET link (review A5), labelled "Log out" since 6197baa. |
+| Delete your account | Backend only (defective) | `UserServiceImpl.java:211-223` | Fails for a user who has posts (review F3). |
+| Drafts, publish later | Partly working | `postWrite.jsp:19-29`, `SendPostAction.java:87-89`, `PostServiceImpl.java:192-198`, `UserPostAction.java:62-65` | **On develop:** the editor saves a post as a draft (`p_published = 0`, no `p_publishedAt`). Drafts are hidden from the feed, category and tag lists and from other users' post lists, and shown in their author's "Posts" tab with no draft marker and a blank date. **Phase 1:** that tab is newest first, drafts by creation date (`PostRepositoryImpl.java:55-57`, 20fdb02). There is no way to publish a draft later (`update` is defective), and anyone with the slug can read it (review F4). |
 
 ### 2.3 The roles in the schema: `user`, `writer`, `admin`
 
-- **What exists.** The `user_role` table defines `admin`, `writer` and `user` (`create.sql:89-91`). The code duplicates them in a hardcoded map (`UserRoleRepositoryImpl.java:15-21`, review D7).
-- **`user`.** Every registration gets this role (`UserServiceImpl.java:97`). No screen changes a user's role. The only code that could, `UserService.update`, is defective (review D1).
-- **`writer`.** There is no writer account, no way to become one, and no capability attached to the role.
+- **What exists.** The `user_role` table defines `admin`, `writer` and `user` (`create.sql:123-125`). The code duplicates them in a hardcoded map (`UserRoleRepositoryImpl.java:15-21`, review D7).
+- **`user`.** Every registration gets this role (`UserServiceImpl.java:99`). The seeded `Andrey2008` has it too. No screen changes a user's role. The only code that could, `UserService.update`, is defective (review D1).
+- **`writer`.** Since e28a6a4 four seeded accounts have this role (`create.sql:144-151`), but there is no way to become a writer, and no capability is attached to the role.
   - **Judgement:** the name suggests "may publish posts".
-- **`admin`.** One seeded account exists, and it cannot log in (2.0). There is no admin page, action or link.
-- **Roles are never checked.** The role is loaded into the `User` object (`UserServiceImpl.java:135-142`). Apart from `UserServiceImpl.java:97`, which sets it, no action or JSP reads `userRole`. `AuthenticationFilter` (develop) is empty and not declared (review A10).
-- **Result.** Every logged-in user has the same capabilities. "Write Post" is shown to all of them (`navbar.jspf:44-48`), and on develop any of them can publish (review A4). The editor page opens even without logging in, but submitting it then just redirects home without saving (observed).
+- **`admin`.** One seeded account exists, and since phase 1 it can log in (e28a6a4, cf9aa7d). There is no admin page, action or link.
+- **Roles are never checked.** The role is loaded into the `User` object (`UserServiceImpl.java:143-150`). Apart from `UserServiceImpl.java:99`, which sets it, no action or JSP reads `userRole`. `AuthenticationFilter` (develop) is empty and not declared (review A10).
+- **Result.** Every logged-in user has the same capabilities. "Write Post" is shown to all of them (`navbar.jspf:47-51`), and on develop any of them can publish (review A4). The editor page opens even without logging in, but submitting it then just redirects home without saving (observed).
 - **Judgement:** keep the three-role model and make it real. It fits a small multi-author blog:
   - an admin manages users, categories and moderation;
   - writers publish;
@@ -131,51 +139,53 @@ This table matters for effort estimates. "Works as written" means the method wou
 
 | Method | Works as written? | What a screen would still need |
 |---|---|---|
-| `PostService.save` (`PostServiceImpl.java:192-210`) | **Used on develop** by `sendPost`. Yes: `createdAt` is now set (review F3). Not atomic with its tags (review C4) | Slug generation and uniqueness checks (review F6) |
-| `PostService.update` (`:179-190`) | No. It inserts a new row (`:186`) | Call `repository.update`; the D1 fix |
-| `PostService.delete` (`:212-220`) | Only for posts without comments or tags (review F3) | Cascades or ordered deletes |
-| `PostService.getAll` (`:67-82`) | Yes, but unordered and including drafts. **Unused on develop**: the feed uses `getLatestPost` | Nothing; delete it or use it for an admin list |
-| `PostRepository.getLatestPost` (`PostRepositoryImpl.java:120-133`) | **Used on develop** by the feed: published only, newest first (it replaced `getAllOrderByPublishedDate`) | — |
-| `PostRepository.getByTitle` (`:37-49`) | Yes | Useful for "title already taken" (`p_title` is UNIQUE, `create.sql:45`) |
-| `PostCommentService.save` (`PostCommentServiceImpl.java:89-113`) | **Used on develop** by `sendComment`. Yes, for each user's first comment (review F2) | A trustworthy author (review A3–A5) and the F2 fix |
+| `PostService.save` (`PostServiceImpl.java:188-206`) | **Used on develop** by `sendPost`. Yes: `createdAt` is now set (review F3). Not atomic with its tags (review C4) | Slug generation and uniqueness checks (review F6) |
+| `PostService.update` (`:175-186`) | No. It inserts a new row (`:182`) | Call `repository.update`; the D1 fix |
+| `PostService.delete` (`:208-216`) | Only for posts without comments or tags (review F3) | Cascades or ordered deletes |
+| `PostService.getAll` (`:63-78`) | Yes, but unordered and including drafts. **Unused on develop**: the feed uses `getLatestPost` | Nothing; delete it or use it for an admin list |
+| `PostRepository.getLatestPost` (`PostRepositoryImpl.java:122-135`) | **Used on develop** by the feed: published only, newest first (it replaced `getAllOrderByPublishedDate`) | — |
+| `PostRepository.getByTitle` (`:37-49`) | Yes | Useful for "title already taken" (`p_title` is UNIQUE, `create.sql:78`) |
+| `PostCommentService.save` (`PostCommentServiceImpl.java:89-113`) | **Used on develop** by `sendComment`. Yes; since e28a6a4 for any number of comments per user (review F2) | A trustworthy author (review A4, A5) |
 | `PostCommentService.update` (`:125-137`) | No (review D1) | The D1 fix |
 | `PostCommentService.delete` (`:139-147`) | Yes | An ownership or admin check |
 | `PostCommentRepository.getByUserLogin` (`PostCommentRepositoryImpl.java:37-48`) | Yes | A simpler basis for the user's comments page (U11) |
 | `TagService.getAll` (`TagServiceImpl.java:39-46`) | Yes | A tag index page |
 | `TagService.addPostTag` (`:88-108`) | **Used on develop** by `PostService.save`. It now looks a tag up before creating it (review F2), but it is not atomic (review C4) and swallows every error | Report failures |
-| `TagService.save` / `update` / `delete` (`:58-86`) | `save` and `update` yes; `delete` fails while any post uses the tag (`create.sql:80-82`) | Admin screens |
+| `TagService.save` / `update` / `delete` (`:58-86`) | `save` and `update` yes; `delete` fails while any post uses the tag (`create.sql:114-116`) | Admin screens |
 | `TagRepository.removePostTag` (`TagRepositoryImpl.java:80-88`) | Yes | The post editor |
-| `CategoryService`, six methods (`CategoryServiceImpl.java:37-94`) | Yes, except `delete` while posts use the category (`create.sql:55-57`). **On develop** the service is instantiated and `getBySlug` is used by `sendPost`; the other five are unused | Admin screens; a dynamic navbar and editor select (U10) |
-| `UserService.getByEmail` (`UserServiceImpl.java:218-229`) | Yes for a known email. An unknown email throws `UserServiceException` (`:224`) instead of returning empty (review B10) | Return an empty `Optional` |
-| `UserService.update` / `changePassword` (`:193-204`, `:231-239`) | No (review D1). `changePassword` would also store a salt (review A2) | The D1 and A2 fixes |
-| `UserService.delete` (`:206-216`) | Only for users without posts (review F3) | A decision on what happens to their posts |
+| `CategoryService`, six methods (`CategoryServiceImpl.java:37-94`) | Yes, except `delete` while posts use the category (`create.sql:88-90`). **On develop** the service is instantiated and `getBySlug` is used by `sendPost`; **since 845b994** `relatedPost` also calls it (and `TagService.getByTitle`) to answer 404 for an unknown category (or tag). The other five are unused | Admin screens; a dynamic navbar and editor select (U10) |
+| `UserService.getByEmail` (`UserServiceImpl.java:225-238`) | Yes. **Phase 1:** an unknown email returns an empty `Optional` (845b994; review B10). No screen calls it | Nothing; password reset (N7) would use it |
+| `UserService.update` / `changePassword` (`:198-209`, `:240-248`) | No (review D1). `changePassword` now hashes the password (cf9aa7d, review A2) | The D1 fix |
+| `UserService.delete` (`:211-223`) | Only for users without posts (review F3) | A decision on what happens to their posts |
 | `UserInfoService.update` (`UserInfoServiceImpl.java:58-66`) | Yes, if the object was loaded first | A settings form |
 
 ## 3. The application as written (UI review)
 
-Layout and appearance are read from the JSPs and CSS, and are marked **Inferred** where they go beyond what the code states. The phase 0 run checked responses and HTML, not visual rendering, so what it confirmed is marked **Observed**. One caveat applies to all of section 3: every page renders in quirks mode (review B4, observed: the `<link>` tags precede the doctype), which can change sizing compared with what the CSS suggests.
+Layout and appearance are read from the JSPs and CSS, and are marked **Inferred** where they go beyond what the code states. The phase 0 run checked responses and HTML, not visual rendering, so what it confirmed is marked **Observed**. Until phase 1 one caveat applied to all of section 3: every page rendered in quirks mode (review B4, observed: the `<link>` tags preceded the doctype). **Phase 1:** fixed in 0ac36f1. The stylesheet links (`fragment/style.jspf`) are now included inside `<head>`, after the doctype, so pages render in standards mode as the CSS assumes.
 
 ### 3.1 Pages and layout
 
-**Shared layout.** Templated pages use `tags/base.tag:13-27`:
+**Shared layout.** Templated pages use `tags/base.tag:12-26`:
 - a dark header bar with the "Blog" title and the language menu (`fragment/header.jspf`, `css/main.css:33-67`);
 - a white navbar that sticks to the top when scrolling (`main.css:87-93`);
 - a content column with 20% margins on each side (`main.css:54-56`);
 - a dark footer 100px high that repeats the "Blog" title (`main.css:210-220`).
 
-**Inferred:** a centred single column about 60% of the window wide, with grey page background and white cards. Fonts are Georgia for body text and Roboto Slab from Google Fonts for the header and navbar (`fragment/style.html:1-3`, `main.css:29,35,96`).
+**Inferred:** a centred single column about 60% of the window wide, with grey page background and white cards. Fonts are Georgia for body text and Roboto Slab from Google Fonts for the header and navbar (`fragment/style.jspf:2-4`, `main.css:29,35,96`).
 
 | Page | Reached by | Shows |
 |---|---|---|
-| `main.jsp` (feed, category, tag) | Logo, "Feed", category links, tag links | Post cards (`post.jspf:6-62`): author link, raw timestamp, title, tags, the category as a bordered box a quarter of the card wide (`main.css:180-188`), a 400-character excerpt (`post.jspf:49`) and a "More" button. |
+| `main.jsp` (feed, category, tag) | Logo, "Feed", category links, tag links | Post cards (`post.jspf:6-62`): author link, raw timestamp, title, tags, the category as a bordered box a quarter of the card wide (`main.css:180-188`), a 400-character excerpt (`post.jspf:49`) and a "More" button. An empty list says "No posts here yet." (`post.jspf:2-3`, 845b994). |
 | `postDetail.jsp` | Card title or "More" | Author, timestamp, title, full text, tags, a category label and plain link, then (develop) a comment form for logged-in users, "Comments:N" and the list of comments. No previous/next or related posts. |
 | `userProfile.jsp`, `userHome.jsp` | Author links; your own login in the navbar | Both pages are identical: only the user card (`userDetail.jspf`). |
 | `userPost.jsp` | "Posts" tab | The user card plus the post list (drafts included for their author). |
-| `userComment.jsp` | "Comments" tab | The user card plus one box per comment, headed by the post title. The box is styled inline (`userComment.jsp:12`). |
-| `postWrite.jsp` | "Write Post" | **On develop:** draft/publish select, category select, slug, title, a text area 500px high, a tags field and a "Save" button. The fields are styled in `main.css:243-277` (the comment form in `:278-291`); the form's rows are still styled inline (`postWrite.jsp:3,21,34,50-63`). |
-| `login.jsp`, `signin.jsp` | "Log in", "Sign in" | A standalone centred card (`css/login.css:24-34`). No header, navbar or footer. |
+| `userComment.jsp` | "Comments" tab | The user card plus one box per comment, headed by the post title, or "No comments yet." (845b994). The box is styled inline (`userComment.jsp:14-15`). |
+| `postWrite.jsp` | "Write Post" | **On develop:** draft/publish select, category select, slug, title, a text area 500px high, a tags field and a "Save" button. The fields are styled in `main.css:243-277` (the comment form in `:278-291`); the form's rows are still styled inline (`postWrite.jsp:3,18,31,47-60`). |
+| `login.jsp`, `signUp.jsp` | "Log in", "Sign up" | A standalone centred card (`css/login.css:24-34`). No header, navbar or footer. |
+| `notFound.jsp` | An unknown action or URL (04bddb2); a missing post, user, category or tag (845b994) | **Phase 1:** HTTP 404 inside the normal layout: "Page not found", one sentence and a link to the home page (`notFound.jsp:1-14`). |
+| `error.jsp` | Any failure while a request is handled, including a database that is down (fb0266c) | **Phase 1:** HTTP 500 inside the normal layout: "Something went wrong", one sentence and a link to the home page (`error.jsp:1-14`). No stack trace. |
 
-No error page, "not found" page, settings page, admin page, search results or about page exists.
+No settings page, admin page, search results or about page exists. (The 404 and 500 pages were added in phase 1.)
 
 ### 3.2 Navigation map
 
@@ -187,117 +197,113 @@ flowchart TD
     USER["User pages: card and tabs<br/>userProfile, userHome, userPost, userComment"]
     WRITE["Editor: postWrite.jsp"]
     LOGIN["Log in: login.jsp<br/>no header, no link home"]
-    SIGNUP["Sign in = register: signin.jsp<br/>no header, no links"]
-    ERR["HTTP 500 with stack trace"]
-    EMPTY["Page saying: Some error happened. No posts..."]
+    SIGNUP["Sign up: signUp.jsp<br/>no header, no links"]
+    NOTFOUND["Page not found: notFound.jsp<br/>HTTP 404, link home"]
+    ERR["Something went wrong: error.jsp<br/>HTTP 500, link home"]
 
     NAV -->|"logo, Feed"| LIST
     NAV -->|"Development, Administration, Design"| LIST
     NAV -->|"Log in (anonymous)"| LOGIN
-    NAV -->|"Sign in (anonymous)"| SIGNUP
+    NAV -->|"Sign up (anonymous)"| SIGNUP
     NAV -->|"own login (logged in)"| USER
     NAV -->|"Write Post (logged in)"| WRITE
-    NAV -.->|"Profile settings (logged in)"| ERR
-    NAV -->|"log-out link (logged in)"| LIST
+    NAV -->|"Log out (logged in)"| LIST
     LIST -->|"title, More"| POST
     LIST -->|"author"| USER
     LIST -->|"tag, category"| LIST
     POST -->|"author, commenter"| USER
-    POST -.->|"commenter who is not a user"| ERR
     POST -->|"tag, category"| LIST
-    POST -->|"Send comment: first one per user"| LIST
-    POST -.->|"Send comment: any later one"| ERR
+    POST -->|"Send comment"| LIST
     USER -->|"Profile, Posts, Comments tabs"| USER
     USER -->|"post title on Posts or Comments tab"| POST
     WRITE -->|"Save: new title and slug"| LIST
-    WRITE -.->|"Save: duplicate title or slug"| ERR
+    WRITE -.->|"Save: taken title or slug"| ERR
+    WRITE -.->|"author link above the form"| NOTFOUND
     LOGIN -->|"Create an Account"| SIGNUP
-    LOGIN -.->|"submit: no account can log in"| LOGIN
-    LOGIN -.->|"submit: unknown email"| ERR
-    SIGNUP -.->|"submit: always Invalid data"| SIGNUP
+    LOGIN -->|"submit: right email and password"| LIST
+    LOGIN -->|"submit: otherwise, with a message"| LOGIN
+    SIGNUP -->|"submit: new account"| LIST
+    SIGNUP -->|"submit: taken or invalid, with a message"| SIGNUP
+    NOTFOUND -->|"Go to the home page"| LIST
+    ERR -->|"Go to the home page"| LIST
 ```
 
-Dotted arrows are links or form submissions that end in an error or a misleading page. A post or user that cannot be found leads to `EMPTY` or `ERR` (3.4).
+Dotted arrows are links or form submissions that end in an error or a misleading page. Since phase 1 a post, user, category or tag that cannot be found leads to `NOTFOUND` (845b994), and any failure, including a database that is down, leads to `ERR` (fb0266c); see 3.4. On develop, "Profile settings", a commenter who was not a registered user, any second comment and every log-in and sign-up ended in HTTP 500 or a misleading page; phase 1 removed those arrows.
 
 **Dead or misleading UI.**
-- **A navbar link that crashes.** "Profile settings" links to `changeSettings` (`navbar.jspf:38-43`), which is not registered: HTTP 500 (review B1). **On develop** "Feed" works.
-- **Labels that show raw keys.** The log-out link, every editor label, the comment button, "no comments" and the category label on the post page show `???blog.…???` (review B9).
-- **The footer link does not go home.** It is `<c:url value='' />` (`base.tag:25`), which produces `href=""`.
+- **A navbar link that crashes.** **Phase 1:** resolved. "Profile settings" linked to the unregistered `changeSettings` (HTTP 500, review B1); it is now inside a JSP comment (`navbar.jspf:38-46`, 60910d8), and any unknown action answers 404 (04bddb2). **On develop** "Feed" works.
+- **Labels that show raw keys.** **Phase 1:** resolved in 6197baa. The log-out link, the editor labels, the comment button, "no comments" and the category label on the post page showed `???blog.…???` (review B9).
+- **The footer link does not go home.** It is `<c:url value='' />` (`base.tag:24`), which produces `href=""`.
   - **Inferred:** clicking it reloads the current page.
-- **The stylesheet `css/style.css` does not exist.** `base.tag:10-11` links it on every templated page.
-  - **Observed (2026-11-16):** the request is a 404. **Inferred:** no visible effect, because `main.css` comes from the prelude (`web.xml:19`).
-- **The editor's author link is empty.** `postWrite.jsp:6-11` now prints your login, but the link carries `${post.userLogin}`, which `WritePostAction` never sets, so it leads to the generic error page. The hardcoded time "Today 15:34" is still in the page, but inside an HTML comment (`postWrite.jsp:13-15`): the phase 0 run found it in the HTML, and a browser does not display it.
-- **After saving, you land on the home page.** Both the editor and the comment form redirect to `/blog` (`SendPostAction.java:105`, `SendCommentAction.java:65`) rather than to the post.
+- **The stylesheet `css/style.css` does not exist.** **Phase 1:** resolved in 0ac36f1, which removed the link from `base.tag`. (Observed 2026-11-16 before that: the request was a 404.)
+- **The editor's author link is empty.** `postWrite.jsp:6-10` prints your login, but the link carries `${post.userLogin}`, which `WritePostAction` never sets; since 845b994 it leads to the 404 page. **Phase 1:** the hardcoded "Today 15:34", which sat inside an HTML comment, is gone (52b1bc8).
+- **After saving, you land on the home page.** Both the editor and the comment form redirect to `/blog` (`SendPostAction.java:101`, `SendCommentAction.java:61`) rather than to the post.
 - **"No tags>".** A stray `>` in `tag.jspf:3` prints that text on every untagged post (observed as "No tags >").
-- **"Log in" next to "Sign in".** `messages_en:10-11` uses "Sign in" for registration, and the navbar puts the two links side by side.
-  - **Judgement:** in English UIs "sign in" means log in, so this will confuse people. Use "Sign up" or "Register". The Russian labels ("Войти" / "Регистрация") are already clear.
-- **"Administration" is a category.** The navbar label (`messages_en:6`) refers to the category titled "Admin" (`create.sql:113`).
+- **"Log in" next to "Sign in".** **Phase 1:** resolved in 7cd9bab. The registration label is now "Sign up" (`messages_en:12`); the Russian labels ("Войти" / "Регистрация") were already clear.
+  - **Judgement (the reason for the change):** in English UIs "sign in" means log in.
+- **"Administration" is a category.** The navbar label (`messages_en:7`) refers to the category titled "Admin" (`create.sql:157`).
   - **Judgement:** next to the account links it reads like a link to an admin area.
-- **The log-in and sign-up pages are dead ends.** The log-in page links only to sign-up (`login.jsp:37-42`). The sign-up page has no links at all (`signin.jsp:15-42`). Neither page links back to the blog.
+- **The log-in and sign-up pages are dead ends.** The log-in page links only to sign-up (`login.jsp:38-43`). The sign-up page has no links at all (`signUp.jsp:16-43`). Neither page links back to the blog. (The 404 and 500 pages do.)
 - **The navbar never marks the current page or category.** No "active" style exists in either stylesheet.
 
 ### 3.3 Forms
 
-- **Log in** (`login.jsp:23-36`):
-  - email (`type="email"`) and password fields, both with correctly associated labels from the bundle (`:24-29`), and both `required` (develop);
-  - if the login fails, the email is not kept, because the input has no `value` (`:25`);
-  - the failure message comes from Java in English: "Invalid data" or "Wrong password or login" (`LoginAction.java:60,68`);
+- **Log in** (`login.jsp:24-37`):
+  - email (`type="email"`) and password fields, both with correctly associated labels from the bundle (`:25-30`), and both `required` (develop);
+  - if the login fails, the email is not kept, because the input has no `value` (`:26`);
+  - **Phase 1:** the failure message is a message key, "Wrong email or password." in English or Russian, the same for an unknown email, a wrong password and an empty field (`LoginAction.java:65-70`, `login.jsp:31-35`, 4868ab0). On develop it was English text set in Java: "Invalid data" or "Wrong password or login";
   - no "forgot password", no "remember me".
-- **Sign up** (`signin.jsp:24-39`):
+- **Sign up** (`signUp.jsp:25-40`):
   - **Fields.** Email, login and password, all `required` (develop).
-    - The email field is `type="text"` (`:26`), so the browser does not check the format.
-    - Its label points at the login field (`for="login"`, `:25`), which leaves the email input unlabelled.
-    - **On develop:** the login field's name `login` does not match the parameter the action reads (`userLogin`), so the form cannot succeed (review B8).
+    - The email field is `type="text"` (`:27`), so the browser does not check the format.
+    - Its label points at the login field (`for="login"`, `:26`), which leaves the email input unlabelled.
+    - **Phase 1:** the login field's name `login` is now the parameter the action reads (`SignUpAction.java:54`, 033e0f1, review B8). On develop the action read `userLogin`, so the form could not succeed.
   - **Missing fields.**
     - No password confirmation.
     - No name or surname fields, although the user card displays exactly those (`userDetail.jspf:4`).
   - **Validation.**
-    - Neither the form nor the server enforces the 50-character limits of `u_login` and `u_email` (`create.sql:24-25`). Server validation only checks that values are not empty (`ValidationUtil.java:23-34`).
-    - **On develop:** a taken email or login is reported as "user with that email|login exists" (`SignInAction.java:74`), in English, without saying which.
-- **Editor** (`postWrite.jsp:18-65`):
+    - **Phase 1:** the server enforces the 50-character limits of `u_email` and `u_login` (`create.sql:57-58`), requires something@something without whitespace for the email, and rejects a login with surrounding whitespace or control characters (`ValidationUtil.java:32-56`, b3d0db3). The form itself still checks only that the fields are filled in (no `maxlength`).
+    - **Phase 1:** a taken email, a taken login and invalid input each get their own message in English or Russian (`SignUpAction.java:58-68`, f291ff4). On develop one English message, "user with that email|login exists", covered both conflicts.
+- **Editor** (`postWrite.jsp:15-62`):
   - **Fields (develop).** Draft/publish, category, slug, title, body and tags.
-    - The category select lists the three hardcoded slugs (`:38-48`).
+    - The category select lists the three hardcoded slugs (`:35-45`).
     - The slug is optional in the form but must be unique in the database (review F6); nothing generates it.
-    - Tags are one text field split on whitespace (`SendPostAction.java:87`).
-    - The 75-character title limit (`create.sql:45`) is not enforced.
-  - **The body is never empty.** The text area's initial content is the message `blog.text` plus "..." (`:57`); today that renders as `???blog.text???...` (review B9) and is submitted unless deleted.
+    - Tags are one text field split on whitespace (`SendPostAction.java:84`).
+    - The 75-character title limit (`create.sql:78`) is not enforced.
+  - **The body is never empty.** The text area's initial content is the message `blog.text` plus "..." (`:54`); since 6197baa that renders as "Text..." (on develop `???blog.text???...`, review B9), and it is submitted unless deleted.
   - **Errors are never shown.** The action sets `write_failure` (or the misspelt `write_faqilure`) and `failure_message`, which the page does not display (review B11).
-- **Comment** (`postDetail.jsp:61-71`, develop): one text area that starts with "...", and a button labelled `???blog.send???`.
+- **Comment** (`postDetail.jsp:54-64`, develop): one text area that starts with "...", and a button labelled "Send" (since 6197baa; on develop `???blog.send???`).
 - **No form anywhere** keeps the user's input after an error or shows an error next to the field it concerns. `required` is used on the log-in and sign-up fields and the editor's title only.
 
 ### 3.4 Feedback, errors and empty states
 
-- **One message for everything.** "Some error happened. No posts..." (`post.jspf:3`) is shown for:
-  - an empty database;
-  - an empty or unknown category or tag;
-  - missing parameters;
-  - a database error;
-  - a user with no posts (`userPost.jsp:6`);
-  - **on develop**, an unknown or empty post slug (`PostDetailAction.java:50-57`), and an unknown user on the "Posts" and "Comments" tabs when the lookup returns empty.
-
-  An ordinary empty result is reported as an error (review B6).
-- **Unknown action, unknown user.** An unknown action name gives Tomcat's 500 page with a stack trace (review B1, A6). **On develop** so does an unknown login or a user without a `user_info` row on the profile, posts, comments and home pages, and an unknown email at log-in (review B10). There is no "not found" page.
-- **Post page.** The "Some error happened. No post..." branch (`postDetail.jsp:4-5`) can no longer be reached, because a missing post now goes to `main.jsp`. The comment block is outside the `c:choose` (`postDetail.jsp:54-109`).
-- **User card.** It has no empty-state check (`userDetail.jspf:4-7`), but on develop no action renders it without a user any more.
+- **One message for everything.** **Phase 1:** resolved (845b994, fb0266c; review B6). On develop "Some error happened. No posts..." (`post.jspf:3`) was shown for an empty database, an empty or unknown category or tag, missing parameters, a database error, a user with no posts, and an unknown post slug or user. Now:
+  - an empty list says "No posts here yet." (`post.jspf:2-3`) or, on the "Comments" tab, "No comments yet." (`userComment.jsp:4-6`);
+  - a missing or unknown post slug, user login, category or tag answers 404 with the "Page not found" page, through `Action.notFound` (`Action.java:31-34`);
+  - a database or other error is logged and answered with 500 and the "Something went wrong" page (`Controller.java:47-55`, `web.xml:104-107`).
+- **Unknown action, unknown URL.** **Phase 1:** an unknown action name answers 404 (`ActionFactoryImpl.java:57-63`, `Controller.java:36-40`, 04bddb2), and so does any unknown URL (`web.xml:98-101`). On develop an unknown action, and also an unknown login or a user without a `user_info` row on the profile, posts, comments and home pages, and an unknown email at log-in, gave Tomcat's 500 page with a stack trace (review B1, B10, A6).
+- **Database down.** **Phase 2:** the application deploys while the database is down and answers every page that needs it with the 500 page until the database is back, then works without a redeploy (ae07432, fa53cb2, cd467cc). **Observed after phase 2:** with MySQL stopped, or down when the application started, every such page was the 500 page with no stack trace; with the database container paused, requests ended on the 500 page after 10 to 14 seconds (2b11202) and worked again once it was resumed.
+- **Post page.** **Phase 1:** the unreachable "Some error happened. No post..." branch was removed (845b994). The comment block is outside the post card (`postDetail.jsp:47-102`), but the page is no longer rendered without a post.
+- **User card.** It has no empty-state check (`userDetail.jspf:4-7`), but no action renders it without a user.
 - **User's comments page.**
-  - The "No comments yet..." branch (`userComment.jsp:6-8`) can never run. Every post in that list comes from a join on the user's comments (`PostRepositoryImpl.java:110-118`), so it always has at least one.
-  - A user with no comments gets the card and nothing below it.
-- **Log-in and sign-up failures.** These are the only real error messages in the app, shown through `failure_message` (`login.jsp:30-34`, `signin.jsp:33-37`), in English only.
+  - The "No comments yet" branch inside the loop (`userComment.jsp:9-11`) can never run. Every post in that list comes from a join on the user's comments (`PostRepositoryImpl.java:111-120`), so it always has at least one.
+  - **Phase 1:** a user with no comments gets "No comments yet." (`userComment.jsp:4-6`, 845b994). On develop they got the card and nothing below it.
+- **Log-in and sign-up failures.** These are the only messages shown on a form, through `failure_message` (`login.jsp:31-35`, `signUp.jsp:34-38`). **Phase 1:** they are message keys, in both languages (4868ab0, f291ff4).
 - **No confirmations.** Nothing confirms a registration, a login, a saved post or a comment; each redirects home silently.
 
 ### 3.5 Consistency between pages
 
-- **Two page shells.** The templated pages use `main.css`. The standalone log-in and sign-up pages use `login.css`, and get `main.css` as well through the prelude.
-- **Inline styles.** `postWrite.jsp` (its rows and buttons), the comment form (`postDetail.jsp:65,68-69`) and `userComment.jsp:12` are styled inline, and so are several navbar items (`navbar.jspf:6,27,30,32,38,44,51,54,58`). Everything else uses classes.
-- **The category looks different on different pages.** On cards it is a bordered box (`main.css:180-188`). On the post page it is a plain unstyled link with a label (`postDetail.jsp:38-47`).
+- **Two page shells.** The templated pages use `main.css`. The standalone log-in and sign-up pages use `login.css`, and get `main.css` as well, since 0ac36f1 through `style.jspf` (`login.jsp:11-12`, `signUp.jsp:12-13`); on develop it came from the prelude.
+- **Inline styles.** `postWrite.jsp` (its rows and buttons), the comment form (`postDetail.jsp:58,61-62`) and `userComment.jsp:15` are styled inline, and so are several navbar items (`navbar.jspf:6,27,30,32,47,54,57,61`; also `:40`, inside the hidden "Profile settings" item). Everything else uses classes.
+- **The category looks different on different pages.** On cards it is a bordered box (`main.css:180-188`). On the post page it is a plain unstyled link with a label (`postDetail.jsp:33-43`).
 - **Profile and My page are identical**, and on either page the "Profile" tab points to the page you are already on.
-- **Timestamps** are printed raw everywhere (`post.jspf:20`, `postDetail.jsp:20,97`, `userComment.jsp:34`). A draft in its author's list has no date at all.
+- **Timestamps** are printed raw everywhere (`post.jspf:20`, `postDetail.jsp:15,90`, `userComment.jsp:37`). A draft in its author's list has no date at all.
 - **Page titles** are a mix:
-  - localised on log-in and sign-up;
+  - localised on log-in, sign-up and, since phase 1, the 404 and 500 pages (`notFound.jsp:1-2`, `error.jsp:1-2`);
   - fixed English elsewhere ("Blog" `main.jsp:1`, "Write Post" `postWrite.jsp:1`);
-  - the post title or the user's login on the remaining pages, and blank when that object is missing.
-- **Two `<h1>Blog</h1>` per page**, one in the header (`header.jspf:3`) and one in the footer (`base.tag:25`). The post title on its own page is an `<h2>` (`postDetail.jsp:25-27`).
-- **"Comments:3"** is printed with no space after the colon (`postDetail.jsp:76`).
+  - the post title or the user's login on the remaining pages. (On develop they were blank when that object was missing; since 845b994 such requests get the 404 page instead.)
+- **Two `<h1>Blog</h1>` per page**, one in the header (`header.jspf:3`) and one in the footer (`base.tag:24`). The post title on its own page is an `<h2>` (`postDetail.jsp:20-22`).
+- **"Comments:3"** is printed with no space after the colon (`postDetail.jsp:69`).
 
 ### 3.6 Responsiveness
 
@@ -306,7 +312,7 @@ Dotted arrows are links or form submissions that end in an error or a misleading
   - Neither stylesheet has an `@media` rule.
   - The content column is always 60% of the window (`main.css:54-56`).
   - The log-in card is a fixed 450px (`login.css:28-34`).
-  - Navbar items float left and right (`main.css:98`, `navbar.jspf:27,32,38,44,51,58`).
+  - Navbar items float left and right (`main.css:98`, `navbar.jspf:27,32,47,54,61`).
 - **Inferred:**
   - Phones lay the page out at a desktop width and zoom out, so text is small.
   - Adding a viewport tag alone would make the column about 60% of a phone screen. The 450px card would then overflow, and the floated navbar would wrap unpredictably.
@@ -314,7 +320,7 @@ Dotted arrows are links or form submissions that end in an error or a misleading
 
 ### 3.7 Accessibility basics
 
-- **No page language.** `<html>` has no `lang` attribute (`base.tag:7`, `login.jsp:4`, `signin.jsp:4`), although the UI and the posts come in two languages.
+- **No page language.** `<html>` has no `lang` attribute (`base.tag:7`, `login.jsp:4`, `signUp.jsp:4`), although the UI and the posts come in two languages.
   - **Inferred:** screen readers will read one of the two languages with the wrong pronunciation.
 - **Keyboard users cannot change language.** The menu's links are `display:none` until hover (`main.css:69-79`), and the trigger is a plain `<span>` (`language.jspf:2-4`).
   - **Inferred:** hidden elements cannot receive focus, and a span is not focusable.
@@ -330,44 +336,47 @@ Dotted arrows are links or form submissions that end in an error or a misleading
   - The sign-up email field has no label of its own (3.3), and error messages are not tied to the field they concern.
   - **On develop:** the editor's slug, title, body and tags fields and the comment box have no label, only placeholders or default text.
 - **What is fine:**
-  - user content is escaped everywhere except the navbar login (review A3);
+  - user content is escaped everywhere, since fc0ee72 the navbar login too (review A3);
   - the log-in form's labels are correct;
   - default focus outlines are not removed.
 
 ### 3.8 Localisation (English and Russian)
 
-- **The bundles.** Each has 20 keys (`messages_en:1-22`, `messages_ru:1-22`); develop added `blog.notregistered` and `blog.accountcreate`. They cover:
+- **The bundles.** Each has 43 keys, in the same order (`messages_en:2-54`, `messages_ru:4-56`). Develop added `blog.notregistered` and `blog.accountcreate` (20 keys). **Phase 1** added the 13 keys the develop pages used (6197baa) and 10 for the new pages and messages: `blog.notfound`, `blog.notfoundtext`, `blog.tohome` (04bddb2), `blog.servererror`, `blog.servererrortext` (fb0266c), `blog.noposts` (845b994), `blog.loginfailed` (4868ab0), and `blog.emailtaken`, `blog.logintaken`, `blog.signupinvalid` (f291ff4); 7cd9bab renamed `blog.signin` to `blog.signup`. They cover:
   - navbar and menu labels;
   - "More";
   - the profile tabs;
-  - the form titles, the email, login and password labels, and the log-in page's "Not registered? Create an Account".
-- **All 20 keys are used, and 13 more are missing (develop).** The new pages use `blog.logout`, `blog.type`, `blog.draft`, `blog.publish`, `blog.category`, `blog.slug`, `blog.title`, `blog.text`, `blog.tag`, `blog.save`, `blog.cantwritecomment`, `blog.send` and `blog.nocomment`, which neither bundle defines (review B9).
-- **Russian has one key left in English:** `blog.userLogin=Login` (`messages_ru:13`). **On develop** `blog.passwd` is translated ("Пароль"). `blog.email=Email` is the same in both, which is acceptable.
-- **Hardcoded English (complete list on develop):**
-  - **Lists and posts:** `post.jspf:3`; `tag.jspf:3,6`; `postDetail.jsp:5` and the comment box's "..." (`:66`); `userComment.jsp:7`.
-  - **Form placeholders:** "Email" (`login.jsp:25`, `signin.jsp:26`) and "Login" (`signin.jsp:28`).
+  - the form titles, the email, login and password labels, and the log-in page's "Not registered? Create an Account";
+  - the editor's and comment form's labels;
+  - the 404 and 500 pages, the empty states, and the log-in and sign-up failures.
+- **All 43 keys are used** in a JSP or as a `failure_message` value in an action. `blog.profsettings` is used only by the hidden "Profile settings" link, so it is not rendered. **Phase 1:** `MessageBundlesTest` (6197baa) checks that both bundles have the same keys and contain every `blog.*` key used in the views and the Java code. On develop 13 keys were missing (review B9).
+- **Russian.** **Phase 1:** `blog.userLogin` is translated ("Логин", 6197baa); on develop it was "Login". `blog.email=Email` is the same in both, which is acceptable.
+- **Hardcoded English (complete list after phase 1):**
+  - **Lists and posts:** `tag.jspf:3,6`; the comment box's "..." (`postDetail.jsp:59`). (845b994 moved `post.jspf:3` and `userComment.jsp:7` into the bundles and removed `postDetail.jsp:5`.)
+  - **Form placeholders:** "Email" (`login.jsp:26`, `signUp.jsp:27`) and "Login" (`signUp.jsp:29`).
   - **Page titles:** `main.jsp:1`, `postWrite.jsp:1`.
-  - **Messages set in Java:** `LoginAction.java:60,68`, `SignInAction.java:66,74`, `SendPostAction.java:83,98`, `SendCommentAction.java:58`.
+  - **Messages set in Java:** `SendPostAction.java:80,95` and `SendCommentAction.java:55`, which no page displays (review B11). (The log-in and sign-up messages became message keys in 4868ab0 and f291ff4.)
   - The "Blog" brand in the header and footer is reasonably left as it is.
-- **Category names mix languages.** Category titles come from one database column in one language (`c_title`, `create.sql:112-114`) and appear on post cards (`post.jspf:43`) and the post page (`postDetail.jsp:45`). The navbar and the editor's select, by contrast, use translated keys.
+- **Category names mix languages.** Category titles come from one database column in one language (`c_title`, `create.sql:156-158`) and appear on post cards (`post.jspf:43`) and the post page (`postDetail.jsp:40`). The navbar and the editor's select, by contrast, use translated keys.
   - **Inferred:** in Russian the navbar says "Разработка" while the cards say "Development".
 - **Dates are never localised.** No `fmt:formatDate` is used anywhere.
 - **The language choice is fragile.** It lives only in the session.
-  - It defaults to `en` (`LocaleFilter.java:29-31`).
+  - It defaults to `en` (`LocaleFilter.java:32-34`); pages reached without `LocaleFilter`, such as the 404 page for an unknown URL, fall back to `en` too (`fragment/base.jspf:8`, 04bddb2).
   - It ignores the browser's language.
   - It is forgotten when the session expires.
-  - The Russian bundle is UTF-8 without escapes, which shows garbled text on the declared Java 8 runtime (review B7). On JDK 25 the Russian UI renders correctly (observed 2026-11-16).
-- **Posts are shown in whatever language they were written.** The seed has two Russian and two English posts (`create.sql:118-139`), and every post is shown whatever the UI language.
+  - **Phase 1:** the Russian bundle is ASCII with `\uXXXX` escapes (6197baa), so it reads correctly on the declared Java 8 runtime as well; `MessageBundlesTest` checks that it decodes as ISO-8859-1 (review B7). On develop it was raw UTF-8, which rendered correctly on JDK 25 (observed 2026-11-16) but not on Java 8.
+- **Posts are shown in whatever language they were written.** The seed has two Russian and two English posts (`create.sql:162-183`), and every post is shown whatever the UI language.
   - **Judgement:** acceptable for now; see S9.
 
 ### 3.9 How content is presented
 
 - **Dates.** Timestamps are `java.sql.Timestamp` printed through `c:out`.
   - **Observed (2026-11-16):** they appear in `Timestamp.toString()` form, for example `2026-11-16 18:11:27.0`.
-- **Paragraphs are lost.** The post body is printed into a single `<p>` (`postDetail.jsp:30-32`), and no CSS rule preserves line breaks: `white-space` appears in neither stylesheet.
-  - **Inferred:** multi-paragraph posts, which the seed posts are (`create.sql:119-121`), run together as one block. Comments behave the same way.
+  - **Phase 1/2:** they are stored as UTC and shown in the server JVM's time zone (5cec53c, de8d0db; observed with the JVM in UTC+3).
+- **Paragraphs are lost.** The post body is printed into a single `<p>` (`postDetail.jsp:25-27`), and no CSS rule preserves line breaks: `white-space` appears in neither stylesheet.
+  - **Inferred:** multi-paragraph posts, which the seed posts are (`create.sql:163-165`), run together as one block. Comments behave the same way.
 - **Plain text only.** No links, images, code blocks or emphasis. `c:out` escapes HTML, which is the safe default.
-- **Slugs.** The seed slugs are numbers (`'228603'`, `create.sql:121`). **On develop** the author types the slug in the editor (`postWrite.jsp:50-52`); no code generates one. Post URLs look like `/blog/controller?action=postDetail&postSlug=228603`.
+- **Slugs.** The seed slugs are numbers (`'228603'`, `create.sql:165`). **On develop** the author types the slug in the editor (`postWrite.jsp:47-49`); no code generates one. Post URLs look like `/blog/controller?action=postDetail&postSlug=228603`.
   - **Judgement:** not memorable and not search-friendly. Writing posts (U3) needs slug generation anyway.
 - **Post cards** show neither a comment count nor a reading time.
 
@@ -378,7 +387,7 @@ Sizes are rough:
 - **Medium:** a few days; several actions or pages, a schema change, or it depends on fixing a defect from `doc/review.md` first.
 - **Large:** a week or more, or new infrastructure such as an SMTP server or file storage.
 
-All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work, there is error handling, and the missing message keys exist. Ids U, N and S below belong to this document and do not clash with the ids in `doc/review.md`. Each item says what develop already provides.
+The sizes assumed that review stage 1 was done: the seed loads, sign-up and log-in work, there is error handling, and the missing message keys exist. **Phase 1 did that** (e28a6a4..52b1bc8), so the sizes now stand as they are. Ids U, N and S below belong to this document and do not clash with the ids in `doc/review.md`. Each item says what develop already provides and, under **Status after phase 2**, what phases 1 and 2 did.
 
 ### 4.1 Intended but unfinished
 
@@ -387,14 +396,15 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
   - a working log-in;
   - a log-out link and action;
   - after logging in, return to the page you came from.
-- **On develop:** log-out exists (`LogoutAction.java:28-35`, `navbar.jspf:32-37`); its label key is missing (review B9) and it is a GET link (review A5).
-- **Why:** members cannot come back to the site today.
-- **Evidence:** `LoginAction` and `login.jsp` exist but fail (review A2, B10).
+- **On develop:** log-out exists (`LogoutAction.java:28-35`, `navbar.jspf:32-37`); its label key was missing (review B9) and it is a GET link (review A5).
+- **Status after phase 2:** mostly done. Log-in works (cf9aa7d, 4868ab0, e28a6a4), the session id changes on log-in (4868ab0), and the log-out label exists (6197baa). Left: return to the page you came from, and log-out by POST (review A5).
+- **Why:** members could not come back to the site before phase 1.
+- **Evidence:** `LoginAction` and `login.jsp` failed on develop (review A2, B10); both findings were fixed in phase 1.
 - **Builds on:**
   - the `login` session attribute;
-  - the navbar's logged-in branch (`navbar.jspf:25-49`);
-  - `LocaleFilter` already records the last visited URL in `latest` (`LocaleFilter.java:41`), which a return-to-page redirect can reuse.
-- **Size:** small. The seed must give the admin a `user_info` row (review A2). The hashing fix itself is part of review stage 1.
+  - the navbar's logged-in branch (`navbar.jspf:25-52`);
+  - `LocaleFilter` already records the last visited URL in `latest` (`LocaleFilter.java:44`), which a return-to-page redirect can reuse.
+- **Size:** small (now only the return-to-page redirect).
 
 **U2. Registration that works, reports failures and checks input.**
 - **What:**
@@ -403,11 +413,11 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
   - ask for the password twice;
   - optionally ask for name and surname;
   - rename "Sign in" to "Sign up".
-- **On develop:** failures are reported through `signin_failure` and `failure_message` (`SignInAction.java:64-76`), a taken email or login is detected before inserting (`UserServiceImpl.java:166-167,180-191`), and a failed sign-up no longer logs anyone in (review A1). `JoinAction`, whose purpose was unclear, is gone.
+- **On develop:** failures were reported through `signin_failure` and `failure_message`, a taken email or login was detected before inserting, and a failed sign-up no longer logged anyone in (review A1). `JoinAction`, whose purpose was unclear, is gone.
+- **Status after phase 2:** done, except the password confirmation and the optional name and surname. The form submits (033e0f1); "email taken", "login taken" and invalid input are reported separately in both languages (`SignUpAction.java:58-68`, `UserServiceImpl.java:186-196`, f291ff4); email and login are checked against the schema (`ValidationUtil.java:32-56`, b3d0db3); "Sign in" is "Sign up" (7cd9bab).
 - **Evidence:**
-  - `ValidationUtil.isValidEmail` / `isValidLogin` / `isValidPassword` exist but only check for empty values (`ValidationUtil.java:23-34`);
-  - `ui_name` and `ui_surname` exist (`create.sql:15-16`) and are displayed (`userDetail.jspf:4`), but nothing sets them.
-- **Size:** small.
+  - `ui_name` and `ui_surname` exist (`create.sql:48-49`) and are displayed (`userDetail.jspf:4`), but nothing sets them for a new account.
+- **Size:** small (now only the password confirmation and the name fields).
 
 **U3. Writing posts.**
 - **What:** make "Write Post" publish reliably. The editor needs:
@@ -415,8 +425,9 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
   - a "title already taken" check and messages on the form;
   - categories from the database;
   - a redirect to the new post afterwards.
-- **On develop:** `SendPostAction.java:52-106` saves the post through `PostService.save`, which sets `createdAt` (`PostServiceImpl.java:192-210`). The editor has a category select, a tags field and a draft/publish choice (`postWrite.jsp:22-61`). The slug is typed by hand (review F6), errors are not shown (review B11), and the labels' keys are missing (review B9).
-- **Why:** this is the core of a blog, and the navbar already offers it (`navbar.jspf:44-48`).
+- **On develop:** `SendPostAction.java:49-102` saves the post through `PostService.save`, which sets `createdAt` (`PostServiceImpl.java:188-206`). The editor has a category select, a tags field and a draft/publish choice (`postWrite.jsp:19-58`). The slug is typed by hand (review F6) and errors are not shown (review B11).
+- **Status after phase 2:** open. The labels' keys exist (6197baa), and a taken title or slug now ends on the friendly 500 page instead of a stack trace (fb0266c).
+- **Why:** this is the core of a blog, and the navbar already offers it (`navbar.jspf:47-51`).
 - **Builds on:**
   - `CategoryService.getAll` for the select;
   - `TagService.addPostTag`, which now looks tags up first;
@@ -425,10 +436,11 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
 
 **U4. Editing and deleting your own posts.**
 - **What:** "Edit" and "Delete" on a post page, shown only to its author and to admins.
+- **Status after phase 2:** open; neither phase touched it.
 - **Why:** authors need to fix mistakes.
 - **Builds on:**
   - the editor from U3;
-  - `PostService.update` and `delete`, both defective (`PostServiceImpl.java:186`; review D1, F3);
+  - `PostService.update` and `delete`, both defective (`PostServiceImpl.java:182`; review D1, F3);
   - `TagRepository.removePostTag`.
 - **Size:** medium. It depends on D1 and F3, plus an ownership check.
 
@@ -438,27 +450,30 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
   - a delete button on your own comments;
   - after sending, return to the post;
   - editing is optional.
-- **On develop:** the form exists under the post for logged-in users (`postDetail.jsp:55-74`) and `SendCommentAction` saves through `PostCommentService.save`.
+- **On develop:** the form exists under the post for logged-in users (`postDetail.jsp:47-66`) and `SendCommentAction` saves through `PostCommentService.save`.
+- **Status after phase 2:** partly done. More than one comment per user works, because `pc_u_login` is no longer `UNIQUE` (`create.sql:96,99`, e28a6a4, review F2), and the form's labels exist (6197baa). Left: deleting your own comments, returning to the post, refusing anonymous requests in `SendCommentAction` (review A4), and editing.
 - **Why:** comments are the main way readers take part, and the page already lists them.
-- **Builds on:** `PostCommentService.delete` (works) and the comment list in `postDetail.jsp:75-108`.
-- **Size:** small, once the schema and security fixes are in: drop `UNIQUE` on `pc_u_login` (`create.sql:63`, review F2), check the login in `SendCommentAction` (review A4), and give the form its message keys. Editing is medium because of review D1.
+- **Builds on:** `PostCommentService.delete` (works) and the comment list in `postDetail.jsp:68-101`.
+- **Size:** small for what is left, once the login check is in (review A4). Editing is medium because of review D1.
 
 **U6. Newest-first lists everywhere.**
 - **What:** sort newest first on the category, tag and user lists as well.
-- **On develop:** the "Feed" link works and the home feed is newest first and published only (`ActionFactoryImpl.java:34`, `PostRepositoryImpl.java:120-133`).
-- **Why:** blog readers expect the newest posts first. The category and tag lists still show the oldest first (`PostRepositoryImpl.java:90,102`), and the user's list is unordered (`:55,66-67`).
-- **Size:** small.
+- **On develop:** the "Feed" link worked and the home feed was newest first and published only.
+- **Status after phase 2:** done in 20fdb02. The category and tag lists (`PostRepositoryImpl.java:104,92`) and another user's posts (`:69`) are sorted by publication date, newest first; your own posts, drafts included, by publication date or, for drafts, creation date (`:57`).
+- **Why:** blog readers expect the newest posts first.
+- **Size:** small (done).
 
 **U7. Profile settings.**
 - **What:**
   - a settings page to set name and surname and to change the password (asking for the current one);
   - the registration date shown on the profile.
-- **Why:** the navbar link exists and crashes (now `changeSettings`, `navbar.jspf:38-43`), and the profile card shows a name that nobody can set.
+- **Status after phase 2:** open. The navbar link no longer crashes: 60910d8 hid it in a JSP comment until this feature exists (`navbar.jspf:38-46`). The seeded accounts have names (e28a6a4), but a new account still cannot set one.
+- **Why:** the profile card shows a name that nobody who signs up can set.
 - **Builds on:**
-  - the `blog.profsettings` key;
+  - the `blog.profsettings` key, kept for the hidden link;
   - `UserInfoService.update`, which works;
-  - `UserService.update` and `changePassword`, which are defective (review D1, A2);
-  - `ui_registeredAt`, already stored at registration (`UserServiceImpl.java:100`) but never displayed.
+  - `UserService.update` and `changePassword`; `changePassword` hashes correctly since cf9aa7d (review A2), but both are still defective (review D1);
+  - `ui_registeredAt`, already stored at registration (`UserServiceImpl.java:102`) but never displayed.
 - **Size:** medium. A new action and page, the D1 fix and password checks.
 
 **U8. Drafts and a publish step.**
@@ -466,18 +481,20 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
   - list your drafts on My page, marked as drafts;
   - publish later;
   - hide unpublished posts from everyone else, including by direct link.
-- **On develop:** the editor saves drafts (`SendPostAction.java:90-92`), `publishedAt` is set only on publishing (`PostServiceImpl.java:196-202`), and drafts are hidden from the feed, category and tag lists and from other users' post lists (review F4).
+- **On develop:** the editor saves drafts (`SendPostAction.java:87-89`), `publishedAt` is set only on publishing (`PostServiceImpl.java:192-198`), and drafts are hidden from the feed, category and tag lists and from other users' post lists (review F4).
+- **Status after phase 2:** open. Your own list is newest first with drafts placed by creation date (20fdb02), but drafts are still unmarked and readable by slug.
 - **Why:** authors rarely write a post in one sitting.
-- **Builds on:** the `p_published`, `p_publishedAt`, `p_createdAt` and `p_updatedAt` columns (`create.sql:47-51`). Publishing later needs the `update` fix (U4).
+- **Builds on:** the `p_published`, `p_publishedAt`, `p_createdAt` and `p_updatedAt` columns (`create.sql:80-84`). Publishing later needs the `update` fix (U4).
 - **Size:** small to medium now.
 
 **U9. Roles that mean something, and an admin area.**
 - **What:**
   - only writers and admins can post;
   - an admin page to promote users to writer, delete any post or comment, and manage categories and tags.
+- **Status after phase 2:** open. Since e28a6a4 the seed has an admin and four writers who can log in, so the roles can be tried out, but nothing checks them.
 - **Why:** the schema defines the roles, but today they change nothing (2.3). A public site with registration needs at least the ability to delete spam.
 - **Builds on:**
-  - the role already loaded into `User` (`UserServiceImpl.java:135-142`);
+  - the role already loaded into `User` (`UserServiceImpl.java:143-150`);
   - the empty `AuthenticationFilter` as a place for the check (review A10);
   - the delete methods and the category and tag CRUD in 2.4.
 - **Size:**
@@ -486,16 +503,18 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
 
 **U10. Categories from the database, and a tag index.**
 - **What:**
-  - build the category links in the navbar and the editor's select from the `category` table instead of three hardcoded slugs (`navbar.jspf:7-24`, `postWrite.jsp:38-48`), each with its own message key;
+  - build the category links in the navbar and the editor's select from the `category` table instead of three hardcoded slugs (`navbar.jspf:7-24`, `postWrite.jsp:35-45`), each with its own message key;
   - add a page listing all tags.
+- **Status after phase 2:** open.
 - **Why:** today a new category needs a code change and a new bundle key, and tags are only reachable from inside a post.
-- **Builds on:** `CategoryService.getAll` (the service is instantiated on develop, but `getAll` is unused) and `TagService.getAll`.
+- **Builds on:** `CategoryService.getAll` (the service is instantiated on develop, but `getAll` is unused; since 845b994 `relatedPost` uses `getBySlug`) and `TagService.getAll`.
 - **Judgement:** a localised navbar then needs per-language category titles. Add a `c_title_ru` column, or accept one title per category.
 - **Size:** small without per-language titles; medium with them.
 
 **U11. A complete "Comments" tab on user pages.**
 - **What:** list each post once and add a real empty state.
 - **On develop:** the post links work (review B3 fixed).
+- **Status after phase 2:** partly done. The empty state exists (`userComment.jsp:4-6`, 845b994). Each post is still listed once per comment, which since e28a6a4 happens whenever a user comments twice on the same post (review F2).
 - **Builds on:** `PostCommentRepository.getByUserLogin` (unused), plus one join to get post titles and slugs; or `DISTINCT` on the existing join (review F2).
 - **Size:** small.
 
@@ -503,10 +522,11 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
 - **What:**
   - add the 13 missing keys (review B9);
   - move every hardcoded string in 3.8 into the bundles, including the messages set in Java;
-  - translate `blog.userLogin` in `messages_ru:13`;
+  - translate `blog.userLogin` in `messages_ru`;
   - restore the language menu on the log-in and sign-up pages (removed entirely on develop);
   - set `<html lang>` from the session language.
 - **On develop:** the form labels use `blog.email`, `blog.userLogin` and `blog.passwd`, and `blog.passwd` is translated.
+- **Status after phase 2:** partly done. The 13 keys exist and `blog.userLogin` is translated (6197baa); the empty states, the 404 and 500 pages and the log-in and sign-up messages use message keys (845b994, 04bddb2, fb0266c, 4868ab0, f291ff4). Left: the strings still listed in 3.8, the language menu on the log-in and sign-up pages, and `<html lang>`.
 - **Size:** small.
 
 ### 4.2 Essential blog features that are absent
@@ -518,26 +538,30 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
   - separate messages for "no posts here yet" and "something went wrong";
   - links home from the log-in and sign-up pages;
   - a footer link that actually goes home.
-- **Why:** today an ordinary empty category is reported as an error, and a mistyped link or an unknown user shows a stack trace.
+- **Status after phase 2:** mostly done. One "Page not found" page with status 404 serves unknown actions and URLs (04bddb2) and missing posts, users, categories and tags (845b994); a friendly 500 page replaces the stack trace (fb0266c); an empty list says "No posts here yet." (845b994). Both pages link home. Left: links home from the log-in and sign-up pages, and the footer link (`base.tag:24`).
+- **Why:** on develop an ordinary empty category was reported as an error, and a mistyped link or an unknown user showed a stack trace.
 - **Builds on:** the catch-all fix in review B1/B6/B10 and the fragments `post.jspf` and `userDetail.jspf`.
-- **Size:** small.
+- **Size:** small (now only the two links).
 
 **N2. Readable post text and dates.**
 - **What:**
   - keep paragraphs: a `white-space: pre-line` rule, or split the text into `<p>` elements;
   - format dates for the reader's language with `fmt:formatDate`.
+- **Status after phase 2:** open. Since 5cec53c and de8d0db timestamps are stored as UTC and shown in the server JVM's time zone, but they are still printed raw.
 - **Why:** multi-paragraph posts currently run together (3.9), and dates show a trailing `.0`.
-- **Builds on:** `postDetail.jsp:30-32`, `post.jspf:20,49` and the session locale already set in `fragment/base.jspf:7`.
+- **Builds on:** `postDetail.jsp:25-27`, `post.jspf:20,49` and the session locale already set in `fragment/base.jspf:8`.
 - **Size:** small.
 
 **N3. Pagination.**
 - **What:** show N posts per page, with "older" and "newer" links, on the feed, category, tag and user lists.
+- **Status after phase 2:** open. Since 20fdb02 every list is newest first, which pagination needs; the N+1 queries remain (review G1).
 - **Why:** every list loads every post, at a cost of 1 + 3N queries (review G1).
 - **Builds on:** the raw-SQL list queries in `PostRepositoryImpl`. The criteria API has no LIMIT (review D4), so this goes in raw SQL; the criteria-based feed query (`getLatestPost`) would move to raw SQL too.
 - **Size:** medium. Four list queries, a count query and page links.
 
 **N4. Search.**
 - **What:** a search box in the navbar; results by title and text.
+- **Status after phase 2:** open.
 - **Why:** readers cannot find an older post today.
 - **Builds on:** `main.jsp` and `post.jspf` can show the results unchanged; the query is new raw SQL.
 - **Size:** small with `LIKE`, which is fine at this scale. Medium with MySQL `FULLTEXT` and ranking.
@@ -549,6 +573,7 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
   - a navbar that collapses or wraps cleanly;
   - log-in and sign-up cards that fit narrow screens;
   - the remaining inline styles moved into CSS.
+- **Status after phase 2:** open. Since 0ac36f1 the pages render in standards mode (review B4), which a responsive layout needs; nothing else changed.
 - **Why:** most blog reading happens on phones. Today there is no mobile layout at all (3.6).
 - **Size:** medium. Two stylesheets plus inline styles in four files.
 
@@ -561,13 +586,15 @@ All sizes assume review stage 1 is done: the seed loads, sign-up and log-in work
   - one `<h1>` per page;
   - `nav` / `main` / `footer` landmarks;
   - correct form labels, including the editor's and the comment box.
+- **Status after phase 2:** open; neither phase touched it.
 - **Why:** these are cheap and help everyone (3.7).
 - **Size:** small to medium.
 
 **N7. Password reset.**
 - **What:** "Forgot password?" sends a one-time link by email.
+- **Status after phase 2:** open.
 - **Why:** with open registration, members who forget their password are otherwise locked out for good.
-- **Builds on:** `UserService.getByEmail` and `changePassword` (after the review D1/A2/B10 fixes).
+- **Builds on:** `UserService.getByEmail` and `changePassword` (review A2 and B10 were fixed in phase 1; the D1 fix is still needed).
 - **New pieces:**
   - a token table;
   - an email library and an SMTP account;
@@ -581,7 +608,7 @@ These go beyond the essentials. Each is proportionate to a small framework-free 
 
 | Id | Feature | Why it matters for a blog | Builds on | Size and reason |
 |---|---|---|---|---|
-| S1 | Markdown in posts (headings, links, code, emphasis) | Technical posts like the seed ones need code blocks and links | `postDetail.jsp:30-32`; one small library such as commonmark-java, with raw HTML disabled so output stays escaped | Small: render on display. Medium with a live preview in the editor |
+| S1 | Markdown in posts (headings, links, code, emphasis) | Technical posts like the seed ones need code blocks and links | `postDetail.jsp:25-27`; one small library such as commonmark-java, with raw HTML disabled so output stays escaped | Small: render on display. Medium with a live preview in the editor |
 | S2 | RSS/Atom feed | Many blog readers follow by feed; it is cheap | An action that forwards to a JSP producing XML, reusing the newest-first query (`PostService.getLatestPost`) | Small |
 | S3 | Related posts under a post (same category or shared tags) | Keeps readers on the site | `PostService.getCategoryPost` and `getTagPost` already exist | Small |
 | S4 | Category and tag sidebar with post counts | Shows what the blog is about at a glance | `CategoryService.getAll`, `TagService.getAll`; one GROUP BY query | Small |
@@ -598,7 +625,9 @@ These go beyond the essentials. Each is proportionate to a small framework-free 
 | S15 | "Become a writer" request that an admin approves | A path from reader to author that uses the existing roles | U9; a small request table | Medium |
 | S16 | Images in posts (upload) | Design posts (one seed category) need images | Servlet 3 multipart; storage outside the WAR; serving and validation | Large |
 | S17 | Email notifications (reply to your post, new comment) | Brings people back | The same SMTP setup as N7 | Large |
-| S18 | About page and a footer with contact and licence | Readers want to know whose blog this is | `base.tag:23-27` (the footer only says "Blog") | Small |
+| S18 | About page and a footer with contact and licence | Readers want to know whose blog this is | `base.tag:22-26` (the footer only says "Blog") | Small |
+
+None of S1–S18 was started in phases 1 and 2.
 
 **Not proportionate here** (they make sense only at scale or with a team):
 - a separate search server such as Elasticsearch;
@@ -613,18 +642,18 @@ A MySQL `LIKE` or `FULLTEXT` query, server-rendered pages and a session log-in a
 
 ## 6. Priorities
 
-**Prerequisite (technical, not features): review stage 1.** It covers the seed script (including the admin's `user_info` row), password hashing, the sign-up parameter mismatch (review B8), catch-all error handling, the missing message keys (review B9) and request encoding. None of the features below can be used or tested until this is done.
+**Prerequisite (technical, not features): review stage 1.** It covers the seed script (including the admin's `user_info` row), password hashing, the sign-up parameter mismatch (review B8), catch-all error handling, the missing message keys (review B9) and request encoding. None of the features below could be used or tested until this was done. **Done in phase 1** (e28a6a4..52b1bc8); phase 2 (503a917..2b11202) then made persistence robust, which no feature below needs to wait for any more.
 
 **Tier 1: a minimally complete blog.** Readers can read and comment; writers can publish and correct.
-1. U1 log in (log-out exists on develop), and U2 working, honest registration (including renaming "Sign in").
-2. U6 newest-first lists (the feed is done on develop), and N1 honest error, empty and not-found states. This also removes the crashing navbar link: hide "Profile settings" until U7 exists.
-3. U3 writing posts (saving works on develop; slugs, checks and feedback remain), with the U9 role check so that only writers and admins can publish.
-4. U5 comments beyond one per user, with deleting your own comments.
-5. U4 editing and deleting your own posts, and admin deletion of any post or comment (the moderation part of U9).
-6. N2 paragraphs and readable dates.
-7. U11 the user's comments tab, and U12 the localisation clean-up.
+1. U1 log in (log-out exists on develop), and U2 working, honest registration (including renaming "Sign in"). **Done in phase 1**, except the return-to-page redirect (U1) and the password confirmation (U2).
+2. U6 newest-first lists (the feed is done on develop), and N1 honest error, empty and not-found states. This also removes the crashing navbar link: hide "Profile settings" until U7 exists. **Done in phase 1** (U6: 20fdb02; N1: 04bddb2, fb0266c, 845b994; the link: 60910d8), except N1's links home from the log-in and sign-up pages and the footer link.
+3. U3 writing posts (saving works on develop; slugs, checks and feedback remain), with the U9 role check so that only writers and admins can publish. Open.
+4. U5 comments beyond one per user, with deleting your own comments. **Comments beyond one per user done** (e28a6a4); deleting your own is open.
+5. U4 editing and deleting your own posts, and admin deletion of any post or comment (the moderation part of U9). Open.
+6. N2 paragraphs and readable dates. Open.
+7. U11 the user's comments tab, and U12 the localisation clean-up. **Partly done:** U11's empty state (845b994); U12's missing keys and the Russian `blog.userLogin` (6197baa).
 
-**Tier 2: what comes next.**
+**Tier 2: what comes next.** None of these was started in phases 1 and 2.
 - U8 drafts and publishing (saving drafts works on develop), then S8 scheduled publishing almost for free.
 - U7 profile settings.
 - N3 pagination (needed once there are a few dozen posts) and N4 search.
@@ -633,7 +662,7 @@ A MySQL `LIKE` or `FULLTEXT` query, server-rendered pages and a session log-in a
 - S2 RSS and S1 Markdown.
 - N7 password reset, or the admin reset stopgap first.
 
-**Tier 3: optional.** In rough order of value for effort:
+**Tier 3: optional.** None was started in phases 1 and 2. In rough order of value for effort:
 - S3 related posts;
 - S5 counts on cards;
 - S4 sidebar;
@@ -662,9 +691,9 @@ The items this section had confirmed (review A1, A3, A4, B1, B3, B6, F1, F2 and 
 
 ## 8. Not verified
 
-- **What was run.** This review ran nothing; Maven, Tomcat and MySQL are not installed here, and the bundled JDK (Temurin 25.0.4.1 inside the VS Code Java extension, not on `PATH`) was used only to compile the sources into a scratch directory. The phase 0 work then ran the app through the Maven wrapper and Cargo (section 2 and 3 marks what it confirmed). Everything still marked **Inferred** comes from reading the code: appearance, phone rendering, hover and keyboard behaviour, the footer link and collapsed paragraphs.
-- **Quirks mode** (review B4) can change box sizes and heights. Layout statements assume standards mode.
+- **What was run.** This review ran nothing; Maven, Tomcat and MySQL were not installed when it was written, and the bundled JDK (Temurin 25.0.4.1 inside the VS Code Java extension, not on `PATH`) was used only to compile the sources into a scratch directory. The phase 0 work then ran the app through the Maven wrapper and Cargo, and phases 1 and 2 ran it again (Tomcat 9.0.123 via Cargo, MySQL 8.4.13 by hand and in Docker Compose): the seed script, the main pages, the log-in of all six seeded accounts, the profile of a user with no `user_info` row and of the admin, a Cyrillic sign-up, time zones, a database that is stopped, paused or down at startup, and redeploys. These runs are recorded in the commit messages and in `doc/review.md`. Sections 2 and 3 mark what those runs confirmed. The update for phases 1 and 2 was itself made by reading the code and the commit messages, not by running the app. Everything still marked **Inferred** comes from reading the code: appearance, phone rendering, hover and keyboard behaviour, the footer link and collapsed paragraphs.
+- **Quirks mode** (review B4) was fixed in 0ac36f1, so layout statements now hold for the mode the pages render in; the rendered layout itself was not checked.
 - **Contrast ratios** were computed from the CSS colour values; they were not measured on rendered pages.
 - **Google Fonts.** Whether the fonts load (offline, or blocked for privacy) was not checked.
-- **Russian labels on Java 8.** They render correctly on JDK 25 (observed); on a Java 8 JVM they would be garbled (review B7), which was not tried.
+- **Russian labels on Java 8.** They render correctly on JDK 25 (observed). Since 6197baa the bundle is ASCII-escaped and `MessageBundlesTest` checks that it decodes as ISO-8859-1, the way Java 8 reads it; a Java 8 JVM itself was not tried.
 - **Sizes are estimates.** They assume the review fixes they name are done first.
