@@ -34,7 +34,7 @@
                                             </a>
                                         </span>
                                         <span class="meta-info-time">
-                                            <c:out value="${comment.publishedAt}" />
+                                            <format:date value="${comment.publishedAt}" />
                                         </span>
                                     </div>
                                     <div class="comment-text">

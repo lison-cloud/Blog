@@ -3,6 +3,7 @@
 <%@ taglib prefix="fmt" uri = "http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="blog" uri="http://www.blog.com/jsp/tld/blog" %>
 <%@ taglib prefix="template" tagdir="/WEB-INF/tags/template" %>
+<%@ taglib prefix="format" tagdir="/WEB-INF/tags/format" %>
 
 <%-- error pages can be reached without LocaleFilter, so lang may be unset --%>
 <fmt:setLocale value="${empty sessionScope.lang ? 'en' : sessionScope.lang}"/>

@@ -360,3 +360,12 @@ div.comment-text p {
     margin: 0 0 0.8em;
     line-height: 1.5;
 }
+
+/* the "Draft" marker next to the date of an unpublished post (seen only by its author and admins) */
+span.post-draft {
+    margin-left: 7px;
+    padding: 0 5px;
+    border: 1px solid #909090;
+    font-size: 0.8em;
+    text-transform: uppercase;
+}

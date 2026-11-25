@@ -12,8 +12,14 @@
                                 </a>
                             </span>
                             <span class="meta-info-time">
-                                <c:out value="${post.publishedAt}" />
+                                <c:choose>
+                                    <c:when test="${post.published}"><format:date value="${post.publishedAt}" /></c:when>
+                                    <c:otherwise><format:date value="${post.createdAt}" /></c:otherwise>
+                                </c:choose>
                             </span>
+                            <c:if test="${not post.published}">
+                                <span class="post-draft"><fmt:message key="blog.draft" /></span>
+                            </c:if>
                         </div>
                     </div>
                     <div class="post-content-title">
@@ -109,7 +115,7 @@
                                         </a>
                                     </span>
                                     <span class="meta-info-time">
-                                        <c:out value="${comment.publishedAt}" />
+                                        <format:date value="${comment.publishedAt}" />
                                     </span>
                                 </div>
                             </div>
