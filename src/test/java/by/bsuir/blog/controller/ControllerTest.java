@@ -36,6 +36,10 @@ class ControllerTest {
         actions.put("page", new RegisteredAction(AccessRule.get(Access.ANYONE), action));
         actions.put("write", new RegisteredAction(AccessRule.get(Access.WRITER), action));
         actions.put("change", new RegisteredAction(AccessRule.post(Access.MEMBER), action));
+        actions.put("written", new RegisteredAction(AccessRule.get(Access.ANYONE), (request, response) -> {
+            this.runs++;
+            return Action.RESPONSE_WRITTEN;
+        }));
         this.controller = new Controller(new ActionFactoryImpl(actions));
     }
 
@@ -63,6 +67,18 @@ class ControllerTest {
 
         assertEquals(1, this.runs);
         assertEquals("/WEB-INF/pages/page.jsp", request.forwardedTo());
+        assertEquals(HttpServletResponse.SC_OK, response.status());
+    }
+
+    @Test
+    void testAnActionThatWroteTheResponseIsNeitherForwardedNorRedirected() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "written");
+
+        FakeHttpServletResponse response = run(request);
+
+        assertEquals(1, this.runs);
+        assertNull(request.forwardedTo());
+        assertNull(response.redirectedTo());
         assertEquals(HttpServletResponse.SC_OK, response.status());
     }
 

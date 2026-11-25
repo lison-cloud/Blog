@@ -38,7 +38,8 @@ public class LocaleFilter implements Filter {
         if (locale == null) {
             // only a GET can be repeated: switching the language after a form was sent (a POST,
             // e.g. a failed log-in) goes back to the last page that was shown by GET
-            if ("GET".equals(request.getMethod())) {
+            // the RSS feed is no page to come back to
+            if ("GET".equals(request.getMethod()) && !"rss".equalsIgnoreCase(request.getParameter("action"))) {
                 StringBuilder builder = new StringBuilder(request.getRequestURL());
                 String query = request.getQueryString();
                 if (query != null) {

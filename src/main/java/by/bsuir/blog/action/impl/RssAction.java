@@ -1,0 +1,58 @@
+package by.bsuir.blog.action.impl;
+
+import java.io.IOException;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.ResourceBundle;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Page;
+import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.view.RssFeed;
+import by.bsuir.blog.view.SiteUrl;
+
+/**
+ * The RSS 2.0 feed of the newest published posts (the first page of the feed; scheduled posts and
+ * drafts never appear), as {@code application/rss+xml} in UTF-8. Written by the action itself, not a
+ * JSP, so that nothing comes before the XML declaration. Links are absolute, built from the request
+ * ({@link SiteUrl}). The channel's title and description are in the session's language.
+ */
+public class RssAction
+        implements Action {
+
+    static final String CONTENT_TYPE = "application/rss+xml; charset=UTF-8";
+
+    private final PostService postService;
+
+    public RssAction(PostService postService) {
+        this.postService = postService;
+    }
+
+    @Override
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+        Optional<Page<Post>> page;
+        try {
+            page = this.postService.getLatestPost(1);
+        } catch (PostServiceException e) {
+            throw new ActionException("Can't get posts", e);
+        }
+        String language = "ru".equals(request.getSession().getAttribute("lang")) ? "ru" : "en";
+        ResourceBundle messages = ResourceBundle.getBundle("Blog-messages", new Locale(language));
+        String xml = RssFeed.of(SiteUrl.base(request), messages.getString("blog.name"),
+                messages.getString("blog.rssdescription"), language, page.get().getItems());
+
+        response.setContentType(CONTENT_TYPE);
+        try {
+            response.getWriter().write(xml);
+        } catch (IOException e) {
+            throw new ActionException("Can't write the feed", e);
+        }
+        return RESPONSE_WRITTEN;
+    }
+}

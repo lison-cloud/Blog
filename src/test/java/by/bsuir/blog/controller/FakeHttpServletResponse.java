@@ -1,5 +1,7 @@
 package by.bsuir.blog.controller;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
@@ -7,7 +9,8 @@ import java.util.Map;
 import javax.servlet.http.HttpServletResponse;
 
 /**
- * An {@link HttpServletResponse} that records the status, an error sent, a redirect and headers.
+ * An {@link HttpServletResponse} that records the status, an error sent, a redirect, headers, the
+ * content type and what is written through {@code getWriter()}.
  * Any other method throws {@code UnsupportedOperationException}.
  */
 public final class FakeHttpServletResponse {
@@ -16,6 +19,9 @@ public final class FakeHttpServletResponse {
     private boolean errorSent;
     private String redirectedTo;
     private final Map<String, String> headers = new HashMap<>();
+    private String contentType;
+    private final StringWriter body = new StringWriter();
+    private final PrintWriter writer = new PrintWriter(this.body);
 
     private final HttpServletResponse proxy = (HttpServletResponse) Proxy.newProxyInstance(
             FakeHttpServletResponse.class.getClassLoader(), new Class<?>[] { HttpServletResponse.class },
@@ -35,6 +41,11 @@ public final class FakeHttpServletResponse {
                 case "setHeader":
                     this.headers.put((String) args[0], (String) args[1]);
                     return null;
+                case "setContentType":
+                    this.contentType = (String) args[0];
+                    return null;
+                case "getWriter":
+                    return this.writer;
                 case "isCommitted":
                     return this.errorSent || this.redirectedTo != null;
                 case "toString":
@@ -59,6 +70,16 @@ public final class FakeHttpServletResponse {
 
     public String redirectedTo() {
         return this.redirectedTo;
+    }
+
+    public String contentType() {
+        return this.contentType;
+    }
+
+    /** What was written through getWriter() */
+    public String body() {
+        this.writer.flush();
+        return this.body.toString();
     }
 
     public String header(String name) {

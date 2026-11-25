@@ -10,6 +10,7 @@
             <fmt:message key="blog.signup" />
         </title>
         <%@ include file="/WEB-INF/fragment/style.jspf" %>
+        <%@ include file="/WEB-INF/fragment/feedLink.jspf" %>
         <link rel="stylesheet" href="css/login.css">
     </head>
 

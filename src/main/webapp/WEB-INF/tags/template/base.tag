@@ -8,6 +8,7 @@
     <head>
         <title><c:out value="${fn:trim(htmlTitle)}" /></title>
         <%@ include file="/WEB-INF/fragment/style.jspf" %>
+        <%@ include file="/WEB-INF/fragment/feedLink.jspf" %>
     </head>
     <body>
     <%@ include file="/WEB-INF/fragment/header.jspf" %>
@@ -22,6 +23,7 @@
         <div class="footer">
             <div class="footer-title base-content-width">
                 <h1><a href="<c:url value='/' />" class="title-link"><fmt:message key="blog.name" /></a></h1>
+                <a href="<c:url value='/controller'><c:param name='action' value='rss' /></c:url>" class="footer-rss" type="application/rss+xml"><fmt:message key="blog.rss" /></a>
             </div>
         </div>
     </body>

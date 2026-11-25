@@ -488,3 +488,15 @@ div.post-markdown a {
 div.post-markdown img {
     max-width: 100%;
 }
+
+/* the RSS link under the blog's name in the footer */
+a.footer-rss {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 0.9em;
+    color: #f0a040;
+}
+
+a.footer-rss:hover {
+    color: #00f0ee;
+}

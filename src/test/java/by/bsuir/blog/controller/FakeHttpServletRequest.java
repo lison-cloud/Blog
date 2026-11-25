@@ -21,6 +21,9 @@ public final class FakeHttpServletRequest {
     private final Map<String, String> parameters = new LinkedHashMap<>();
     private final Map<String, Object> attributes = new HashMap<>();
     private FakeHttpSession session;
+    private String scheme = "http";
+    private String serverName = "localhost";
+    private int serverPort = 8080;
     private String forwardedTo;
 
     private final HttpServletRequest proxy;
@@ -59,6 +62,12 @@ public final class FakeHttpServletRequest {
                     return this.session.changeId();
                 case "getContextPath":
                     return "/blog";
+                case "getScheme":
+                    return this.scheme;
+                case "getServerName":
+                    return this.serverName;
+                case "getServerPort":
+                    return this.serverPort;
                 case "getRequestURI":
                     return "/blog/controller";
                 case "getQueryString":
@@ -91,6 +100,14 @@ public final class FakeHttpServletRequest {
 
     public FakeHttpServletRequest param(String name, String value) {
         this.parameters.put(name, value);
+        return this;
+    }
+
+    /** The scheme, host and port the request came to; http://localhost:8080 unless set */
+    public FakeHttpServletRequest server(String scheme, String serverName, int serverPort) {
+        this.scheme = scheme;
+        this.serverName = serverName;
+        this.serverPort = serverPort;
         return this;
     }
 

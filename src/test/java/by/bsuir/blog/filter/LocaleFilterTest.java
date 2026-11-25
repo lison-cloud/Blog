@@ -59,4 +59,15 @@ class LocaleFilterTest {
 
         assertEquals(LATEST, session.attribute("latest"));
     }
+
+    @Test
+    void testTheRssFeedIsNotRememberedAsTheLatestPage() throws Exception {
+        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+
+        new LocaleFilter().doFilter(FakeHttpServletRequest.get().param("action", "rss").session(session).proxy(),
+                new FakeHttpServletResponse().proxy(), (request, resp) -> {
+                });
+
+        assertEquals(LATEST, session.attribute("latest"));
+    }
 }

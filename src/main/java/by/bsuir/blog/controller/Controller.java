@@ -11,6 +11,7 @@ import javax.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.exception.ActionException;
@@ -84,6 +85,9 @@ public class Controller
                 break;
             }
             String view = found.get().getAction().execute(request, response);
+            if (Action.RESPONSE_WRITTEN.equals(view)) {
+                return;
+            }
             if (!view.startsWith("/blog")) {
                 request.getRequestDispatcher(view).forward(request, response);
             } else {

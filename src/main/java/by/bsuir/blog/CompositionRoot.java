@@ -23,6 +23,7 @@ import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
 import by.bsuir.blog.action.impl.PostDetailAction;
 import by.bsuir.blog.action.impl.RelatedPostAction;
+import by.bsuir.blog.action.impl.RssAction;
 import by.bsuir.blog.action.impl.SearchAction;
 import by.bsuir.blog.action.impl.SendCommentAction;
 import by.bsuir.blog.action.impl.SendPostAction;
@@ -123,6 +124,7 @@ public final class CompositionRoot {
         register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService));
         register(actions, "relatedpost", get(ANYONE), new RelatedPostAction(postService, categoryService, tagService));
         register(actions, "search", get(ANYONE), new SearchAction(postService));
+        register(actions, "rss", get(ANYONE), new RssAction(postService));
         register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService));
         register(actions, "userpost", get(ANYONE), new UserPostAction(postService, userService));
         register(actions, "usercomment", get(ANYONE), new UserCommentAction(postService, userService));

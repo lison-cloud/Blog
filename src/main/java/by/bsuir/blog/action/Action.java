@@ -32,6 +32,12 @@ public interface Action {
     /** The number of the page of a post list, from 1 ({@link #pageParameter}) */
     String PAGE_PARAM = "page";
 
+    /**
+     * The view of an action that has written the whole response itself (the RSS feed): the
+     * controller then neither forwards nor redirects
+     */
+    String RESPONSE_WRITTEN = "";
+
     String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException;
 
     /**
