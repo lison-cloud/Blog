@@ -48,7 +48,9 @@
         <div class="write-comment">
             <c:choose>
                 <c:when test="${empty account}">
-                    <p><fmt:message key='blog.cantwritecomment' /></p>
+                    <p>
+                        <a href="<c:url value=''><c:param name='action' value='login' /></c:url>"><fmt:message key='blog.cantwritecomment' /></a>
+                    </p>
                 </c:when>
                 <c:otherwise>
                     <form action="<c:url value=''>
@@ -56,8 +58,13 @@
                         <c:param name='postSlug' value='${post.slug}' />
                         </c:url>" method="post">
                         <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                        <c:if test="${comment_failure}">
+                            <div class="form-failure-content">
+                                <fmt:message key="${failure_message}" />
+                            </div>
+                        </c:if>
                         <div class="comment-write-body" style="width: 100%;">
-                            <textarea name="comment-content">...</textarea>
+                            <textarea name="comment-content" placeholder="<fmt:message key='blog.commentplaceholder' />" required><c:out value="${commentText}" /></textarea>
                         </div>
                         <div class="comment-write-bottom" style="padding: 10px 0;">
                             <input type="submit" value="<fmt:message key='blog.send' />" style="padding: 10px 5px;">

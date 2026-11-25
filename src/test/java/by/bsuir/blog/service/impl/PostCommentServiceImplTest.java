@@ -93,6 +93,9 @@ class PostCommentServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.save(null, "pools"));
         assertThrows(ValidationException.class, () -> this.service.save(comment("anna", "x"), ""));
         assertThrows(ValidationException.class, () -> this.service.save(comment("anna", "x"), 0));
+        assertThrows(ValidationException.class, () -> this.service.save(comment("anna", " \n"), "pools"));
+        assertThrows(ValidationException.class, () -> this.service.save(comment("anna", null), "pools"));
+        assertThrows(ValidationException.class, () -> this.service.save(comment("anna", ""), this.drafts.getId()));
         assertTrue(this.comments.rows().isEmpty());
     }
 

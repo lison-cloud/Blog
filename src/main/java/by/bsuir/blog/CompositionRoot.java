@@ -123,7 +123,7 @@ public final class CompositionRoot {
         register(actions, "signup", getAndPost(ANYONE), new SignUpAction(userService));
         register(actions, "logout", post(MEMBER), new LogoutAction());
         register(actions, "userhome", get(MEMBER), new UserHomeAction(userService));
-        register(actions, "sendcomment", post(MEMBER), new SendCommentAction(postCommentService));
+        register(actions, "sendcomment", post(MEMBER), new SendCommentAction(postCommentService, postService));
         register(actions, "writepost", get(WRITER), new WritePostAction(categoryService));
         register(actions, "sendpost", post(WRITER), new SendPostAction(postService, categoryService));
 

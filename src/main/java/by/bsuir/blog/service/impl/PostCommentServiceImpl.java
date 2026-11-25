@@ -76,6 +76,7 @@ public class PostCommentServiceImpl
     @Override
     public void save(PostComment comment, long postId) throws ValidationException, PostCommentServiceException {
         ValidationUtil.isPresented(comment);
+        ValidationUtil.isNotBlank(comment.getText());
         ValidationUtil.isZeroOrLess(postId);
 
         PostCommentEntity entity = this.convertPostCommentEntity(comment);
@@ -86,6 +87,7 @@ public class PostCommentServiceImpl
     @Override
     public boolean save(PostComment comment, String postSlug) throws ValidationException, PostCommentServiceException {
         ValidationUtil.isPresented(comment);
+        ValidationUtil.isNotBlank(comment.getText());
         ValidationUtil.isZeroLength(postSlug);
 
         PostCommentEntity entity = this.convertPostCommentEntity(comment);
