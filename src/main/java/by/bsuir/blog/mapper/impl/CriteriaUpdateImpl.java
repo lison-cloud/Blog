@@ -68,6 +68,10 @@ public class CriteriaUpdateImpl
         return st;
     }
 
+    /**
+     * Sets every column except the id from {@code obj}. The id identifies the row (in the WHERE
+     * clause) and is never changed by an UPDATE.
+     */
     @Override
     public CriteriaUpdate set(Object obj) {
 
@@ -80,7 +84,7 @@ public class CriteriaUpdateImpl
 
         StringBuilder b = new StringBuilder();
 
-        t.columns().stream().forEach(
+        t.columns().stream().filter(c -> !c.equals(t.id())).forEach(
                 c -> {
                     Field<Object, Object> f = t.get(c);
                     if (f.get(obj) == null && !f.isNull())
