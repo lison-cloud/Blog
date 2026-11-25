@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.Timestamp;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.dto.TagCount;
+import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
@@ -141,6 +144,40 @@ class TagRepositoryImplIT {
     @Test
     void testGetByTitleIgnoresCase() throws Exception {
         assertEquals(id("Java"), this.tags.getByTitle("java").get().getId());
+    }
+
+    @Test
+    void testPostCountsCountVisiblePostsOrEveryPost() throws Exception {
+        // a draft tagged with a new tag "draftonly" and with "linux"
+        PostEntity entity = new PostEntity();
+        entity.setUserId(2);
+        entity.setCategoryId(1);
+        entity.setTitle("A draft");
+        entity.setSlug("a-draft");
+        entity.setCreatedAt(Timestamp.valueOf("2026-11-01 10:00:00"));
+        long draft = new PostRepositoryImpl(this.db.entityManager(), this.db.metadata()).add(entity);
+        long draftOnly = this.tags.add("draftonly");
+        this.tags.addPostTag(draftOnly, draft);
+        long linux = this.tags.getByTitle("linux").get().getId();
+        this.tags.addPostTag(linux, draft);
+        long unused = this.tags.add("unused");
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
+        List<TagCount> visible = this.tags.getWithPostCounts(now);
+        List<TagCount> all = this.tags.getWithPostCounts(null);
+
+        assertEquals(this.db.count("SELECT COUNT(DISTINCT pt_t_id) FROM blog.post_tag JOIN blog.post ON p_id = pt_p_id"
+                + " WHERE p_published = 1"), visible.size());
+        assertFalse(visible.stream().anyMatch(t -> t.getId() == draftOnly || t.getId() == unused));
+        TagCount linuxVisible = visible.stream().filter(t -> t.getId() == linux).findFirst().get();
+        TagCount linuxAll = all.stream().filter(t -> t.getId() == linux).findFirst().get();
+        assertEquals(linuxAll.getPosts() - 1, linuxVisible.getPosts());
+        assertEquals(0, all.stream().filter(t -> t.getId() == unused).findFirst().get().getPosts());
+        assertEquals(1, all.stream().filter(t -> t.getId() == draftOnly).findFirst().get().getPosts());
+        assertEquals(this.db.count("SELECT COUNT(*) FROM blog.tag"), all.size());
+        // by title: the seed's eight linked tags, Java's post and C#'s and .NET's are visible
+        assertTrue(visible.stream().map(TagCount::getTitle).collect(Collectors.toList()).indexOf("Java")
+                < visible.stream().map(TagCount::getTitle).collect(Collectors.toList()).indexOf("Linux"));
     }
 
 }

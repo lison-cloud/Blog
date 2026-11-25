@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
@@ -821,4 +822,24 @@ class PostServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.search(null, 0, 1));
         assertFalse(this.service.search("Title", 0, 2).isPresent());
     }
+    @Test
+    void testTheTagIndexCountsOnlyVisiblePostsAndHidesTagsOfDraftsOnly() throws Exception {
+        post("one", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-01 10:00:00", "java", "jdbc");
+        post("two", this.boris, this.java, "2026-01-02 10:00:00", "2026-01-02 10:00:00", "Java");
+        post("draft", this.anna, this.java, "2026-01-03 10:00:00", null, "java", "secret");
+        post("later", this.anna, this.java, "2026-01-04 10:00:00", "2026-07-01 09:00:00", "java", "upcoming");
+
+        List<TagCount> index = this.service.getTagIndex();
+
+        assertEquals(Arrays.asList("java", "jdbc"), index.stream().map(TagCount::getTitle).collect(Collectors.toList()));
+        assertEquals(2, index.get(0).getPosts(), "the draft and the scheduled post are not counted");
+        assertEquals(1, index.get(1).getPosts());
+
+        // after the scheduled post's date it counts, and its tag appears
+        List<TagCount> later = serviceAt("2026-07-02T00:00:00Z").getTagIndex();
+        assertEquals(Arrays.asList("java", "jdbc", "upcoming"),
+                later.stream().map(TagCount::getTitle).collect(Collectors.toList()));
+        assertEquals(3, later.get(0).getPosts());
+    }
+
 }

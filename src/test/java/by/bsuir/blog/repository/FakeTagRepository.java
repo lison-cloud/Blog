@@ -1,16 +1,19 @@
 package by.bsuir.blog.repository;
 
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
@@ -32,6 +35,37 @@ public final class FakeTagRepository
     @Override
     protected void setId(Tag row, long id) {
         row.setId(id);
+    }
+
+    /** The post table, for the counts of {@link #getWithPostCounts}; set by the FakePostRepository built on this */
+    private FakePostRepository posts;
+
+    void usedBy(FakePostRepository posts) {
+        this.posts = posts;
+    }
+
+    /** As the SQL's LEFT JOINs and GROUP BY count, ordered by title without case, then by id */
+    @Override
+    public List<TagCount> getWithPostCounts(Timestamp liveAt) throws TagRepositoryException {
+        List<TagCount> counts = new ArrayList<>();
+        for (Tag tag : rows()) {
+            long count = this.postTags.stream().filter(pt -> pt.get(0) == tag.getId())
+                    .map(pt -> this.posts.rows().stream().filter(p -> p.getId() == pt.get(1)).findFirst())
+                    .filter(post -> post.isPresent() && (liveAt == null
+                            || (post.get().isPublished() && !post.get().getPublishedAt().after(liveAt))))
+                    .count();
+            if (liveAt != null && count == 0) {
+                continue;
+            }
+            TagCount row = new TagCount();
+            row.setId(tag.getId());
+            row.setTitle(tag.getTitle());
+            row.setPosts(count);
+            counts.add(row);
+        }
+        counts.sort(Comparator.comparing((TagCount t) -> t.getTitle().toLowerCase(Locale.ROOT))
+                .thenComparing(TagCount::getId));
+        return counts;
     }
 
     /** Whether post_tag links the tag to the post */

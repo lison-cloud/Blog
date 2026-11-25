@@ -1,5 +1,6 @@
 package by.bsuir.blog.repository.impl;
 
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
@@ -25,10 +27,29 @@ public class TagRepositoryImpl
         implements TagRepository {
 
     private final Table postTagTable;
+    private final Table tagCountTable;
 
     public TagRepositoryImpl(EntityManager entityManager, Metadata metadata) {
         super(entityManager, metadata, Tag.class);
         this.postTagTable = metadata.entityTable(PostTagRow.class);
+        this.tagCountTable = metadata.entityTable(TagCount.class);
+    }
+
+    @Override
+    public List<TagCount> getWithPostCounts(Timestamp liveAt) throws TagRepositoryException {
+        // LEFT JOINs keep tags without posts; COUNT(p_id) counts only the posts the ON clause accepts
+        String sql = "SELECT t_id, t_title, COUNT(p_id) AS posts FROM tag"
+                + " LEFT JOIN post_tag ON pt_t_id = t_id"
+                + " LEFT JOIN post ON p_id = pt_p_id" + (liveAt == null ? "" : " AND p_published = 1 AND p_publishedAt <= ?")
+                + " GROUP BY t_id, t_title" + (liveAt == null ? "" : " HAVING COUNT(p_id) > 0")
+                + " ORDER BY t_title, t_id;";
+        try {
+            return this.entityManager.<TagCount>createQuery(sql,
+                    liveAt == null ? new ArrayList<Object>() : Arrays.<Object>asList(liveAt), this.tagCountTable)
+                    .getResultList();
+        } catch (MapperException e) {
+            throw new TagRepositoryException(e);
+        }
     }
 
     @Override

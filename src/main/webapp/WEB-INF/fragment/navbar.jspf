@@ -14,6 +14,9 @@
                                 </c:url>" class="nav-link"><format:category category="${navCategory}" /></a>
                         </li>
                     </c:forEach>
+                    <li><a href="<c:url value=''>
+                                    <c:param name='action' value='tags' />
+                                </c:url>" class="nav-link"><fmt:message key="blog.tags" /></a></li>
                     <%-- search (GET, so the results have an address); SearchAction reads q --%>
                     <li class="nav-search">
                         <form class="nav-search-form" action="<c:url value='/controller' />" method="get" role="search">

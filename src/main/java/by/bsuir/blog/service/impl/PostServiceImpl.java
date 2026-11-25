@@ -15,6 +15,7 @@ import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -154,6 +155,15 @@ public class PostServiceImpl
         comment.setPublishedAt(entity.getPublishedAt());
         comment.setUserLogin(entity.getUserLogin());
         return comment;
+    }
+
+    @Override
+    public List<TagCount> getTagIndex() throws PostServiceException {
+        try {
+            return this.tagRepository.getWithPostCounts(now());
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
     }
 
     @Override

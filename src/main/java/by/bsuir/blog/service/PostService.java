@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
@@ -58,6 +59,13 @@ public interface PostService {
     /** Page {@code page} of the user's published posts; as {@link #getUserPost} otherwise */
     Optional<Page<Post>> getPublishedUserPost(String login, int page)
             throws ValidationException, PostServiceException;
+
+    /**
+     * The tag index: every tag that at least one visible post has (published, dated now or earlier),
+     * with the number of such posts, by title, in one query. Tags of drafts and scheduled posts only
+     * are left out, so the index does not reveal them.
+     */
+    List<TagCount> getTagIndex() throws PostServiceException;
 
     Optional<Post> getBySlug(String slug) throws ValidationException, PostServiceException;
 

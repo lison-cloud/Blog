@@ -1,10 +1,12 @@
 package by.bsuir.blog.repository;
 
+import java.sql.Timestamp;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.repository.exception.TagRepositoryException;
 
@@ -20,6 +22,14 @@ public interface TagRepository
     List<PostTagRow> getByPostIds(Collection<Long> postIds) throws TagRepositoryException;
 
     long add(String title) throws TagRepositoryException;
+
+    /**
+     * Every tag with the number of posts linked to it, by title, in one query. With {@code liveAt}, only
+     * the posts that are published and dated at or before it are counted, and tags with none are left
+     * out (the public tag index: a tag of drafts only would reveal them); without it (null), every post
+     * is counted and every tag listed (the admin's list).
+     */
+    List<TagCount> getWithPostCounts(Timestamp liveAt) throws TagRepositoryException;
 
     Optional<Tag> getByTitle(String title) throws TagRepositoryException;
 

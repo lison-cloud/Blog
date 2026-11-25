@@ -37,7 +37,7 @@ class CompositionRootTest {
     private static final String[] VIEW_ACTIONS = { "latestPost", "login", "logout", "signUp", "postDetail",
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
             "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
-            "updateAccount", "changePassword" };
+            "updateAccount", "changePassword", "tags" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -51,6 +51,7 @@ class CompositionRootTest {
         expect("postdetail", ANYONE, GET);
         expect("relatedpost", ANYONE, GET);
         expect("search", ANYONE, GET);
+        expect("tags", ANYONE, GET);
         expect("rss", ANYONE, GET);
         expect("userprofile", ANYONE, GET);
         expect("userpost", ANYONE, GET);

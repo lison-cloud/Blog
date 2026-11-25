@@ -40,6 +40,7 @@ public final class FakePostRepository
         this.categories = categories;
         this.tags = tags;
         this.comments = comments;
+        tags.usedBy(this);
     }
 
     @Override
