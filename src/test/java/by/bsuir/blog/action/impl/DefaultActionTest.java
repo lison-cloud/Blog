@@ -1,0 +1,81 @@
+package by.bsuir.blog.action.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+import javax.servlet.http.HttpServletResponse;
+
+import org.junit.jupiter.api.Test;
+
+import by.bsuir.blog.action.Action;
+import by.bsuir.blog.controller.FakeHttpServletRequest;
+import by.bsuir.blog.controller.FakeHttpServletResponse;
+import by.bsuir.blog.dto.Page;
+import by.bsuir.blog.dto.Post;
+
+class DefaultActionTest {
+
+    private final ActionFixture blog = new ActionFixture();
+    private final Action action = new DefaultAction(this.blog.postService);
+
+    private final FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+    DefaultActionTest() {
+        for (int i = 1; i <= Page.SIZE + 2; i++) {
+            this.blog.post("p" + i, this.blog.anna);
+        }
+        this.blog.draft("secret", this.blog.anna);
+    }
+
+    private FakeHttpServletRequest feed(String page) {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "latestPost");
+        return page == null ? request : request.param(Action.PAGE_PARAM, page);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> slugs(FakeHttpServletRequest request) {
+        return ((List<Post>) request.attribute("posts")).stream().map(Post::getSlug).collect(Collectors.toList());
+    }
+
+    @Test
+    void testWithoutAPageNumberShowsTheFirstPage() throws Exception {
+        FakeHttpServletRequest request = feed(null);
+
+        assertEquals("/WEB-INF/pages/main.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(Page.SIZE, slugs(request).size());
+        assertEquals(1, ((Page<?>) request.attribute("postPage")).getNumber());
+    }
+
+    @Test
+    void testShowsTheRequestedPageWithoutDrafts() throws Exception {
+        FakeHttpServletRequest request = feed(" 2 ");
+
+        assertEquals("/WEB-INF/pages/main.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        // the fixture's posts share one date, so the higher id comes first
+        assertEquals(java.util.Arrays.asList("p2", "p1"), slugs(request));
+        assertEquals(2, ((Page<?>) request.attribute("postPage")).getNumber());
+    }
+
+    @Test
+    void testAPageThatDoesNotExistIsNotFound() throws Exception {
+        for (String page : new String[] { "3", "0", "-1", "abc", "1.5", "99999999999" }) {
+            FakeHttpServletRequest request = feed(page);
+            FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+            assertEquals("/WEB-INF/pages/notFound.jsp", this.action.execute(request.proxy(), response.proxy()), page);
+            assertEquals(HttpServletResponse.SC_NOT_FOUND, response.status(), page);
+            assertNull(request.attribute("posts"), page);
+        }
+    }
+
+    @Test
+    void testAnEmptyPageParameterIsTheFirstPage() throws Exception {
+        assertEquals(1, Action.pageParameter(feed("").proxy()));
+        assertEquals(1, Action.pageParameter(feed(null).proxy()));
+        assertEquals(7, Action.pageParameter(feed("7").proxy()));
+        assertEquals(0, Action.pageParameter(feed("0").proxy()));
+    }
+}

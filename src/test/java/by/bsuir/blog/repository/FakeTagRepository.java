@@ -1,6 +1,9 @@
 package by.bsuir.blog.repository;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -8,6 +11,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.TagRepositoryException;
@@ -33,6 +37,26 @@ public final class FakeTagRepository
     /** Whether post_tag links the tag to the post */
     public boolean isLinked(long tagId, long postId) {
         return this.postTags.contains(Arrays.asList(tagId, postId));
+    }
+
+    /** Counts the calls of {@link #getByPostIds}, for tests of how many queries a page costs */
+    public int postIdsQueries;
+
+    @Override
+    public List<PostTagRow> getByPostIds(Collection<Long> postIds) throws TagRepositoryException {
+        if (postIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        this.postIdsQueries++;
+        // ORDER BY pt_p_id, pt_t_id
+        return this.postTags.stream().filter(pt -> postIds.contains(pt.get(1)))
+                .sorted(Comparator.<List<Long>, Long>comparing(pt -> pt.get(1)).thenComparing(pt -> pt.get(0)))
+                .map(pt -> {
+                    PostTagRow row = new PostTagRow();
+                    row.setPostId(pt.get(1));
+                    row.setTagTitle(this.rows().stream().filter(t -> t.getId() == pt.get(0)).findFirst().get().getTitle());
+                    return row;
+                }).collect(Collectors.toList());
     }
 
     @Override

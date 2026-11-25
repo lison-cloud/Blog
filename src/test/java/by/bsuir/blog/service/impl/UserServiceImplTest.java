@@ -43,7 +43,7 @@ class UserServiceImplTest {
     private final FakeUserRepository users = new FakeUserRepository();
     private final FakeUserInfoRepository userInfos = new FakeUserInfoRepository();
     private final FakePostCommentRepository comments = new FakePostCommentRepository();
-    private final FakePostRepository posts = new FakePostRepository(new FakeCategoryRepository(),
+    private final FakePostRepository posts = new FakePostRepository(this.users, new FakeCategoryRepository(),
             new FakeTagRepository(), this.comments);
     private final FakeTransactions transactions = new FakeTransactions();
 

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -18,7 +19,10 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.entities.PostRow;
+import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.repository.IntegrationDatabase;
+import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.exception.RepositoryException;
@@ -46,7 +50,7 @@ class PostRepositoryImplIT {
         this.db.close();
     }
 
-    private static List<Long> ids(List<PostEntity> posts) {
+    private static List<Long> ids(List<? extends PostEntity> posts) {
         return posts.stream().map(PostEntity::getId).collect(Collectors.toList());
     }
 
@@ -95,41 +99,125 @@ class PostRepositoryImplIT {
         assertEquals(4, this.posts.getByTitle("Японский дизайн — больше, чем минимализм").get().getId());
     }
 
-    @Test
-    void testLatestPostsArePublishedOnlyNewestFirst() throws Exception {
-        this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
-
-        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), ids(this.posts.getLatestPost()));
+    /** The ids of the first page of 100 posts that pass the filter */
+    private List<Long> page(PostFilter filter) throws Exception {
+        return ids(this.posts.getPage(filter, 0, 100));
     }
 
     @Test
-    void testGetByTagListsThePublishedPostsWithThatTag() throws Exception {
+    void testPublishedPostsArePublishedOnlyNewestFirst() throws Exception {
+        this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published()));
+        assertEquals(4, this.posts.count(PostFilter.published()));
+    }
+
+    @Test
+    void testPageRowsCarryAuthorAndCategory() throws Exception {
+        PostRow row = this.posts.getPage(PostFilter.published(), 0, 1).get(0);
+
+        assertEquals(4, row.getId());
+        assertEquals("designer", row.getUserLogin());
+        assertEquals(3, row.getCategoryId());
+        assertEquals("Design", row.getCategoryTitle());
+        assertEquals("design", row.getCategorySlug());
+        assertEquals("Японский дизайн — больше, чем минимализм", row.getTitle());
+        assertEquals(Timestamp.valueOf("2022-01-01 11:43:00"), row.getPublishedAt());
+    }
+
+    @Test
+    void testPageRowsHoldTheStartOfALongBody() throws Exception {
+        PostEntity longPost = post("long", true, "2026-10-01 10:00:00", "2026-10-02 10:00:00");
+        StringBuilder body = new StringBuilder();
+        while (body.length() < 3 * PostRepository.LIST_CONTENT_LENGTH) {
+            body.append("Ж long body ");
+        }
+        longPost.setContent(body.toString());
+        this.posts.add(longPost);
+
+        String content = this.posts.getPage(PostFilter.published(), 0, 1).get(0).getContent();
+
+        assertEquals(body.substring(0, PostRepository.LIST_CONTENT_LENGTH), content);
+    }
+
+    @Test
+    void testPagesSplitThePostsWithoutRepeatsOrGaps() throws Exception {
+        for (int i = 1; i <= 21; i++) {
+            // three posts per date, so that the order of equal dates matters
+            String date = String.format("2026-10-%02d 10:00:00", 1 + (i - 1) / 3);
+            this.posts.add(post("p" + i, true, date, date));
+        }
+        PostFilter filter = PostFilter.published();
+
+        List<Long> all = new ArrayList<>();
+        for (int offset = 0; offset < 25; offset += 10) {
+            List<PostRow> rows = this.posts.getPage(filter, offset, 10);
+            assertEquals(offset < 20 ? 10 : 5, rows.size());
+            all.addAll(ids(rows));
+        }
+
+        assertEquals(25, this.posts.count(filter));
+        assertEquals(25, all.stream().distinct().count());
+        // newest first, and among equal dates the higher id first
+        List<Long> sorted = new ArrayList<>(all.subList(0, 21));
+        sorted.sort((a, b) -> Long.compare(b, a));
+        assertEquals(sorted, all.subList(0, 21));
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), all.subList(21, 25));
+        assertTrue(this.posts.getPage(filter, 25, 10).isEmpty());
+    }
+
+    @Test
+    void testTagFilterListsThePublishedPostsWithThatTag() throws Exception {
         long draft = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
         long linux = this.tags.getByTitle("Linux").get().getId();
         this.tags.addPostTag(linux, draft);
 
-        assertEquals(Arrays.asList(3L), ids(this.posts.getByTag("Linux")));
-        assertEquals(Arrays.asList(2L), ids(this.posts.getByTag(".NET")));
-        assertTrue(this.posts.getByTag("No such tag").isEmpty());
+        assertEquals(Arrays.asList(3L), page(PostFilter.published().withTag("Linux")));
+        assertEquals(Arrays.asList(3L), page(PostFilter.published().withTag("linux")));
+        assertEquals(Arrays.asList(2L), page(PostFilter.published().withTag(".NET")));
+        assertTrue(page(PostFilter.published().withTag("No such tag")).isEmpty());
+        assertEquals(1, this.posts.count(PostFilter.published().withTag("Linux")));
+        assertEquals(2, this.posts.count(PostFilter.any().withTag("Linux")));
     }
 
     @Test
-    void testGetByCategorySlugListsPublishedPostsNewestFirst() throws Exception {
+    void testCategoryFilterListsPublishedPostsNewestFirst() throws Exception {
         this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
 
-        assertEquals(Arrays.asList(2L, 1L), ids(this.posts.getByCategorySlug("develop")));
-        assertEquals(Arrays.asList(4L), ids(this.posts.getByCategorySlug("design")));
-        assertTrue(this.posts.getByCategorySlug("no-such-category").isEmpty());
+        assertEquals(Arrays.asList(2L, 1L), page(PostFilter.published().withCategory("develop")));
+        assertEquals(Arrays.asList(4L), page(PostFilter.published().withCategory("design")));
+        assertTrue(page(PostFilter.published().withCategory("no-such-category")).isEmpty());
+        assertEquals(0, this.posts.count(PostFilter.published().withCategory("no-such-category")));
     }
 
     @Test
-    void testGetByUserIdIncludesDraftsAndGetPublishedByUserIdDoesNot() throws Exception {
+    void testAuthorFilterIncludesDraftsOnlyWhenAsked() throws Exception {
         long draft = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
         long newer = this.posts.add(post("newer", true, "2026-10-01 10:00:00", "2026-10-02 10:00:00"));
 
+        assertEquals(Arrays.asList(draft, newer, 1L), page(PostFilter.any().withAuthor("writer")));
+        assertEquals(Arrays.asList(newer, 1L), page(PostFilter.published().withAuthor("writer")));
+        assertEquals(Arrays.asList(draft, newer, 1L), page(PostFilter.published().withOwner(2).withAuthor("writer")));
+        assertTrue(page(PostFilter.any().withAuthor("Andrey2008")).isEmpty());
         assertEquals(Arrays.asList(draft, newer, 1L), ids(this.posts.getByUserId(2)));
-        assertEquals(Arrays.asList(newer, 1L), ids(this.posts.getPublishedByUserId(2)));
-        assertTrue(this.posts.getByUserId(6).isEmpty());
+    }
+
+    @Test
+    void testOwnerSeesTheirOwnDraftsButNoOneElses() throws Exception {
+        long draft = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+
+        assertEquals(Arrays.asList(draft, 4L, 3L, 2L, 1L), page(PostFilter.published().withOwner(2)));
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published().withOwner(3)));
+    }
+
+    @Test
+    void testTagsOfSeveralPostsComeInOneListByPostAndTag() throws Exception {
+        List<PostTagRow> rows = this.tags.getByPostIds(Arrays.asList(3L, 2L, 1L));
+
+        assertEquals(Arrays.asList("1 Java", "2 C#", "2 .NET", "3 Linux", "3 *nix", "3 Software"),
+                rows.stream().map(r -> r.getPostId() + " " + r.getTagTitle()).collect(Collectors.toList()));
+        assertTrue(this.tags.getByPostIds(Arrays.<Long>asList()).isEmpty());
+        assertTrue(this.tags.getByPostIds(Arrays.asList(99L)).isEmpty());
     }
 
     @Test

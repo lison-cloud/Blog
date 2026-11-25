@@ -3,9 +3,7 @@ package by.bsuir.blog.action.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletResponse;
@@ -20,31 +18,13 @@ import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.security.SessionUser;
-import by.bsuir.blog.service.UserService;
 
 class UserCommentActionTest {
 
     private final ActionFixture blog = new ActionFixture();
-    private final Action action = new UserCommentAction(this.blog.postService, userService());
+    private final Action action = new UserCommentAction(this.blog.postService, ActionFixture.userService());
 
     private final FakeHttpServletResponse response = new FakeHttpServletResponse();
-
-    /** A user service that knows the fixture's logins */
-    private static UserService userService() {
-        return (UserService) Proxy.newProxyInstance(UserCommentActionTest.class.getClassLoader(),
-                new Class<?>[] { UserService.class }, (proxy, method, args) -> {
-                    if ("getByLogin".equals(method.getName())) {
-                        String login = (String) args[0];
-                        if (!login.matches("anna|boris|carl|admin")) {
-                            return Optional.empty();
-                        }
-                        User user = new User();
-                        user.setLogin(login);
-                        return Optional.of(user);
-                    }
-                    throw new UnsupportedOperationException(method.getName());
-                });
-    }
 
     UserCommentActionTest() {
         PostEntity pools = this.blog.post("pools", this.blog.anna);

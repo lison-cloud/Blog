@@ -3,6 +3,7 @@ package by.bsuir.blog.service;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -11,11 +12,18 @@ public interface PostService {
 
     List<Post> getAll() throws PostServiceException;
 
-    List<Post> getLatestPost() throws PostServiceException;
+    /**
+     * Page {@code page} (from 1) of the published posts, newest first, each with its author, category
+     * and tags; empty if there is no such page (page 1 always exists, possibly with no posts)
+     */
+    Optional<Page<Post>> getLatestPost(int page) throws PostServiceException;
 
-    List<Post> getTagPost(String tag) throws ValidationException, PostServiceException;
+    /** Page {@code page} of the published posts with this tag (by title); empty if there is no such page */
+    Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException;
 
-    List<Post> getCategoryPost(String categoryTitle) throws ValidationException, PostServiceException;
+    /** Page {@code page} of the published posts in this category (by slug); empty if there is no such page */
+    Optional<Page<Post>> getCategoryPost(String categorySlug, int page)
+            throws ValidationException, PostServiceException;
 
     /**
      * The posts the user commented on, each once and newest first, with the title, slug, author,
@@ -24,9 +32,16 @@ public interface PostService {
      */
     List<Post> getWithUserComment(String login) throws ValidationException, PostServiceException;
 
-    List<Post> getUserPost(String login) throws ValidationException, PostServiceException;
+    /**
+     * Page {@code page} of every post of the user, drafts included, newest first (a draft by its
+     * creation date); for the user's own list. Empty if there is no such page; an unknown login has
+     * one empty page.
+     */
+    Optional<Page<Post>> getUserPost(String login, int page) throws ValidationException, PostServiceException;
 
-    List<Post> getPublishedUserPost(String login) throws ValidationException, PostServiceException;
+    /** Page {@code page} of the user's published posts; as {@link #getUserPost} otherwise */
+    Optional<Page<Post>> getPublishedUserPost(String login, int page)
+            throws ValidationException, PostServiceException;
 
     Optional<Post> getBySlug(String slug) throws ValidationException, PostServiceException;
 

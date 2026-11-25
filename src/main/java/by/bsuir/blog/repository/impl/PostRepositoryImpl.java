@@ -1,16 +1,21 @@
 package by.bsuir.blog.repository.impl;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
 import by.bsuir.blog.mapper.EntityManager;
 import by.bsuir.blog.mapper.Metadata;
+import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
 import by.bsuir.blog.repository.AbstractBaseRepository;
+import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
 
@@ -18,8 +23,20 @@ public class PostRepositoryImpl
                 extends AbstractBaseRepository<PostEntity>
                 implements PostRepository {
 
+        /** The tables of a list page's rows; the columns of user and category have prefixes of their own */
+        private static final String FROM = " FROM post JOIN user ON u_id = p_u_id JOIN category ON c_id = p_c_id";
+
+        private final Table rowTable;
+        private final Table countTable;
+        /** The select list of a list page: the columns of PostRow, with the content cut short */
+        private final String rowColumns;
+
         public PostRepositoryImpl(EntityManager entityManager, Metadata metadata) {
                 super(entityManager, metadata, PostEntity.class);
+                this.rowTable = metadata.entityTable(PostRow.class);
+                this.countTable = metadata.entityTable(CountRow.class);
+                this.rowColumns = QueryUtils.cols(this.rowTable).replace("p_content",
+                                "LEFT(p_content, " + LIST_CONTENT_LENGTH + ") AS p_content");
         }
 
         @Override
@@ -50,47 +67,11 @@ public class PostRepositoryImpl
         }
 
         @Override
-        public List<PostEntity> getPublishedByUserId(Object userId) throws PostRepositoryException {
-                try {
-                        return this.entityManager.<PostEntity>createQuery(
-                                        "SELECT " + QueryUtils.cols(this.table)
-                                                        + " FROM post WHERE p_u_id = ? AND p_published=1 ORDER BY p_publishedAt DESC;",
-                                        userId, this.table).getResultList();
-                } catch (MapperException e) {
-                        throw new PostRepositoryException(e);
-                }
-        }
-
-        @Override
         public Optional<PostEntity> getBySlug(String slug) throws PostRepositoryException {
                 try {
                         return Optional.ofNullable(this.entityManager.<PostEntity>createQuery(
                                         "SELECT " + QueryUtils.cols(this.table) + " FROM post WHERE p_slug=?;", slug,
                                         this.table).getSingleResult());
-                } catch (MapperException e) {
-                        throw new PostRepositoryException(e);
-                }
-        }
-
-        @Override
-        public List<PostEntity> getByTag(String tag) throws PostRepositoryException {
-                try {
-                        return this.entityManager.<PostEntity>createQuery("SELECT " + QueryUtils.cols(this.table) +
-                                        " FROM post JOIN post_tag ON post_tag.pt_p_id = post.p_id JOIN tag ON " +
-                                        "post_tag.pt_t_id=tag.t_id WHERE tag.t_title=? AND post.p_published=1 ORDER BY post.p_publishedAt DESC;",
-                                        tag, this.table).getResultList();
-                } catch (MapperException e) {
-                        throw new PostRepositoryException(e);
-                }
-        }
-
-        @Override
-        public List<PostEntity> getByCategorySlug(String categorySlug) throws PostRepositoryException {
-                try {
-                        return this.entityManager.<PostEntity>createQuery("SELECT " + QueryUtils.cols(this.table) +
-                                        " FROM post JOIN category ON post.p_c_id = category.c_id WHERE category.c_slug = ?"
-                                        + " AND post.p_published=1 ORDER BY post.p_publishedAt DESC;",
-                                        categorySlug, this.table).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }
@@ -110,18 +91,71 @@ public class PostRepositoryImpl
         }
 
         @Override
-        public List<PostEntity> getLatestPost() throws PostRepositoryException {
-                CriteriaBuilder cb = this.entityManager.criteriaBuilder();
-                CriteriaSelect<PostEntity> cs = cb.createSelect(this.table);
-
+        public List<PostRow> getPage(PostFilter filter, long offset, int limit) throws PostRepositoryException {
+                List<Object> values = new ArrayList<>();
+                String where = where(filter, values);
+                values.add(limit);
+                values.add(offset);
                 try {
-                        return this.entityManager.createQuery(
-                                        cs.select(cs.orderBy(table.getColumn("p_publishedAt"), false)
-                                                        .where(cb.equal(this.table.getColumn("p_published"), true))))
-                                        .getResultList();
+                        return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + FROM + where
+                                        // drafts have no publication date; the id keeps pages apart when dates are equal
+                                        + " ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC"
+                                        + " LIMIT ? OFFSET ?;", values, this.rowTable).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }
+        }
+
+        @Override
+        public long count(PostFilter filter) throws PostRepositoryException {
+                List<Object> values = new ArrayList<>();
+                String where = where(filter, values);
+                try {
+                        CountRow count = this.entityManager.<CountRow>createQuery(
+                                        "SELECT COUNT(*) AS total" + FROM + where + ";", values, this.countTable)
+                                        .getSingleResult();
+                        return count == null ? 0 : count.getTotal();
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        /**
+         * The WHERE clause of the filter, after {@link #FROM}; adds the values of its parameters to
+         * {@code values}. Every value is a parameter, never part of the SQL text.
+         */
+        private static String where(PostFilter filter, List<Object> values) {
+                List<String> conditions = new ArrayList<>();
+                if (filter.isPublishedOnly()) {
+                        if (filter.getOwnerId() > 0) {
+                                conditions.add("(p_published = 1 OR p_u_id = ?)");
+                                values.add(filter.getOwnerId());
+                        } else {
+                                conditions.add("p_published = 1");
+                        }
+                }
+                if (filter.getAuthorLogin() != null) {
+                        conditions.add("u_login = ?");
+                        values.add(filter.getAuthorLogin());
+                }
+                if (filter.getCategorySlug() != null) {
+                        conditions.add("c_slug = ?");
+                        values.add(filter.getCategorySlug());
+                }
+                if (filter.getTagTitle() != null) {
+                        // IN, not a join: the row of a post stays one row
+                        conditions.add("p_id IN (SELECT pt_p_id FROM post_tag JOIN tag ON t_id = pt_t_id WHERE t_title = ?)");
+                        values.add(filter.getTagTitle());
+                }
+                if (filter.getText() != null) {
+                        // the collation utf8mb4_unicode_ci makes LIKE ignore case; \ is LIKE's default escape
+                        // character, which QueryUtils.containing puts before %, _ and \ of the text
+                        conditions.add("(p_title LIKE ? OR p_content LIKE ?)");
+                        String pattern = QueryUtils.containing(filter.getText());
+                        values.add(pattern);
+                        values.add(pattern);
+                }
+                return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
         }
 
 }

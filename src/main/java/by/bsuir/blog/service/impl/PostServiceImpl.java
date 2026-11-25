@@ -4,15 +4,22 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.entities.PostRow;
+import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.PostCommentRepository;
+import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.Transactions;
@@ -83,23 +90,6 @@ public class PostServiceImpl
     }
 
     @Override
-    public List<Post> getLatestPost() throws PostServiceException {
-        List<Post> posts = new ArrayList<>();
-        try {
-            for (PostEntity p : this.postRepository.getLatestPost()) {
-                Post post = this.convertToPost(p);
-                post.setUserLogin(
-                        this.userRepository.find(p.getUserId())
-                                .orElseThrow(PostServiceException::new).getLogin());
-                posts.add(post);
-            }
-        } catch (RepositoryException | ValidationException e) {
-            throw new PostServiceException(e);
-        }
-        return posts;
-    }
-
-    @Override
     public List<Post> getWithUserComment(String login) throws ValidationException, PostServiceException {
         ValidationUtil.isValidLogin(login);
 
@@ -120,53 +110,6 @@ public class PostServiceImpl
         } catch (RepositoryException | PostCommentServiceException e) {
             throw new PostServiceException(e);
         }
-        return posts;
-    }
-
-    /** Every post of the user, drafts included; empty for an unknown login */
-    @Override
-    public List<Post> getUserPost(String login) throws ValidationException, PostServiceException {
-        ValidationUtil.isValidLogin(login);
-
-        List<Post> posts = new ArrayList<>();
-        try {
-            Optional<UserEntity> found = this.userRepository.getByLogin(login);
-            if (!found.isPresent()) {
-                return posts;
-            }
-            UserEntity user = found.get();
-            for (PostEntity p : this.postRepository.getByUserId(user.getId())) {
-                Post post = this.convertToPost(p);
-                post.setUserLogin(user.getLogin());
-                posts.add(post);
-            }
-        } catch (RepositoryException e) {
-            throw new PostServiceException(e);
-        }
-        return posts;
-    }
-
-    /** The user's published posts; empty for an unknown login */
-    @Override
-    public List<Post> getPublishedUserPost(String login) throws ValidationException, PostServiceException {
-        ValidationUtil.isValidLogin(login);
-
-        List<Post> posts = new ArrayList<>();
-        try {
-            Optional<UserEntity> found = this.userRepository.getByLogin(login);
-            if (!found.isPresent()) {
-                return posts;
-            }
-            UserEntity user = found.get();
-            for (PostEntity p : this.postRepository.getPublishedByUserId(user.getId())) {
-                Post post = this.convertToPost(p);
-                post.setUserLogin(user.getLogin());
-                posts.add(post);
-            }
-        } catch (RepositoryException e) {
-            throw new PostServiceException(e);
-        }
-
         return posts;
     }
 
@@ -416,39 +359,87 @@ public class PostServiceImpl
     }
 
     @Override
-    public List<Post> getTagPost(String tag) throws ValidationException, PostServiceException {
-        ValidationUtil.isZeroLength(tag);
-
-        List<Post> posts = new ArrayList<>();
-        try {
-            for (PostEntity p : this.postRepository.getByTag(tag)) {
-                Post post = this.convertToPost(p);
-                post.setUserLogin(
-                        this.userRepository.find(p.getUserId()).orElseThrow(PostServiceException::new).getLogin());
-                posts.add(post);
-            }
-        } catch (RepositoryException e) {
-            throw new PostServiceException(e);
-        }
-        return posts;
+    public Optional<Page<Post>> getLatestPost(int page) throws PostServiceException {
+        return this.page(PostFilter.published(), page);
     }
 
     @Override
-    public List<Post> getCategoryPost(String categoryTitle) throws ValidationException, PostServiceException {
-        ValidationUtil.isZeroLength(categoryTitle);
+    public Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroLength(tag);
+        return this.page(PostFilter.published().withTag(tag), page);
+    }
 
-        List<Post> posts = new ArrayList<>();
+    @Override
+    public Optional<Page<Post>> getCategoryPost(String categorySlug, int page)
+            throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroLength(categorySlug);
+        return this.page(PostFilter.published().withCategory(categorySlug), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> getUserPost(String login, int page) throws ValidationException, PostServiceException {
+        ValidationUtil.isValidLogin(login);
+        return this.page(PostFilter.any().withAuthor(login), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> getPublishedUserPost(String login, int page)
+            throws ValidationException, PostServiceException {
+        ValidationUtil.isValidLogin(login);
+        return this.page(PostFilter.published().withAuthor(login), page);
+    }
+
+    /**
+     * Page {@code number} of the posts that pass the filter, in three queries whatever the page size
+     * (review G1): the count, the posts with their authors and categories, and the tags of those
+     * posts. A page that does not exist costs only the count.
+     */
+    private Optional<Page<Post>> page(PostFilter filter, int number) throws PostServiceException {
+        if (number < 1) {
+            return Optional.empty();
+        }
         try {
-            for (PostEntity p : this.postRepository.getByCategorySlug(categoryTitle)) {
-                Post post = this.convertToPost(p);
-                post.setUserLogin(
-                        this.userRepository.find(p.getUserId()).orElseThrow(PostServiceException::new).getLogin());
-                posts.add(post);
+            long total = this.postRepository.count(filter);
+            if (!Page.exists(number, total)) {
+                return Optional.empty();
             }
+            List<PostRow> rows = total == 0 ? Collections.<PostRow>emptyList()
+                    : this.postRepository.getPage(filter, Page.offset(number), Page.SIZE);
+
+            Map<Long, List<String>> tags = new HashMap<>();
+            for (PostTagRow tag : this.tagRepository.getByPostIds(
+                    rows.stream().map(PostRow::getId).collect(Collectors.toList()))) {
+                tags.computeIfAbsent(tag.getPostId(), id -> new ArrayList<>()).add(tag.getTagTitle());
+            }
+            List<Post> posts = new ArrayList<>();
+            for (PostRow row : rows) {
+                posts.add(convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>())));
+            }
+            return Optional.of(new Page<>(posts, number, total));
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
-        return posts;
+    }
+
+    /** A post of a list page: everything but the comments, and the content possibly cut short */
+    private static Post convertToPost(PostRow row, List<String> tags) {
+        Post post = new Post();
+        post.setId(row.getId());
+        post.setTitle(row.getTitle());
+        post.setSlug(row.getSlug());
+        post.setContent(row.getContent());
+        post.setPublished(row.isPublished());
+        post.setPublishedAt(row.getPublishedAt());
+        post.setUpdatedAt(row.getUpdatedAt());
+        post.setCreatedAt(row.getCreatedAt());
+        post.setUserLogin(row.getUserLogin());
+        Category category = new Category();
+        category.setId(row.getCategoryId());
+        category.setTitle(row.getCategoryTitle());
+        category.setSlug(row.getCategorySlug());
+        post.setCategory(category);
+        post.setTags(tags);
+        return post;
     }
 
 }

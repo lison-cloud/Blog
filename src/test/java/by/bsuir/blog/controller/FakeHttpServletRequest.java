@@ -2,6 +2,7 @@ package by.bsuir.blog.controller;
 
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.servlet.RequestDispatcher;
@@ -16,7 +17,8 @@ import javax.servlet.http.HttpServletRequest;
 public final class FakeHttpServletRequest {
 
     private final String method;
-    private final Map<String, String> parameters = new HashMap<>();
+    /** In the order they were added, as Tomcat keeps the order of the query string */
+    private final Map<String, String> parameters = new LinkedHashMap<>();
     private final Map<String, Object> attributes = new HashMap<>();
     private FakeHttpSession session;
     private String forwardedTo;
@@ -33,6 +35,10 @@ public final class FakeHttpServletRequest {
                     return this.method;
                 case "getParameter":
                     return this.parameters.get(args[0]);
+                case "getParameterMap":
+                    Map<String, String[]> map = new LinkedHashMap<>();
+                    this.parameters.forEach((name, value) -> map.put(name, new String[] { value }));
+                    return map;
                 case "getAttribute":
                     return this.attributes.get(args[0]);
                 case "setAttribute":

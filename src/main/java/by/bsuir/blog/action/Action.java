@@ -25,6 +25,8 @@ public interface Action {
     String COMMENT_ID = "commentId";
     /** The page to come back to after logging in, on the log-in link (checked by {@code AccessControl.safeTarget}) */
     String TARGET_PARAM = "target";
+    /** The number of the page of a post list, from 1 ({@link #pageParameter}) */
+    String PAGE_PARAM = "page";
 
     String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException;
 
@@ -53,6 +55,24 @@ public interface Action {
         try {
             long id = value == null ? 0 : Long.parseLong(value.trim());
             return id > 0 ? id : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * The page number in {@link #PAGE_PARAM}: 1 if the parameter is missing or empty (the first page
+     * has no number in its address), 0 if it is not a positive number, which the list actions answer
+     * with {@link #notFound} like a page past the last
+     */
+    static int pageParameter(HttpServletRequest request) {
+        String value = request.getParameter(PAGE_PARAM);
+        if (value == null || value.trim().isEmpty()) {
+            return 1;
+        }
+        try {
+            int page = Integer.parseInt(value.trim());
+            return page > 0 ? page : 0;
         } catch (NumberFormatException e) {
             return 0;
         }

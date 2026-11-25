@@ -1,0 +1,13 @@
+<%-- The newer and older links under a list of posts; postPage is the dto.Page the action set. The
+     links keep the list's other parameters (blog:pageUrl). Nothing when the list fits on one page. --%>
+<c:if test="${not empty postPage and postPage.count > 1}">
+    <nav class="pagination">
+        <c:if test="${postPage.newer}">
+            <a href="<c:out value='${blog:pageUrl(pageContext.request, postPage.number - 1)}' />" class="pagination-link" rel="prev"><fmt:message key="blog.newer" /></a>
+        </c:if>
+        <span class="pagination-info"><fmt:message key="blog.pageof"><fmt:param value="${postPage.number}" /><fmt:param value="${postPage.count}" /></fmt:message></span>
+        <c:if test="${postPage.older}">
+            <a href="<c:out value='${blog:pageUrl(pageContext.request, postPage.number + 1)}' />" class="pagination-link" rel="next"><fmt:message key="blog.older" /></a>
+        </c:if>
+    </nav>
+</c:if>

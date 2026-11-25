@@ -1,14 +1,19 @@
 package by.bsuir.blog.repository.impl;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
 import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
 import by.bsuir.blog.mapper.EntityManager;
 import by.bsuir.blog.mapper.Metadata;
+import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
 import by.bsuir.blog.repository.AbstractBaseRepository;
@@ -19,8 +24,11 @@ public class TagRepositoryImpl
         extends AbstractBaseRepository<Tag>
         implements TagRepository {
 
+    private final Table postTagTable;
+
     public TagRepositoryImpl(EntityManager entityManager, Metadata metadata) {
         super(entityManager, metadata, Tag.class);
+        this.postTagTable = metadata.entityTable(PostTagRow.class);
     }
 
     @Override
@@ -30,6 +38,21 @@ public class TagRepositoryImpl
                     "SELECT " + QueryUtils.cols(this.table)
                             + " FROM tag JOIN post_tag ON tag.t_id=post_tag.pt_t_id WHERE post_tag.pt_p_id=?;",
                     postId, this.table).getResultList();
+        } catch (MapperException e) {
+            throw new TagRepositoryException(e);
+        }
+    }
+
+    @Override
+    public List<PostTagRow> getByPostIds(Collection<Long> postIds) throws TagRepositoryException {
+        if (postIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        String marks = String.join(",", Collections.nCopies(postIds.size(), "?"));
+        try {
+            return this.entityManager.<PostTagRow>createQuery("SELECT pt_p_id, t_title FROM post_tag"
+                    + " JOIN tag ON t_id = pt_t_id WHERE pt_p_id IN (" + marks + ") ORDER BY pt_p_id, pt_t_id;",
+                    new ArrayList<Object>(postIds), this.postTagTable).getResultList();
         } catch (MapperException e) {
             throw new TagRepositoryException(e);
         }

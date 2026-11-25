@@ -91,7 +91,7 @@ class PostServiceImplIT {
         assertEquals(Arrays.asList("Java", "Kotlin"), stored.getTags());
         assertNotNull(stored.getPublishedAt());
         assertEquals(tagCount + 1, this.db.count(COUNT_TAGS));
-        assertTrue(service().getLatestPost().get(0).getSlug().equals("pools"));
+        assertTrue(service().getLatestPost(1).get().getItems().get(0).getSlug().equals("pools"));
     }
 
     @Test
@@ -212,6 +212,48 @@ class PostServiceImplIT {
 
         assertThrows(ValidationException.class, () -> service().update(post));
         assertTrue(service().getBySlug("599503").isPresent());
+    }
+
+    @Test
+    void testEveryListPageCostsThreeStatementsWhateverItsSize() throws Exception {
+        // 26 published posts by writer in develop with two tags each, 4 of them seeded
+        for (int i = 1; i <= 22; i++) {
+            service().save(post("page-" + i, "Java", "Tag " + i));
+        }
+        PostService service = service();
+        this.db.statements();
+
+        // the count, one join for the posts with their authors and categories, one IN query for the tags
+        assertEquals(10, service.getLatestPost(1).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(6, service.getLatestPost(3).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(10, service.getCategoryPost("develop", 2).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(3, service.getTagPost("Java", 3).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(10, service.getUserPost("writer", 1).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(3, service.getPublishedUserPost("writer", 3).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        // a page past the last costs only the count
+        assertTrue(!service.getLatestPost(4).isPresent());
+        assertEquals(1, this.db.statements());
+    }
+
+    @Test
+    void testListedPostsCarryTheirAuthorCategoryAndOwnTags() throws Exception {
+        service().save(post("tagged", "Java", "Kotlin"));
+
+        java.util.List<Post> page = service().getLatestPost(1).get().getItems();
+
+        assertEquals("tagged", page.get(0).getSlug());
+        assertEquals("writer", page.get(0).getUserLogin());
+        assertEquals("develop", page.get(0).getCategory().getSlug());
+        assertEquals(Arrays.asList("Java", "Kotlin"), page.get(0).getTags());
+        assertEquals("designer", page.get(1).getUserLogin());
+        assertEquals(Arrays.asList("Web design", "Graphic design"), page.get(1).getTags());
+        assertEquals(Arrays.asList("Java"), page.get(4).getTags());
     }
 
 }

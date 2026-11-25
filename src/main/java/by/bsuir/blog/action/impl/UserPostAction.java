@@ -1,6 +1,5 @@
 package by.bsuir.blog.action.impl;
 
-import java.util.List;
 import java.util.Optional;
 
 import javax.servlet.http.HttpServletRequest;
@@ -9,6 +8,7 @@ import javax.servlet.http.HttpServletResponse;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.security.SessionUser;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.PostService;
@@ -17,6 +17,7 @@ import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
+/** The "Posts" tab of a user page, a page at a time; an unknown user and a page that does not exist are 404 */
 public class UserPostAction
         implements Action {
 
@@ -36,25 +37,30 @@ public class UserPostAction
         String userLogin = (String) request.getParameter(USER_LOGIN);
 
         Optional<User> user;
-        List<Post> posts;
+        Optional<Page<Post>> page;
+        int number = Action.pageParameter(request);
 
         try {
             user = this.userService.getByLogin(userLogin);
             if (!user.isPresent())
                 return Action.notFound(response);
 
+            // the author sees their drafts too
             if (user.get().getLogin().equals(login))
-                posts = this.postService.getUserPost(login);
+                page = this.postService.getUserPost(login, number);
             else
-                posts = this.postService.getPublishedUserPost(userLogin);
+                page = this.postService.getPublishedUserPost(userLogin, number);
         } catch (ValidationException e) {
             return Action.notFound(response);
         } catch (UserServiceException | PostServiceException e) {
             throw new ActionException(e);
         }
 
+        if (!page.isPresent()) {
+            return Action.notFound(response);
+        }
         request.setAttribute("user", user.get());
-        request.setAttribute("posts", posts);
+        PostList.show(request, page.get());
         return "/WEB-INF/pages/userPost.jsp";
     }
 

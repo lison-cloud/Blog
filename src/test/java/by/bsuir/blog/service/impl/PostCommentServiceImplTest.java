@@ -20,6 +20,7 @@ import by.bsuir.blog.repository.FakeCategoryRepository;
 import by.bsuir.blog.repository.FakePostCommentRepository;
 import by.bsuir.blog.repository.FakePostRepository;
 import by.bsuir.blog.repository.FakeTagRepository;
+import by.bsuir.blog.repository.FakeUserRepository;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -27,7 +28,7 @@ import by.bsuir.blog.service.exception.ValidationException;
 class PostCommentServiceImplTest {
 
     private final FakePostCommentRepository comments = new FakePostCommentRepository();
-    private final FakePostRepository posts = new FakePostRepository(new FakeCategoryRepository(),
+    private final FakePostRepository posts = new FakePostRepository(new FakeUserRepository(), new FakeCategoryRepository(),
             new FakeTagRepository(), this.comments);
 
     private final PostCommentService service = new PostCommentServiceImpl(this.posts, this.comments);

@@ -1,10 +1,13 @@
 package by.bsuir.blog.action.impl;
 
+import java.lang.reflect.Proxy;
 import java.sql.Timestamp;
+import java.util.Optional;
 
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpSession;
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.User;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.UserEntity;
@@ -18,6 +21,7 @@ import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
@@ -32,8 +36,8 @@ final class ActionFixture {
     final FakeCategoryRepository categories = new FakeCategoryRepository();
     final FakeTagRepository tags = new FakeTagRepository();
     final FakePostCommentRepository comments = new FakePostCommentRepository();
-    final FakePostRepository posts = new FakePostRepository(this.categories, this.tags, this.comments);
     final FakeUserRepository users = new FakeUserRepository();
+    final FakePostRepository posts = new FakePostRepository(this.users, this.categories, this.tags, this.comments);
 
     final PostCommentService postCommentService = new PostCommentServiceImpl(this.posts, this.comments);
     final PostService postService = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
@@ -99,6 +103,23 @@ final class ActionFixture {
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
         return this.comments.insert(comment);
+    }
+
+    /** A user service that knows the fixture's logins and answers nothing but {@code getByLogin} */
+    static UserService userService() {
+        return (UserService) Proxy.newProxyInstance(ActionFixture.class.getClassLoader(),
+                new Class<?>[] { UserService.class }, (proxy, method, args) -> {
+                    if ("getByLogin".equals(method.getName())) {
+                        String login = (String) args[0];
+                        if (!login.matches("anna|boris|carl|admin")) {
+                            return Optional.empty();
+                        }
+                        User user = new User();
+                        user.setLogin(login);
+                        return Optional.of(user);
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
     }
 
     /** A request of this method by this user, who passed the controller's checks */

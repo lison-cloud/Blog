@@ -10,11 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Timestamp;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.entities.PostCommentEntity;
@@ -36,8 +38,9 @@ class PostServiceImplTest {
     private final FakeCategoryRepository categories = new FakeCategoryRepository();
     private final FakeTagRepository tags = new FakeTagRepository();
     private final FakePostCommentRepository comments = new FakePostCommentRepository();
-    private final FakePostRepository posts = new FakePostRepository(this.categories, this.tags, this.comments);
     private final FakeUserRepository users = new FakeUserRepository();
+    private final FakePostRepository posts = new FakePostRepository(this.users, this.categories, this.tags,
+            this.comments);
 
     private final FakeTransactions transactions = new FakeTransactions();
 
@@ -92,6 +95,12 @@ class PostServiceImplTest {
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
         return this.comments.insert(comment);
+    }
+
+    /** The posts of a page that must exist */
+    private static List<Post> items(Optional<Page<Post>> page) {
+        assertTrue(page.isPresent(), "no such page");
+        return page.get().getItems();
     }
 
     private static List<String> slugs(List<Post> posts) {
@@ -290,14 +299,14 @@ class PostServiceImplTest {
     void testLatestPostsArePublishedOnlyNewestFirst() throws Exception {
         seedFeed();
 
-        assertEquals(Arrays.asList("newest", "middle", "old"), slugs(this.service.getLatestPost()));
+        assertEquals(Arrays.asList("newest", "middle", "old"), slugs(items(this.service.getLatestPost(1))));
     }
 
     @Test
     void testListedPostsCarryAuthorCategoryAndTags() throws Exception {
         seedFeed();
 
-        Post newest = this.service.getLatestPost().get(0);
+        Post newest = items(this.service.getLatestPost(1)).get(0);
 
         assertEquals("boris", newest.getUserLogin());
         assertEquals("java", newest.getCategory().getSlug());
@@ -308,18 +317,18 @@ class PostServiceImplTest {
     void testTagPostsArePublishedOnlyNewestFirst() throws Exception {
         seedFeed();
 
-        assertEquals(Arrays.asList("newest", "middle"), slugs(this.service.getTagPost("jdbc")));
-        assertEquals(Arrays.asList("newest", "old"), slugs(this.service.getTagPost("java")));
-        assertTrue(this.service.getTagPost("no-such-tag").isEmpty());
+        assertEquals(Arrays.asList("newest", "middle"), slugs(items(this.service.getTagPost("jdbc", 1))));
+        assertEquals(Arrays.asList("newest", "old"), slugs(items(this.service.getTagPost("java", 1))));
+        assertTrue(items(this.service.getTagPost("no-such-tag", 1)).isEmpty());
     }
 
     @Test
     void testCategoryPostsArePublishedOnlyNewestFirst() throws Exception {
         seedFeed();
 
-        assertEquals(Arrays.asList("newest", "old"), slugs(this.service.getCategoryPost("java")));
-        assertEquals(Arrays.asList("middle"), slugs(this.service.getCategoryPost("life")));
-        assertTrue(this.service.getCategoryPost("no-such-category").isEmpty());
+        assertEquals(Arrays.asList("newest", "old"), slugs(items(this.service.getCategoryPost("java", 1))));
+        assertEquals(Arrays.asList("middle"), slugs(items(this.service.getCategoryPost("life", 1))));
+        assertTrue(items(this.service.getCategoryPost("no-such-category", 1)).isEmpty());
     }
 
     @Test
@@ -327,26 +336,28 @@ class PostServiceImplTest {
         seedFeed();
 
         // drafts are ordered by creation date, published posts by publication date
-        assertEquals(Arrays.asList("anna-draft", "middle", "old"), slugs(this.service.getUserPost("anna")));
-        assertEquals(Arrays.asList("newest", "boris-draft"), slugs(this.service.getUserPost("boris")));
+        assertEquals(Arrays.asList("anna-draft", "middle", "old"),
+                slugs(items(this.service.getUserPost("anna", 1))));
+        assertEquals(Arrays.asList("newest", "boris-draft"), slugs(items(this.service.getUserPost("boris", 1))));
     }
 
     @Test
     void testPublishedUserPostsForOtherReadersLeaveOutDrafts() throws Exception {
         seedFeed();
 
-        assertEquals(Arrays.asList("middle", "old"), slugs(this.service.getPublishedUserPost("anna")));
-        assertEquals(Arrays.asList("newest"), slugs(this.service.getPublishedUserPost("boris")));
+        assertEquals(Arrays.asList("middle", "old"), slugs(items(this.service.getPublishedUserPost("anna", 1))));
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getPublishedUserPost("boris", 1))));
     }
 
     @Test
     void testNoListShowsADraftToAnyoneButItsAuthor() throws Exception {
         seedFeed();
 
-        for (List<Post> list : Arrays.asList(this.service.getLatestPost(), this.service.getTagPost("java"),
-                this.service.getTagPost("jdbc"), this.service.getCategoryPost("java"),
-                this.service.getCategoryPost("life"), this.service.getPublishedUserPost("anna"),
-                this.service.getPublishedUserPost("boris"))) {
+        for (List<Post> list : Arrays.asList(items(this.service.getLatestPost(1)),
+                items(this.service.getTagPost("java", 1)), items(this.service.getTagPost("jdbc", 1)),
+                items(this.service.getCategoryPost("java", 1)),
+                items(this.service.getCategoryPost("life", 1)), items(this.service.getPublishedUserPost("anna", 1)),
+                items(this.service.getPublishedUserPost("boris", 1)))) {
             assertTrue(list.stream().allMatch(Post::isPublished), slugs(list).toString());
         }
     }
@@ -439,7 +450,7 @@ class PostServiceImplTest {
         PostEntity published = this.posts.getBySlug("anna-draft").get();
         assertTrue(published.isPublished());
         assertNotNull(published.getPublishedAt());
-        assertEquals("anna-draft", slugs(this.service.getLatestPost()).get(0));
+        assertEquals("anna-draft", slugs(items(this.service.getLatestPost(1))).get(0));
 
         Post back = edited("anna-draft");
         back.setPublished(false);
@@ -512,8 +523,109 @@ class PostServiceImplTest {
         seedFeed();
 
         // these threw NoSuchElementException from Optional.get()
-        assertTrue(this.service.getUserPost("nobody").isEmpty());
-        assertTrue(this.service.getPublishedUserPost("nobody").isEmpty());
+        assertTrue(items(this.service.getUserPost("nobody", 1)).isEmpty());
+        assertTrue(items(this.service.getPublishedUserPost("nobody", 1)).isEmpty());
+    }
+
+    /** {@code count} published posts by anna in java, tagged "java", one a day from 2026-01-01, then one draft */
+    private void seedMany(int count) throws Exception {
+        for (int i = 1; i <= count; i++) {
+            String day = Timestamp.valueOf("2026-01-01 10:00:00").toLocalDateTime().plusDays(i - 1).toString()
+                    .replace('T', ' ') + ":00";
+            post("p" + i, this.anna, this.java, day, day, "java");
+        }
+        post("draft", this.anna, this.java, "2026-12-01 10:00:00", null, "java");
+    }
+
+    @Test
+    void testPagesSplitTheListNewestFirstWithoutRepeatsOrGaps() throws Exception {
+        seedMany(25);
+
+        Page<Post> first = this.service.getLatestPost(1).get();
+        Page<Post> third = this.service.getLatestPost(3).get();
+
+        assertEquals(10, first.getItems().size());
+        assertEquals("p25", first.getItems().get(0).getSlug());
+        assertEquals(25, first.getTotal());
+        assertEquals(3, first.getCount());
+        assertFalse(first.isNewer());
+        assertTrue(first.isOlder());
+        assertEquals(Arrays.asList("p5", "p4", "p3", "p2", "p1"), slugs(third.getItems()));
+        assertTrue(third.isNewer());
+        assertFalse(third.isOlder());
+
+        List<String> all = new java.util.ArrayList<>();
+        for (int page = 1; page <= 3; page++) {
+            all.addAll(slugs(items(this.service.getLatestPost(page))));
+        }
+        assertEquals(25, all.stream().distinct().count());
+    }
+
+    @Test
+    void testPostsWithTheSameDateArePagedByIdNewestFirst() throws Exception {
+        for (int i = 1; i <= 12; i++) {
+            post("same" + i, this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        }
+
+        assertEquals("same12", items(this.service.getLatestPost(1)).get(0).getSlug());
+        assertEquals(Arrays.asList("same2", "same1"), slugs(items(this.service.getLatestPost(2))));
+    }
+
+    @Test
+    void testAPageOutsideTheListIsEmpty() throws Exception {
+        seedMany(20);
+
+        assertTrue(this.service.getLatestPost(2).isPresent());
+        assertFalse(this.service.getLatestPost(3).isPresent());
+        assertFalse(this.service.getLatestPost(0).isPresent());
+        assertFalse(this.service.getLatestPost(-1).isPresent());
+        assertFalse(this.service.getTagPost("java", 3).isPresent());
+        assertFalse(this.service.getCategoryPost("java", 3).isPresent());
+        assertFalse(this.service.getPublishedUserPost("anna", 3).isPresent());
+        // anna's own list has her draft too, the 21st post, so a third page
+        assertEquals(Arrays.asList("p1"), slugs(items(this.service.getUserPost("anna", 3))));
+    }
+
+    @Test
+    void testAnEmptyListHasOneEmptyPageAndNoSecond() throws Exception {
+        Page<Post> page = this.service.getLatestPost(1).get();
+
+        assertTrue(page.getItems().isEmpty());
+        assertEquals(1, page.getCount());
+        assertFalse(page.isOlder());
+        assertFalse(this.service.getLatestPost(2).isPresent());
+    }
+
+    @Test
+    void testAPageCostsACountAPageAndATagQueryWhateverItsSize() throws Exception {
+        seedMany(25);
+
+        this.service.getLatestPost(1);
+        assertEquals(1, this.posts.countQueries);
+        assertEquals(1, this.posts.pageQueries);
+        assertEquals(1, this.tags.postIdsQueries);
+
+        this.service.getCategoryPost("java", 3);
+        assertEquals(2, this.posts.countQueries);
+        assertEquals(2, this.posts.pageQueries);
+        assertEquals(2, this.tags.postIdsQueries);
+
+        // a page that does not exist stops after the count
+        this.service.getTagPost("java", 4);
+        assertEquals(3, this.posts.countQueries);
+        assertEquals(2, this.posts.pageQueries);
+        assertEquals(2, this.tags.postIdsQueries);
+    }
+
+    @Test
+    void testListedPostsGetTheirOwnTagsInCreationOrder() throws Exception {
+        seedFeed();
+
+        List<Post> java = items(this.service.getTagPost("java", 1));
+
+        assertEquals(Arrays.asList("java", "jdbc"), java.get(0).getTags());
+        assertEquals(Arrays.asList("java"), java.get(1).getTags());
+        assertEquals(Arrays.asList("jdbc"), items(this.service.getCategoryPost("life", 1)).get(0).getTags());
     }
 
 }

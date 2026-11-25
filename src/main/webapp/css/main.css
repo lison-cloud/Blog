@@ -376,3 +376,29 @@ div.comment-post {
     padding: 5px 10px;
     background-color: #ffffff;
 }
+
+/* the newer and older links under a list of posts */
+nav.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 20px 0;
+}
+
+nav.pagination a.pagination-link {
+    padding: 5px 10px;
+    border: 1px solid #00f0ee;
+    border-radius: 5px;
+}
+
+nav.pagination a.pagination-link:hover {
+    color: #ffffff;
+    background-color: #00f0ee;
+}
+
+nav.pagination span.pagination-info {
+    flex: 1;
+    text-align: center;
+    color: #909090;
+}

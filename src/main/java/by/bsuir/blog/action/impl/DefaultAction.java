@@ -1,16 +1,18 @@
 package by.bsuir.blog.action.impl;
 
-import java.util.List;
+import java.util.Optional;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 
+/** The feed: a page of the published posts, newest first; a page that does not exist is 404 */
 public class DefaultAction
         implements Action {
 
@@ -22,13 +24,16 @@ public class DefaultAction
 
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
-        List<Post> posts;
+        Optional<Page<Post>> page;
         try {
-            posts = this.postService.getLatestPost();
+            page = this.postService.getLatestPost(Action.pageParameter(request));
         } catch (PostServiceException e) {
             throw new ActionException("Can't get posts", e);
         }
-        request.setAttribute("posts", posts);
+        if (!page.isPresent()) {
+            return Action.notFound(response);
+        }
+        PostList.show(request, page.get());
         return "/WEB-INF/pages/main.jsp";
     }
 

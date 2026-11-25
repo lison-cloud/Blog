@@ -1,8 +1,8 @@
 package by.bsuir.blog.repository;
 
-import java.sql.Timestamp;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -10,30 +10,33 @@ import java.util.stream.Collectors;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
 
 /**
  * The {@code post} table in memory. Its queries filter and order as the SQL in
- * {@code PostRepositoryImpl} does, joining the fake category, tag and comment tables it is given.
+ * {@code PostRepositoryImpl} does, joining the fake user, category, tag and comment tables it is given.
  */
 public final class FakePostRepository
         extends FakeBaseRepository<PostEntity>
         implements PostRepository {
 
-    /** ORDER BY p_publishedAt DESC; MySQL sorts NULL last in descending order */
-    private static final Comparator<PostEntity> NEWEST_PUBLISHED_FIRST = Comparator
-            .comparing(PostEntity::getPublishedAt, Comparator.nullsLast(Comparator.<Timestamp>reverseOrder()));
-
     /** ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC */
     private static final Comparator<PostEntity> NEWEST_FIRST = Comparator.comparing(
             p -> p.getPublishedAt() != null ? p.getPublishedAt() : p.getCreatedAt(), Comparator.reverseOrder());
 
+    /** ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC */
+    private static final Comparator<PostEntity> NEWEST_FIRST_THEN_ID = NEWEST_FIRST
+            .thenComparing(PostEntity::getId, Comparator.reverseOrder());
+
+    private final FakeUserRepository users;
     private final FakeCategoryRepository categories;
     private final FakeTagRepository tags;
     private final FakePostCommentRepository comments;
 
-    public FakePostRepository(FakeCategoryRepository categories, FakeTagRepository tags,
+    public FakePostRepository(FakeUserRepository users, FakeCategoryRepository categories, FakeTagRepository tags,
             FakePostCommentRepository comments) {
+        this.users = users;
         this.categories = categories;
         this.tags = tags;
         this.comments = comments;
@@ -49,10 +52,6 @@ public final class FakePostRepository
         row.setId(id);
     }
 
-    private List<PostEntity> published(Predicate<PostEntity> condition, Comparator<PostEntity> order) {
-        return where(condition.and(PostEntity::isPublished)).stream().sorted(order).collect(Collectors.toList());
-    }
-
     @Override
     public Optional<PostEntity> getByTitle(String title) throws PostRepositoryException {
         // utf8mb4_unicode_ci compares without case
@@ -64,11 +63,6 @@ public final class FakePostRepository
         return first(p -> p.getSlug().equalsIgnoreCase(slug));
     }
 
-    @Override
-    public List<PostEntity> getLatestPost() throws PostRepositoryException {
-        return published(p -> true, NEWEST_PUBLISHED_FIRST);
-    }
-
     /** Each post the user commented on once, newest first, as the real query's IN subquery gives them */
     @Override
     public List<PostEntity> getPostWithUserComment(String login) throws PostRepositoryException {
@@ -78,28 +72,83 @@ public final class FakePostRepository
     }
 
     @Override
-    public List<PostEntity> getByTag(String tag) throws PostRepositoryException {
-        List<Long> tagged = this.tags.postIdsTagged(tag);
-        return published(p -> tagged.contains(p.getId()), NEWEST_PUBLISHED_FIRST);
-    }
-
-    @Override
     public List<PostEntity> getByUserId(Object userId) throws PostRepositoryException {
         long user = ((Number) userId).longValue();
         return where(p -> p.getUserId() == user).stream().sorted(NEWEST_FIRST).collect(Collectors.toList());
     }
 
+    /** Counts the calls of {@link #getPage} and {@link #count}, for tests of how many queries a page costs */
+    public int pageQueries;
+    public int countQueries;
+
     @Override
-    public List<PostEntity> getPublishedByUserId(Object userId) throws PostRepositoryException {
-        long user = ((Number) userId).longValue();
-        return published(p -> p.getUserId() == user, NEWEST_PUBLISHED_FIRST);
+    public List<PostRow> getPage(PostFilter filter, long offset, int limit) throws PostRepositoryException {
+        this.pageQueries++;
+        return matching(filter).stream().sorted(NEWEST_FIRST_THEN_ID).skip(offset).limit(limit).map(this::row)
+                .collect(Collectors.toList());
     }
 
     @Override
-    public List<PostEntity> getByCategorySlug(String categorySlug) throws PostRepositoryException {
-        List<Long> categoryIds = this.categories.rows().stream().filter(c -> c.getSlug().equalsIgnoreCase(categorySlug))
-                .map(Category::getId).collect(Collectors.toList());
-        return published(p -> categoryIds.contains(p.getCategoryId()), NEWEST_PUBLISHED_FIRST);
+    public long count(PostFilter filter) throws PostRepositoryException {
+        this.countQueries++;
+        return matching(filter).size();
+    }
+
+    /** The WHERE clause of PostRepositoryImpl.getPage, joining the fake user, category and tag tables */
+    private List<PostEntity> matching(PostFilter filter) {
+        Predicate<PostEntity> condition = p -> true;
+        if (filter.isPublishedOnly()) {
+            condition = condition.and(p -> p.isPublished() || p.getUserId() == filter.getOwnerId());
+        }
+        if (filter.getAuthorLogin() != null) {
+            condition = condition.and(p -> loginOf(p).equalsIgnoreCase(filter.getAuthorLogin()));
+        }
+        if (filter.getCategorySlug() != null) {
+            condition = condition.and(p -> categoryOf(p).getSlug().equalsIgnoreCase(filter.getCategorySlug()));
+        }
+        if (filter.getTagTitle() != null) {
+            List<Long> tagged = this.tags.postIdsTagged(filter.getTagTitle());
+            condition = condition.and(p -> tagged.contains(p.getId()));
+        }
+        if (filter.getText() != null) {
+            // LIKE '%text%' under utf8mb4_unicode_ci: a substring, ignoring case
+            String text = filter.getText().toLowerCase(Locale.ROOT);
+            condition = condition.and(p -> p.getTitle().toLowerCase(Locale.ROOT).contains(text)
+                    || (p.getContent() != null && p.getContent().toLowerCase(Locale.ROOT).contains(text)));
+        }
+        return where(condition);
+    }
+
+    private String loginOf(PostEntity post) {
+        return this.users.rows().stream().filter(u -> u.getId() == post.getUserId()).findFirst()
+                .orElseThrow(() -> new IllegalStateException("no user " + post.getUserId())).getLogin();
+    }
+
+    private Category categoryOf(PostEntity post) {
+        return this.categories.rows().stream().filter(c -> c.getId() == post.getCategoryId()).findFirst()
+                .orElseThrow(() -> new IllegalStateException("no category " + post.getCategoryId()));
+    }
+
+    /** The post as the join reads it, with its content cut to LIST_CONTENT_LENGTH */
+    private PostRow row(PostEntity post) {
+        PostRow row = new PostRow();
+        row.setId(post.getId());
+        row.setUserId(post.getUserId());
+        row.setCategoryId(post.getCategoryId());
+        row.setTitle(post.getTitle());
+        row.setSlug(post.getSlug());
+        row.setPublished(post.isPublished());
+        String content = post.getContent();
+        row.setContent(content == null || content.length() <= LIST_CONTENT_LENGTH ? content
+                : content.substring(0, LIST_CONTENT_LENGTH));
+        row.setCreatedAt(post.getCreatedAt());
+        row.setUpdatedAt(post.getUpdatedAt());
+        row.setPublishedAt(post.getPublishedAt());
+        row.setUserLogin(loginOf(post));
+        Category category = categoryOf(post);
+        row.setCategoryTitle(category.getTitle());
+        row.setCategorySlug(category.getSlug());
+        return row;
     }
 
 }

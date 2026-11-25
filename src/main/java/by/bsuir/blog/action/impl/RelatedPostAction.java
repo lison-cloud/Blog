@@ -1,12 +1,13 @@
 package by.bsuir.blog.action.impl;
 
-import java.util.List;
+import java.util.Optional;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostService;
@@ -14,6 +15,10 @@ import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
+/**
+ * A page of the published posts in a category ({@code category}, a slug) or with a tag ({@code tag}, a
+ * title): an unknown category or tag, both or neither, and a page that does not exist are 404
+ */
 public class RelatedPostAction
         implements Action {
 
@@ -33,16 +38,17 @@ public class RelatedPostAction
         String categoryTitle = (String) request.getParameter(CATEGORY_SLUG);
         String tagTitle = (String) request.getParameter(TAG_TITLE);
 
-        List<Post> posts;
+        int number = Action.pageParameter(request);
+        Optional<Page<Post>> page;
         try {
             if (categoryTitle == null || categoryTitle.length() == 0) {
                 if (!this.tagService.getByTitle(tagTitle).isPresent())
                     return Action.notFound(response);
-                posts = this.postService.getTagPost(tagTitle);
+                page = this.postService.getTagPost(tagTitle, number);
             } else if (tagTitle == null || tagTitle.length() == 0) {
                 if (!this.categoryService.getBySlug(categoryTitle).isPresent())
                     return Action.notFound(response);
-                posts = this.postService.getCategoryPost(categoryTitle);
+                page = this.postService.getCategoryPost(categoryTitle, number);
             } else {
                 return Action.notFound(response);
             }
@@ -51,7 +57,10 @@ public class RelatedPostAction
         } catch (ServiceException e) {
             throw new ActionException(e);
         }
-        request.setAttribute("posts", posts);
+        if (!page.isPresent()) {
+            return Action.notFound(response);
+        }
+        PostList.show(request, page.get());
         return "/WEB-INF/pages/main.jsp";
     }
 

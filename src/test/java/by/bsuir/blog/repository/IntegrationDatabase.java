@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -14,6 +16,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.EntityManager;
@@ -46,9 +49,12 @@ public final class IntegrationDatabase
     private final ConnectionPool pool;
     private final EntityManagerFactory entityManagerFactory;
     private final Metadata metadata = new BlogMetadata();
+    /** Statements prepared on the pool's connections, for {@link #statements()} */
+    private final AtomicInteger statements;
 
-    private IntegrationDatabase(ConnectionPool pool) {
+    private IntegrationDatabase(ConnectionPool pool, AtomicInteger statements) {
         this.pool = pool;
+        this.statements = statements;
         this.entityManagerFactory = new EntityManagerFactoryImpl(pool);
     }
 
@@ -68,9 +74,40 @@ public final class IntegrationDatabase
             settings.load(in);
         }
         String url = settings.getProperty("url").replace("//localhost:3306/", "//" + HOST + ":" + port() + "/");
-        return new IntegrationDatabase(new ConnectionPoolImpl(
-                new ConnectionFactoryImpl(url, settings.getProperty("username"), settings.getProperty("password")),
-                0, 4, true, 5000, 2, 0));
+        ConnectionFactoryImpl factory = new ConnectionFactoryImpl(url, settings.getProperty("username"),
+                settings.getProperty("password"));
+        AtomicInteger statements = new AtomicInteger();
+        return new IntegrationDatabase(new ConnectionPoolImpl(() -> counting(factory.connect(), statements),
+                0, 4, true, 5000, 2, 0), statements);
+    }
+
+    /**
+     * The connection, which adds one to {@code statements} for every statement prepared or created on
+     * it, the way the application sends each query to the server; everything else goes to the
+     * connection unchanged
+     */
+    private static Connection counting(Connection connection, AtomicInteger statements) {
+        return (Connection) Proxy.newProxyInstance(IntegrationDatabase.class.getClassLoader(),
+                new Class<?>[] { Connection.class }, (proxy, method, args) -> {
+                    String name = method.getName();
+                    if (name.equals("prepareStatement") || name.equals("createStatement")
+                            || name.equals("prepareCall")) {
+                        statements.incrementAndGet();
+                    }
+                    try {
+                        return method.invoke(connection, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+    }
+
+    /**
+     * How many statements the application has sent through the pool since the last call (or since the
+     * pool was opened), not counting the pool's own validity checks
+     */
+    public int statements() {
+        return this.statements.getAndSet(0);
     }
 
     private static int port() {

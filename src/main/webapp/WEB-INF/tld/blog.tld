@@ -45,4 +45,16 @@
         </function-signature>
     </function>
 
+    <function>
+        <description>
+            The address of another page of the list the request shows: the request's parameters
+            without the page number, then page=N (left out for page 1). Print it with c:out.
+        </description>
+        <name>pageUrl</name>
+        <function-class>by.bsuir.blog.view.Pagination</function-class>
+        <function-signature>
+            java.lang.String url(javax.servlet.http.HttpServletRequest,int)
+        </function-signature>
+    </function>
+
 </taglib>
