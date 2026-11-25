@@ -57,6 +57,13 @@
                                     <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
                                     <input type="submit" value="<fmt:message key='blog.admin.resetpassword' />">
                                 </form>
+                                <%-- offered for everyone: for a user with content the refusal explains what to do --%>
+                                <form action="<c:url value=''><c:param name='action' value='deleteUser' /></c:url>" method="post">
+                                    <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                                    <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
+                                    <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
+                                    <input type="submit" value="<fmt:message key='blog.delete' />">
+                                </form>
                             </c:if>
                         </td>
                     </tr>

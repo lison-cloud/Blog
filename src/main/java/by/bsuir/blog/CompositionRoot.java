@@ -23,6 +23,7 @@ import by.bsuir.blog.action.impl.ChangeRoleAction;
 import by.bsuir.blog.action.impl.DefaultAction;
 import by.bsuir.blog.action.impl.DeleteCommentAction;
 import by.bsuir.blog.action.impl.DeletePostAction;
+import by.bsuir.blog.action.impl.DeleteUserAction;
 import by.bsuir.blog.action.impl.EditPostAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
@@ -171,6 +172,7 @@ public final class CompositionRoot {
         // the admin area
         register(actions, "adminusers", get(ADMIN), new AdminUsersAction(userService));
         register(actions, "changerole", post(ADMIN), new ChangeRoleAction(userService));
+        register(actions, "deleteuser", post(ADMIN), new DeleteUserAction(userService));
         register(actions, "resetpassword", post(ADMIN),
                 new ResetPasswordAction(userService, new PasswordGenerator(new SecureRandom())));
 
