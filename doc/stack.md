@@ -54,7 +54,7 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 - **Persistence:** plain JDBC behind a hand-written pool, with the MySQL driver loaded by class name: Connector/J 8.0.16 on develop, 26.10.0 since phase 2 (de8d0db).
   - The schema is MySQL-dialect DDL; its character set was `utf8` (utf8mb3) on develop and is `utf8mb4` since phase 1 (e28a6a4).
 - **Libraries:** jBCrypt (2 methods used on develop, 3 since phase 1 added `hashpw`), commons-lang3 (1 method, called only from a TLD function; since phase 5 from `view.Markdown`) and, since develop, Log4j 2 for logging. Phase 5 part 1 added commonmark-java 0.21.0 for Markdown in posts (`doc/dependencies.md` §11).
-- **Front end:** server-rendered HTML5 and two CSS files, with no JavaScript. Google Fonts is loaded from Google at runtime.
+- **Front end:** server-rendered HTML5 and two CSS files, with no JavaScript. Google Fonts was loaded from Google at runtime until phase 5; since phase 5 part 3 the font is served by the application and no page makes a third-party request (§2.5).
 - **Build and deploy on develop:** Maven with `war` packaging.
   - Only `tomcat7-maven-plugin` 2.2 is declared; it deploys through Tomcat's manager text interface.
   - All core plugins are left at Maven's defaults.
@@ -261,6 +261,11 @@ Phase 1 added two measures in the application code: the session id is changed on
   - It preconnects to `fonts.googleapis.com` and `fonts.gstatic.com` and loads the Roboto Slab family from Google Fonts.
   - This is the only third-party request. Without network access, the CSS falls back to `serif`.
 - **JavaScript:** none. There are no `<script>` elements and no inline event handlers [P].
+- **Phase 5 part 3 (211df43..73269a3)** [P, O]:
+  - **HTML.** Every page starts its `<head>` with `fragment/head.jspf`: `<meta charset="UTF-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`, the localised title, the stylesheets and the feed link. The skeleton is skip link, `header`, `nav`, `main id="main"`, `footer` (log-in and sign-up: skip link and `main`); disclosures are `<details>`/`<summary>`; state is exposed with `aria-current`, `aria-invalid`, `aria-describedby` and `role="alert"`.
+  - **CSS.** `main.css` (about 1,000 lines) is mobile first with one breakpoint (`min-width: 48em`), custom properties for every colour (with their computed contrast ratios in its header comment), flexbox, `:focus-visible`, `:has()` (the navbar's "Menu" collapse; without it the items show), `overflow-wrap: anywhere`, `position: sticky` on wide screens and two `@font-face` rules; `login.css` adds the log-in card. No inline styles are left. Checked in Chromium only (Playwright 1.65.1) at 360 and 1280 px.
+  - **Font.** Roboto Slab 2.002 (Apache License 2.0), weights 400 and 600, WOFF2 subset to Latin and Cyrillic, served from `fonts/roboto-slab/` with `font-display: swap` (`dependencies.md` §12). The Google Fonts links and preconnects are gone; the browser's network log showed no request leaving the server.
+  - **JavaScript:** still none.
 
 ### 2.6 Build and deploy
 
@@ -665,7 +670,7 @@ The Compose sketch that stood here was implemented in phase 0 as `compose.yaml` 
 - **No permanent reliance on deploy-time conversion** (`webapps-javaee`). It is fine for a trial, but it leaves the source on a namespace the runtime does not provide.
 - **No Maven 4 yet.** 4.0.0-rc-7 is a preview marked "NOT safe for production use" [E24].
 - **No MySQL Innovation releases (26.x)** for an installation that is meant to stay put. They are supported only until the next Innovation release [E15]. Stay on an LTS series, 8.4 or 9.7.
-- **No JavaScript build chain** for the front end: there is no JavaScript to build. If the Google Fonts request matters (offline use, privacy), self-host the font files instead.
+- **No JavaScript build chain** for the front end: there is no JavaScript to build. If the Google Fonts request matters (offline use, privacy), self-host the font files instead (done in phase 5 part 3).
 - **No Java 8 runtime,** even while staying on Tomcat 9. Java 8 still gets builds, but it blocks Tomcat 10.1 and 11. On develop it also caused B7; since phase 1 the escaped Russian bundle no longer depends on the Java version (6197baa).
 
 ## 6. Notes on the existing documents (applied)
@@ -696,7 +701,7 @@ This section listed corrections to the other documents. All were applied during 
   - Oracle's Java SE support roadmap. JDK support dates here are Eclipse Temurin's only.
   - Two Oracle blog posts on MySQL's release model. MySQL facts come from the MySQL reference manual and the EOL notice instead.
 - **Docker init behaviour.** Whether the MySQL image's init step stops at the first SQL error. This was expected given review F1 (the `mysql` client stopped at line 118 of develop's script [O]). Since phase 1 the script has no errors, and in phase 2 the image ran it to the end [O], so the error case was never observed.
-- **Google Fonts.** Licensing and privacy implications were not assessed.
+- **Google Fonts.** Licensing and privacy implications were not assessed. Since phase 5 part 3 the font is self-hosted under its Apache License 2.0, so the question is moot.
 
 ## 8. Sources
 
