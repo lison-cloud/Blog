@@ -135,6 +135,16 @@
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-failsafe-plugin</artifactId>
+          <version>3.6.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>exec-maven-plugin</artifactId>
+          <version>3.6.4</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-war-plugin</artifactId>
           <version>3.5.1</version>
         </plugin>
@@ -207,4 +217,85 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <!-- Integration tests: `./mvnw verify -Pit` (needs Docker with Compose v2 or later).
+           After the unit tests and the WAR, it starts the throwaway MySQL server db-it of
+           compose.yaml (port 3307, create.sql loaded, data in memory), runs the *IT classes
+           against it with Failsafe, and removes the server again, also when a test fails.
+           A plain `./mvnw verify` runs no *IT class (Surefire only runs *Test classes) and
+           needs no database. -->
+      <id>it</id>
+      <properties>
+        <it.db.port>3307</it.db.port>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>start-it-database</id>
+                <phase>pre-integration-test</phase>
+                <goals>
+                  <goal>exec</goal>
+                </goals>
+                <configuration>
+                  <executable>docker</executable>
+                  <workingDirectory>${project.basedir}</workingDirectory>
+                  <arguments>
+                    <argument>compose</argument>
+                    <argument>up</argument>
+                    <argument>--detach</argument>
+                    <argument>--wait</argument>
+                    <argument>db-it</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+              <execution>
+                <id>remove-it-database</id>
+                <phase>post-integration-test</phase>
+                <goals>
+                  <goal>exec</goal>
+                </goals>
+                <configuration>
+                  <executable>docker</executable>
+                  <workingDirectory>${project.basedir}</workingDirectory>
+                  <arguments>
+                    <argument>compose</argument>
+                    <argument>rm</argument>
+                    <argument>--stop</argument>
+                    <argument>--force</argument>
+                    <argument>--volumes</argument>
+                    <argument>db-it</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <configuration>
+              <systemPropertyVariables>
+                <it.db.port>${it.db.port}</it.db.port>
+              </systemPropertyVariables>
+            </configuration>
+            <executions>
+              <execution>
+                <goals>
+                  <!-- integration-test records failures; verify, after post-integration-test
+                       has removed the database, fails the build -->
+                  <goal>integration-test</goal>
+                  <goal>verify</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

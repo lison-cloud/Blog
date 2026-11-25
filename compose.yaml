@@ -12,6 +12,11 @@
 # - The healthcheck pings over TCP, which the image's temporary init server does not
 #   listen on, so the container turns healthy only after create.sql has finished.
 # - The seeded development accounts are listed at the top of create.sql.
+#
+# db-it is a second, throwaway server for the integration tests (`./mvnw verify -Pit` starts and
+# removes it). It is in the Compose profile "it", so `docker compose up -d` leaves it out, listens
+# on port 3307 so that it can run next to db, and keeps its data in memory (tmpfs): every start
+# loads create.sql into an empty server.
 services:
   db:
     image: mysql:8.4.13
@@ -27,6 +32,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+
+  db-it:
+    image: mysql:8.4.13
+    profiles: ["it"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - ./src/main/sql/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
 volumes:
   blog-db-data:

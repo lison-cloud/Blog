@@ -1,0 +1,128 @@
+package by.bsuir.blog.repository;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Properties;
+
+import by.bsuir.blog.mapper.ConnectionPool;
+import by.bsuir.blog.mapper.EntityManager;
+import by.bsuir.blog.mapper.EntityManagerFactory;
+import by.bsuir.blog.mapper.Metadata;
+import by.bsuir.blog.mapper.exception.ConnectionPoolException;
+import by.bsuir.blog.mapper.impl.ConnectionFactoryImpl;
+import by.bsuir.blog.mapper.impl.ConnectionPoolImpl;
+import by.bsuir.blog.mapper.impl.EntityManagerFactoryImpl;
+import by.bsuir.blog.metadata.BlogMetadata;
+
+/**
+ * The real persistence stack (pool, entity manager, transaction manager, metadata) on the MySQL
+ * server of the integration tests: the Compose service {@code db-it}, which {@code ./mvnw verify -Pit}
+ * starts on port 3307 (system property {@code it.db.port}).
+ * <p>
+ * {@link #fresh()} first runs {@code src/main/sql/create.sql} as root, which drops and recreates the
+ * {@code blog} database with its seed data, so every test that calls it starts from the same known
+ * state whatever the tests before it wrote. It then opens a new pool that connects as the
+ * application's account {@code blog}, with the URL settings of {@code db.properties}. The tests call
+ * it in {@code @BeforeEach} and {@link #close()} in {@code @AfterEach}.
+ */
+public final class IntegrationDatabase
+        implements AutoCloseable {
+
+    private static final String CREATE_SQL = "src/main/sql/create.sql";
+    private static final String HOST = "127.0.0.1";
+    private static final String ROOT_PASSWORD = "root";
+
+    private final ConnectionPool pool;
+    private final EntityManagerFactory entityManagerFactory;
+    private final Metadata metadata = new BlogMetadata();
+
+    private IntegrationDatabase(ConnectionPool pool) {
+        this.pool = pool;
+        this.entityManagerFactory = new EntityManagerFactoryImpl(pool);
+    }
+
+    /** Reloads create.sql and opens a pool on the reloaded database */
+    public static IntegrationDatabase fresh() throws IOException, SQLException {
+        String script = new String(Files.readAllBytes(Paths.get(CREATE_SQL)), StandardCharsets.UTF_8);
+        try (Connection root = root(true); Statement st = root.createStatement()) {
+            // runs every statement of the script; an error in any of them throws here
+            boolean result = st.execute(script);
+            while (result || st.getUpdateCount() != -1) {
+                result = st.getMoreResults();
+            }
+        }
+
+        Properties settings = new Properties();
+        try (InputStream in = IntegrationDatabase.class.getClassLoader().getResourceAsStream("db.properties")) {
+            settings.load(in);
+        }
+        String url = settings.getProperty("url").replace("//localhost:3306/", "//" + HOST + ":" + port() + "/");
+        return new IntegrationDatabase(new ConnectionPoolImpl(
+                new ConnectionFactoryImpl(url, settings.getProperty("username"), settings.getProperty("password")),
+                0, 4, true, 5000, 2, 0));
+    }
+
+    private static int port() {
+        return Integer.getInteger("it.db.port", 3307);
+    }
+
+    /** A connection as root, outside the pool, for setting up and inspecting the database */
+    private static Connection root(boolean multipleStatements) throws SQLException {
+        return DriverManager.getConnection("jdbc:mysql://" + HOST + ":" + port() + "/?connectionTimeZone=UTC"
+                + "&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8&allowMultiQueries="
+                + multipleStatements, "root", ROOT_PASSWORD);
+    }
+
+    public ConnectionPool pool() {
+        return this.pool;
+    }
+
+    public EntityManager entityManager() {
+        return this.entityManagerFactory.entityManager();
+    }
+
+    public EntityManagerFactory entityManagerFactory() {
+        return this.entityManagerFactory;
+    }
+
+    public Metadata metadata() {
+        return this.metadata;
+    }
+
+    /**
+     * The single number a query returns, read on a connection of its own, so a test can check the
+     * rows a repository wrote without going through the repository, e.g.
+     * {@code count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_p_id = ?", 3)}
+     */
+    public long count(String sql, Object... values) throws SQLException {
+        try (Connection root = root(false); PreparedStatement ps = root.prepareStatement(sql)) {
+            for (int i = 0; i < values.length; i++) {
+                ps.setObject(i + 1, values[i]);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    /** Closes the pool; fails the test if a connection was not handed back (a leaked transaction) */
+    @Override
+    public void close() throws ConnectionPoolException {
+        String state = this.pool.toString();
+        this.pool.closeAll();
+        assertTrue(state.contains("busy=0,"), "connections still lent when the test ended: " + state);
+    }
+
+}
