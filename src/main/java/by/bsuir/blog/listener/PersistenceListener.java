@@ -17,7 +17,6 @@ import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.exception.ConnectionPoolException;
 import by.bsuir.blog.mapper.exception.ConnectionPoolFactoryException;
 import by.bsuir.blog.mapper.util.ConnectionPoolFactory;
-import by.bsuir.blog.repository.AbstractBaseRepository;
 
 /**
  * Starts the application when it starts and shuts the persistence layer down when it stops.
@@ -58,10 +57,10 @@ public class PersistenceListener
             LOGGER.fatal("Cannot configure the database connection pool", e);
             throw new IllegalStateException("Cannot configure the database connection pool", e);
         }
-        AbstractBaseRepository.initRepository(this.pool);
         LOGGER.info("Persistence started: {}", this.pool);
 
-        sce.getServletContext().setAttribute(ActionFactory.CONTEXT_ATTRIBUTE, CompositionRoot.buildActionFactory());
+        sce.getServletContext().setAttribute(ActionFactory.CONTEXT_ATTRIBUTE,
+                CompositionRoot.buildActionFactory(this.pool));
     }
 
     @Override

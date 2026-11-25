@@ -6,6 +6,8 @@ import java.util.Optional;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
+import by.bsuir.blog.mapper.EntityManager;
+import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
 import by.bsuir.blog.repository.AbstractBaseRepository;
@@ -16,22 +18,8 @@ public class PostRepositoryImpl
                 extends AbstractBaseRepository<PostEntity>
                 implements PostRepository {
 
-        private static PostRepository instance;
-
-        private PostRepositoryImpl() {
-                super(PostEntity.class);
-        }
-
-        public static PostRepository getInstance() {
-                if (instance == null) {
-
-                        synchronized (PostRepositoryImpl.class) {
-                                if (instance == null) {
-                                        instance = new PostRepositoryImpl();
-                                }
-                        }
-                }
-                return instance;
+        public PostRepositoryImpl(EntityManager entityManager, Metadata metadata) {
+                super(entityManager, metadata, PostEntity.class);
         }
 
         @Override

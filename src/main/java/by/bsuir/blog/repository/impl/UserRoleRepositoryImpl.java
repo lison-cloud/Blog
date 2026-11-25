@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.Optional;
 
 import by.bsuir.blog.dto.UserRole;
+import by.bsuir.blog.mapper.EntityManager;
+import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 import by.bsuir.blog.repository.UserRoleRepository;
 
@@ -20,21 +22,8 @@ public class UserRoleRepositoryImpl
         roles.put("user", new UserRole(3, "user"));
     }
 
-    private static UserRoleRepository instance;
-
-    private UserRoleRepositoryImpl() {
-        super(UserRole.class);
-    }
-
-    public static UserRoleRepository getInstance() {
-        if (instance == null) {
-            synchronized (UserRoleRepositoryImpl.class) {
-                if (instance == null) {
-                    instance = new UserRoleRepositoryImpl();
-                }
-            }
-        }
-        return instance;
+    public UserRoleRepositoryImpl(EntityManager entityManager, Metadata metadata) {
+        super(entityManager, metadata, UserRole.class);
     }
 
     @Override

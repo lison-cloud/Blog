@@ -6,6 +6,8 @@ import java.util.List;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
+import by.bsuir.blog.mapper.EntityManager;
+import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
 import by.bsuir.blog.repository.AbstractBaseRepository;
@@ -16,22 +18,8 @@ public class PostCommentRepositoryImpl
                 extends AbstractBaseRepository<PostCommentEntity>
                 implements PostCommentRepository {
 
-        private static PostCommentRepository instance;
-
-        private PostCommentRepositoryImpl() {
-                super(PostCommentEntity.class);
-        }
-
-        public static PostCommentRepository getInstance() {
-                if (instance == null) {
-
-                        synchronized (PostCommentRepositoryImpl.class) {
-                                if (instance == null) {
-                                        instance = new PostCommentRepositoryImpl();
-                                }
-                        }
-                }
-                return instance;
+        public PostCommentRepositoryImpl(EntityManager entityManager, Metadata metadata) {
+                super(entityManager, metadata, PostCommentEntity.class);
         }
 
         @Override

@@ -4,39 +4,30 @@ import java.io.Serializable;
 import java.util.List;
 import java.util.Optional;
 
-import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
 import by.bsuir.blog.mapper.EntityManager;
-import by.bsuir.blog.mapper.EntityManagerFactory;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
-import by.bsuir.blog.mapper.impl.EntityManagerFactoryImpl;
-import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
 public abstract class AbstractBaseRepository<T extends Serializable>
         implements BaseRepository<T> {
 
-    private static EntityManagerFactory factory;
-
-    private static Metadata appMetadata = BlogMetadata.newInstance();
-
-    /**
-     * Gives the repositories their connection pool. {@code PersistenceListener} calls it at startup,
-     * before any repository is created.
-     */
-    public static void initRepository(ConnectionPool pool) {
-        factory = EntityManagerFactoryImpl.newInstance(pool);
-    }
-
-    protected EntityManager entityManager = factory.entityManager();
+    protected final EntityManager entityManager;
 
     protected final Table table;
 
-    protected AbstractBaseRepository(Class<T> entityClass) {
-        this.table = appMetadata.entityTable(entityClass);
+    /**
+     * @param entityManager
+     *            the application's entity manager, shared by all repositories
+     * @param metadata
+     *            the application's tables, from which the one for {@code entityClass} is taken
+     */
+    protected AbstractBaseRepository(EntityManager entityManager, Metadata metadata, Class<T> entityClass) {
+        this.entityManager = entityManager;
+        this.table = metadata.entityTable(entityClass);
     }
 
     @Override

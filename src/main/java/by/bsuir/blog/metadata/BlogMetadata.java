@@ -20,14 +20,13 @@ import by.bsuir.blog.metadata.impl.UserEntityMetadata;
 import by.bsuir.blog.metadata.impl.UserInfoMetadata;
 import by.bsuir.blog.metadata.impl.UserRoleMetadata;
 
+/** The table of every class the application persists; immutable once constructed */
 public class BlogMetadata
         implements Metadata {
 
-    private static Metadata appMetadata;
-    
-    private static final Map<Class<?>, Table> metadata = new HashMap<>();
+    private final Map<Class<?>, Table> metadata = new HashMap<>();
 
-    static {
+    public BlogMetadata() {
         metadata.put(UserEntity.class, new UserEntityMetadata());
         metadata.put(PostEntity.class, new PostEntityMetadata());
         metadata.put(PostCommentEntity.class, new PostCommentEntityMetadata());
@@ -36,14 +35,6 @@ public class BlogMetadata
         metadata.put(Tag.class, new TagMetadata());
         metadata.put(Category.class, new CategoryMetadata());
     }
-
-    public static Metadata newInstance() {
-        if(appMetadata==null)
-            appMetadata = new BlogMetadata();
-        return appMetadata;
-    }
-
-    private BlogMetadata(){}
 
     @Override
     public Table entityTable(Class<?> clazz) {

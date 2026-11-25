@@ -7,6 +7,8 @@ import java.util.Optional;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
+import by.bsuir.blog.mapper.EntityManager;
+import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
 import by.bsuir.blog.repository.AbstractBaseRepository;
@@ -17,21 +19,8 @@ public class TagRepositoryImpl
         extends AbstractBaseRepository<Tag>
         implements TagRepository {
 
-    private static TagRepository instance;
-
-    private TagRepositoryImpl() {
-        super(Tag.class);
-    }
-
-    public static TagRepository getInstance() {
-        if (instance == null) {
-            synchronized (TagRepositoryImpl.class) {
-                if (instance == null) {
-                    instance = new TagRepositoryImpl();
-                }
-            }
-        }
-        return instance;
+    public TagRepositoryImpl(EntityManager entityManager, Metadata metadata) {
+        super(entityManager, metadata, Tag.class);
     }
 
     @Override

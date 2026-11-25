@@ -68,7 +68,7 @@ class BlogMetadataTest {
         Map<String, Map<String, Boolean>> schema = schema();
 
         for (Class<?> persisted : PERSISTED_CLASSES) {
-            Table table = BlogMetadata.newInstance().entityTable(persisted);
+            Table table = new BlogMetadata().entityTable(persisted);
             Map<String, Boolean> columns = schema.get(table.name());
             assertNotNull(columns, "create.sql has no table " + table.name());
 
@@ -83,7 +83,7 @@ class BlogMetadataTest {
     @Test
     void testEveryNullableColumnCanBeReadAsNull() {
         for (Class<?> persisted : PERSISTED_CLASSES) {
-            Table table = BlogMetadata.newInstance().entityTable(persisted);
+            Table table = new BlogMetadata().entityTable(persisted);
             for (String column : table.columns()) {
                 Field<Object, Object> field = table.get(column);
                 if (!field.isNull()) {

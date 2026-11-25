@@ -19,6 +19,11 @@ import by.bsuir.blog.action.impl.UserHomeAction;
 import by.bsuir.blog.action.impl.UserPostAction;
 import by.bsuir.blog.action.impl.UserProfileAction;
 import by.bsuir.blog.action.impl.WritePostAction;
+import by.bsuir.blog.mapper.ConnectionPool;
+import by.bsuir.blog.mapper.EntityManager;
+import by.bsuir.blog.mapper.Metadata;
+import by.bsuir.blog.mapper.impl.EntityManagerFactoryImpl;
+import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
@@ -50,7 +55,8 @@ import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 /**
  * Builds the application's objects and connects them: the one place that decides which
  * implementation stands behind each interface. Every object receives what it uses through its
- * constructor, so the order below is the order of the layers, bottom up.
+ * constructor, so the order below is the order of the layers, bottom up: entity manager,
+ * repositories, services, actions, action factory. Each object is created once and shared.
  * <p>
  * {@code PersistenceListener} calls it once at startup. Nothing here connects to the database, so
  * the application starts even when the database is down.
@@ -60,15 +66,24 @@ public final class CompositionRoot {
     private CompositionRoot() {
     }
 
-    public static ActionFactory buildActionFactory() {
+    /**
+     * @param pool
+     *            the connection pool, which the caller owns and closes when the application stops
+     * @return the action factory, through which the controller reaches everything built here
+     */
+    public static ActionFactory buildActionFactory(ConnectionPool pool) {
+        // persistence: the one entity manager of the application, and the tables it maps
+        EntityManager entityManager = EntityManagerFactoryImpl.newInstance(pool).entityManager();
+        Metadata metadata = new BlogMetadata();
+
         // repositories
-        UserRepository userRepository = UserRepositoryImpl.getInstance();
-        UserRoleRepository userRoleRepository = UserRoleRepositoryImpl.getInstance();
-        UserInfoRepository userInfoRepository = UserInfoRepositoryImpl.getInstance();
-        PostRepository postRepository = PostRepositoryImpl.getInstance();
-        PostCommentRepository postCommentRepository = PostCommentRepositoryImpl.getInstance();
-        CategoryRepository categoryRepository = CategoryRepositoryImpl.getInstance();
-        TagRepository tagRepository = TagRepositoryImpl.getInstance();
+        UserRepository userRepository = new UserRepositoryImpl(entityManager, metadata);
+        UserRoleRepository userRoleRepository = new UserRoleRepositoryImpl(entityManager, metadata);
+        UserInfoRepository userInfoRepository = new UserInfoRepositoryImpl(entityManager, metadata);
+        PostRepository postRepository = new PostRepositoryImpl(entityManager, metadata);
+        PostCommentRepository postCommentRepository = new PostCommentRepositoryImpl(entityManager, metadata);
+        CategoryRepository categoryRepository = new CategoryRepositoryImpl(entityManager, metadata);
+        TagRepository tagRepository = new TagRepositoryImpl(entityManager, metadata);
 
         // services; some use other services, which must therefore be built first
         UserInfoService userInfoService = new UserInfoServiceImpl(userInfoRepository);
