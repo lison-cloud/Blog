@@ -353,3 +353,10 @@ a.post-manage-link {
 a.post-manage-link:hover {
     color: #00f0ee;
 }
+
+/* paragraphs made by blog:paragraphs in post bodies, excerpts and comments */
+div.post-content-body p,
+div.comment-text p {
+    margin: 0 0 0.8em;
+    line-height: 1.5;
+}

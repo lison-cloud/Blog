@@ -21,10 +21,9 @@
                             <c:out value="${post.title}" />
                         </h2>
                     </div>
+                    <%-- blog:paragraphs escapes the text itself --%>
                     <div class="post-content-body">
-                        <p>
-                            <c:out value="${post.content}" />
-                        </p>
+                        ${blog:paragraphs(post.content)}
                     </div>
                     <%-- Edit for the author; Delete for the author and admins. The actions check it again. --%>
                     <c:if test="${not empty account and (account.login == post.userLogin or account.admin)}">
@@ -115,7 +114,7 @@
                                 </div>
                             </div>
                             <div class="comment-text">
-                                <c:out value="${comment.text}" />
+                                ${blog:paragraphs(comment.text)}
                             </div>
                             <%-- its author and admins; DeleteCommentAction checks it again --%>
                             <c:if test="${not empty account and (account.admin or account.login == comment.userLogin)}">

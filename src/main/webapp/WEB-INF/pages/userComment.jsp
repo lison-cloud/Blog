@@ -38,7 +38,7 @@
                                         </span>
                                     </div>
                                     <div class="comment-text">
-                                        <c:out value="${comment.text}" />
+                                        ${blog:paragraphs(comment.text)}
                                     </div>
                                 </div>
                             </div>

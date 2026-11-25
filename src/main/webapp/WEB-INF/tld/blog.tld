@@ -22,6 +22,19 @@
 
     <function>
         <description>
+            The plain text of a post or comment as escaped HTML: blank lines separate paragraphs
+            (p elements), and a single line break becomes br. Print the result directly, not
+            through c:out, which would escape it a second time.
+        </description>
+        <name>paragraphs</name>
+        <function-class>by.bsuir.blog.view.TextFormat</function-class>
+        <function-signature>
+            java.lang.String paragraphs(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
             The CSRF token of the session, made if the session has none yet. Every POST form
             carries it in a hidden field (fragment/csrfField.jspf).
         </description>
