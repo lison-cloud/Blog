@@ -8,6 +8,7 @@ import javax.servlet.http.HttpServletResponse;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostService;
@@ -42,7 +43,8 @@ public class EditPostAction
         } catch (PostServiceException e) {
             throw new ActionException(e);
         }
-        if (!post.isPresent()) {
+        // someone else's draft is 404, as on its page, so that its existence is not revealed
+        if (!post.isPresent() || !PostVisibility.isVisible(post.get(), Optional.of(user))) {
             return Action.notFound(response);
         }
         if (!user.isAuthor(post.get().getUserLogin())) {

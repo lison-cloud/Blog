@@ -9,6 +9,7 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
@@ -51,7 +52,8 @@ public class DeletePostAction
         } catch (PostServiceException e) {
             throw new ActionException(e);
         }
-        if (!post.isPresent()) {
+        // someone else's draft is 404, as on its page, so that its existence is not revealed
+        if (!post.isPresent() || !PostVisibility.isVisible(post.get(), Optional.of(user))) {
             return Action.notFound(response);
         }
         if (!user.mayDelete(post.get().getUserLogin())) {

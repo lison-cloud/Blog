@@ -82,4 +82,16 @@ class DeletePostActionTest {
         assertTrue(exists());
     }
 
+    @Test
+    void testSomeoneElsesDraftIsNotFoundInBothStepsButAnAdminMayDeleteIt() throws Exception {
+        PostEntity draft = this.blog.draft("secret", this.blog.anna);
+
+        assertEquals("/WEB-INF/pages/notFound.jsp", confirm(this.blog.boris, "secret", new FakeHttpServletRequest[1]));
+        assertEquals("/WEB-INF/pages/notFound.jsp", delete(this.blog.boris, draft.getId()));
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
+        assertTrue(this.blog.posts.find(draft.getId()).isPresent());
+
+        assertEquals("/blog", delete(this.blog.admin, draft.getId()));
+        assertFalse(this.blog.posts.find(draft.getId()).isPresent());
+    }
 }

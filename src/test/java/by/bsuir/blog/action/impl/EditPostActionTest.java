@@ -53,4 +53,14 @@ class EditPostActionTest {
         assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
     }
 
+    @Test
+    void testSomeoneElsesDraftIsNotFoundRatherThanForbidden() throws Exception {
+        this.blog.draft("secret", this.blog.anna);
+
+        assertEquals("/WEB-INF/pages/notFound.jsp",
+                this.action.execute(edit(this.blog.boris, "secret").proxy(), this.response.proxy()));
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
+        assertEquals("/WEB-INF/pages/postWrite.jsp",
+                this.action.execute(edit(this.blog.anna, "secret").proxy(), this.response.proxy()));
+    }
 }
