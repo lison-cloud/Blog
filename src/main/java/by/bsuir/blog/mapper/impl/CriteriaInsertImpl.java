@@ -6,7 +6,6 @@ import java.util.List;
 
 import by.bsuir.blog.mapper.CriteriaInsert;
 import by.bsuir.blog.mapper.Entry;
-import by.bsuir.blog.mapper.Field;
 import by.bsuir.blog.mapper.Statement;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.CriteriaInsertException;
@@ -26,6 +25,12 @@ public class CriteriaInsertImpl
 
     private CriteriaInsertImpl(Table table) {
         this.insertRoot = new InsertRoot(table);
+    }
+
+    @Override
+    protected String missingPart() {
+        return this.insertRoot.queryPartMap().containsKey(SQLStatement.VALUES) ? null
+                : "values(...) was not called on the INSERT into " + this.insertRoot.table.name();
     }
 
     private static class InsertRoot
@@ -58,34 +63,34 @@ public class CriteriaInsertImpl
 
     @Override
     public Statement statement() {
-        Statement st = AbstractCommonQuery.parse(this.insertRoot);
-        return st;
+        return this.parseValid(this.insertRoot);
     }
 
+    /**
+     * Inserts every column except the id, which the database generates. A null {@code obj}, or a null
+     * value for a column that is not nullable, makes the query invalid (see {@link AbstractCommonQuery}).
+     */
     @Override
     public CriteriaInsert values(Object obj) {
 
-        if (obj == null) {
-            throw new NullPointerException("Object is null");
-        }
-
         Table t = this.insertRoot.table;
+        if (obj == null) {
+            this.reject("Cannot insert a null object into " + t.name());
+            return this;
+        }
 
         StringBuilder insert = new StringBuilder(t.name()).append("(");
         StringBuilder values = new StringBuilder("(");
-
         List<Object> vals = new LinkedList<>();
 
-        t.columns().stream().filter(s -> !s.equals(t.id())).forEach(
-                c -> {
-                    Field<Object, Object> f = t.get(c);
-                    if (f.get(obj) == null && !f.isNull())
-                        throw new NullPointerException("Field is null " + c);
-
-                    insert.append(c).append(",");
-                    values.append("?,");
-                    vals.add(f.get(obj));
-                });
+        for (String c : t.columns()) {
+            if (c.equals(t.id())) {
+                continue;
+            }
+            vals.add(this.valueOf(t, c, obj));
+            insert.append(c).append(",");
+            values.append("?,");
+        }
 
         insert.replace(insert.length() - 1, insert.length(), ")");
         values.replace(values.length() - 1, values.length(), ")");

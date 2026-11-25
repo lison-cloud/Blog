@@ -6,7 +6,6 @@ import java.util.List;
 
 import by.bsuir.blog.mapper.CriteriaUpdate;
 import by.bsuir.blog.mapper.Entry;
-import by.bsuir.blog.mapper.Field;
 import by.bsuir.blog.mapper.Predicate;
 import by.bsuir.blog.mapper.Statement;
 import by.bsuir.blog.mapper.Table;
@@ -64,34 +63,39 @@ public class CriteriaUpdateImpl
 
     @Override
     public Statement statement() {
-        Statement st = AbstractCommonQuery.parse(this.updateRoot);
-        return st;
+        return this.parseValid(this.updateRoot);
+    }
+
+    @Override
+    protected String missingPart() {
+        return this.updateRoot.queryPartMap().containsKey(SQLStatement.SET) ? null
+                : "set(...) was not called on the UPDATE of " + this.updateRoot.table.name();
     }
 
     /**
      * Sets every column except the id from {@code obj}. The id identifies the row (in the WHERE
-     * clause) and is never changed by an UPDATE.
+     * clause) and is never changed by an UPDATE. A null {@code obj}, or a null value for a column
+     * that is not nullable, makes the query invalid (see {@link AbstractCommonQuery}).
      */
     @Override
     public CriteriaUpdate set(Object obj) {
 
+        Table t = this.updateRoot.table;
         if (obj == null) {
-            throw new NullPointerException("Object is null");
+            this.reject("Cannot update " + t.name() + " from a null object");
+            return this;
         }
 
-        Table t = this.updateRoot.table;
         List<Object> vals = new LinkedList<>();
-
         StringBuilder b = new StringBuilder();
 
-        t.columns().stream().filter(c -> !c.equals(t.id())).forEach(
-                c -> {
-                    Field<Object, Object> f = t.get(c);
-                    if (f.get(obj) == null && !f.isNull())
-                        throw new NullPointerException("field is null " + c);
-                    vals.add(f.get(obj));
-                    b.append(c).append("=?,");
-                });
+        for (String c : t.columns()) {
+            if (c.equals(t.id())) {
+                continue;
+            }
+            vals.add(this.valueOf(t, c, obj));
+            b.append(c).append("=?,");
+        }
 
         b.deleteCharAt(b.length() - 1);
         this.updateRoot.set(b.toString(), vals);
@@ -101,6 +105,10 @@ public class CriteriaUpdateImpl
 
     @Override
     public CriteriaUpdate where(Predicate expression) {
+        if (expression == null) {
+            this.reject("The WHERE predicate of the UPDATE of " + this.updateRoot.table.name() + " is null");
+            return this;
+        }
         this.updateRoot.where(expression.predicate(), expression.value());
         return this;
     }

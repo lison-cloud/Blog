@@ -74,18 +74,31 @@ public class CriteriaSelectImpl<T>
 
     @Override
     public Statement statement() {
-        Statement st = AbstractCommonQuery.parse(this.selectRoot);
-        return st;
+        return this.parseValid(this.selectRoot);
     }
 
+    /**
+     * The same as {@link #select()}. The argument exists only so that calls can be nested as in
+     * {@code cs.select(cs.where(...))}; it must be this query, and any other query (or null) makes
+     * this one invalid instead of being silently ignored.
+     */
     @Override
     public CriteriaSelect<T> select(CriteriaSelect<T> criteria) {
+        if (criteria != this) {
+            this.reject("select(criteria) on " + this.selectRoot.table.name()
+                    + " must be given the same query it is called on");
+            return this;
+        }
         this.selectRoot.select();
         return this;
     }
 
     @Override
     public CriteriaSelect<T> where(Predicate expr) {
+        if (expr == null) {
+            this.reject("The WHERE predicate of the SELECT from " + this.selectRoot.table.name() + " is null");
+            return this;
+        }
         this.selectRoot.where(expr.predicate(), expr.value());
         return this;
     }
@@ -99,9 +112,9 @@ public class CriteriaSelectImpl<T>
     @Override
     public CriteriaSelect<T> orderBy(String column, boolean asc) {
         if (column == null) {
-            throw new NullPointerException("column is null");
+            this.reject("The ORDER BY column of the SELECT from " + this.selectRoot.table.name() + " is null");
+            return this;
         }
-
         if (!asc) {
             this.selectRoot.descOrderBy(column);
         } else {
