@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +38,9 @@ import by.bsuir.blog.service.exception.ValidationException;
 
 class PostServiceImplTest {
 
+    /** Now, for the service: after every date the tests store, except scheduled ones */
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC);
+
     private final FakeCategoryRepository categories = new FakeCategoryRepository();
     private final FakeTagRepository tags = new FakeTagRepository();
     private final FakePostCommentRepository comments = new FakePostCommentRepository();
@@ -45,7 +51,7 @@ class PostServiceImplTest {
     private final FakeTransactions transactions = new FakeTransactions();
 
     private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
-            this.comments, new PostCommentServiceImpl(this.posts, this.comments), this.transactions);
+            this.comments, new PostCommentServiceImpl(this.posts, this.comments), this.transactions, CLOCK);
 
     private final UserEntity anna = user("anna");
     private final UserEntity boris = user("boris");
@@ -628,4 +634,135 @@ class PostServiceImplTest {
         assertEquals(Arrays.asList("jdbc"), items(this.service.getCategoryPost("life", 1)).get(0).getTags());
     }
 
+    /** A service whose clock says it is this UTC time */
+    private PostService serviceAt(String utc) {
+        return new PostServiceImpl(this.posts, this.users, this.categories, this.tags, this.comments,
+                new PostCommentServiceImpl(this.posts, this.comments), this.transactions,
+                Clock.fixed(Instant.parse(utc), ZoneOffset.UTC));
+    }
+
+    /** The feed of seedFeed() plus "later", published by anna in java with tag java for 2026-07-01 UTC */
+    private void seedScheduled() throws Exception {
+        seedFeed();
+        PostEntity later = post("later", this.anna, this.java, "2026-05-01 10:00:00", null, "java", "jdbc");
+        later.setPublished(true);
+        later.setPublishedAt(Timestamp.from(Instant.parse("2026-07-01T09:00:00Z")));
+    }
+
+    @Test
+    void testAScheduledPostIsInNoPublicListBeforeItsDate() throws Exception {
+        seedScheduled();
+
+        for (List<Post> list : Arrays.asList(items(this.service.getLatestPost(1)),
+                items(this.service.getTagPost("java", 1)), items(this.service.getCategoryPost("java", 1)),
+                items(this.service.getPublishedUserPost("anna", 1)))) {
+            assertFalse(slugs(list).contains("later"), slugs(list).toString());
+        }
+        assertEquals(3, this.service.getLatestPost(1).get().getTotal());
+    }
+
+    @Test
+    void testAScheduledPostIsListedForItsAuthorAsScheduled() throws Exception {
+        seedScheduled();
+
+        Post later = items(this.service.getUserPost("anna", 1)).get(0);
+
+        assertEquals("later", later.getSlug());
+        assertTrue(later.isScheduled());
+        assertTrue(later.isPublished());
+        assertFalse(items(this.service.getUserPost("anna", 1)).get(2).isScheduled());
+    }
+
+    @Test
+    void testAScheduledPostIsMarkedOnItsPage() throws Exception {
+        seedScheduled();
+
+        assertTrue(this.service.getBySlug("later").get().isScheduled());
+        assertFalse(this.service.getBySlug("newest").get().isScheduled());
+        assertFalse(this.service.getBySlug("anna-draft").get().isScheduled());
+    }
+
+    @Test
+    void testAScheduledPostAppearsOnceItsDateHasCome() throws Exception {
+        seedScheduled();
+
+        PostService atTheDate = serviceAt("2026-07-01T09:00:00Z");
+        PostService before = serviceAt("2026-07-01T08:59:59Z");
+
+        assertEquals("later", items(atTheDate.getLatestPost(1)).get(0).getSlug());
+        assertFalse(items(atTheDate.getLatestPost(1)).get(0).isScheduled());
+        assertFalse(atTheDate.getBySlug("later").get().isScheduled());
+        assertEquals("later", items(atTheDate.getTagPost("jdbc", 1)).get(0).getSlug());
+        assertFalse(slugs(items(before.getLatestPost(1))).contains("later"));
+        assertTrue(before.getBySlug("later").get().isScheduled());
+    }
+
+    @Test
+    void testSavingWithALaterDateSchedulesThePost() throws Exception {
+        Post post = titled("Queued");
+        post.setPublished(true);
+        Timestamp date = Timestamp.from(Instant.parse("2026-08-01T12:00:00Z"));
+        post.setPublishedAt(date);
+
+        this.service.save(post);
+
+        PostEntity stored = this.posts.getBySlug("queued").get();
+        assertTrue(stored.isPublished());
+        assertEquals(date, stored.getPublishedAt());
+        assertEquals(Timestamp.from(CLOCK.instant()), stored.getCreatedAt());
+        assertTrue(this.service.getBySlug("queued").get().isScheduled());
+        assertTrue(items(this.service.getLatestPost(1)).isEmpty());
+    }
+
+    @Test
+    void testSavingWithoutADateDatesThePostByTheClock() throws Exception {
+        Post post = titled("Now");
+        post.setPublished(true);
+
+        this.service.save(post);
+
+        assertEquals(Timestamp.from(CLOCK.instant()), this.posts.getBySlug("now").get().getPublishedAt());
+        assertFalse(this.service.getBySlug("now").get().isScheduled());
+    }
+
+    @Test
+    void testADraftIgnoresTheDate() throws Exception {
+        Post post = titled("Draft with date");
+        post.setPublished(false);
+        post.setPublishedAt(Timestamp.from(Instant.parse("2026-08-01T12:00:00Z")));
+
+        this.service.save(post);
+
+        assertNull(this.posts.getBySlug("draft-with-date").get().getPublishedAt());
+    }
+
+    @Test
+    void testUpdatingCanScheduleAPublishedPostAndKeepsItsDateWithoutOne() throws Exception {
+        seedFeed();
+        Post newest = edited("newest");
+        newest.setPublishedAt(null);
+        this.service.update(newest);
+        assertEquals(Timestamp.valueOf("2026-03-02 10:00:00"), this.posts.getBySlug("newest").get().getPublishedAt());
+
+        Post later = edited("newest");
+        Timestamp date = Timestamp.from(Instant.parse("2026-09-01T00:00:00Z"));
+        later.setPublishedAt(date);
+        this.service.update(later);
+
+        assertEquals(date, this.posts.getBySlug("newest").get().getPublishedAt());
+        assertFalse(slugs(items(this.service.getLatestPost(1))).contains("newest"));
+    }
+
+    @Test
+    void testDatesAreWholeSecondsSoThatMySqlCannotRoundThemIntoTheFuture() throws Exception {
+        Post post = titled("Just now");
+        post.setPublished(true);
+
+        serviceAt("2026-06-01T12:00:00.700Z").save(post);
+
+        PostEntity stored = this.posts.getBySlug("just-now").get();
+        assertEquals(Timestamp.from(Instant.parse("2026-06-01T12:00:00Z")), stored.getPublishedAt());
+        assertEquals(Timestamp.from(Instant.parse("2026-06-01T12:00:00Z")), stored.getCreatedAt());
+        assertEquals("just-now", items(serviceAt("2026-06-01T12:00:00.800Z").getLatestPost(1)).get(0).getSlug());
+    }
 }

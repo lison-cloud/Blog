@@ -59,6 +59,9 @@ public class UpdatePostAction
         post.setId(postId);
         post.setSlug(stored.get().getSlug());
         post.setUserLogin(stored.get().getUserLogin());
+        if (PostEditor.hasBadDate(request)) {
+            return PostEditor.show(request, this.categoryService, post, PostEditor.BAD_DATE);
+        }
         try {
             this.postService.update(post);
         } catch (TitleTakenException e) {

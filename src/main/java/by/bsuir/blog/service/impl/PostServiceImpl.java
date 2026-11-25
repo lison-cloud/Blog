@@ -1,7 +1,8 @@
 package by.bsuir.blog.service.impl;
 
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -54,15 +55,23 @@ public class PostServiceImpl
 
     private final PostCommentService postCommentService;
     private final Transactions transactions;
+    /**
+     * The one source of the current time for posts: creation, update and publication dates, and the
+     * moment that decides whether a scheduled post is visible yet, in lists and on its page alike
+     */
+    private final Clock clock;
 
     /**
      * Writes go to the repositories, inside {@code transactions} where they touch several rows; the
      * comment service is used only to read a post's comments as {@code PostComment}s.
+     *
+     * @param clock
+     *            the current time ({@code Clock.systemUTC()} in the application, a fixed clock in tests)
      */
     public PostServiceImpl(PostRepository postRepository, UserRepository userRepository,
             CategoryRepository categoryRepository, TagRepository tagRepository,
             PostCommentRepository postCommentRepository, PostCommentService postCommentService,
-            Transactions transactions) {
+            Transactions transactions, Clock clock) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
@@ -70,6 +79,21 @@ public class PostServiceImpl
         this.postCommentRepository = postCommentRepository;
         this.postCommentService = postCommentService;
         this.transactions = transactions;
+        this.clock = clock;
+    }
+
+    /**
+     * Now, by the service's clock, in whole seconds: the DATETIME columns hold seconds and MySQL
+     * rounds a fraction to the nearest one, so a post published at 12:00:00.7 would be stored as
+     * 12:00:01 and stay hidden from a list asked for at 12:00:00.8.
+     */
+    private Timestamp now() {
+        return Timestamp.from(this.clock.instant().truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    /** Whether a post with these values is published but dated after {@code now} */
+    private static boolean isScheduled(boolean published, Timestamp publishedAt, Timestamp now) {
+        return published && publishedAt != null && publishedAt.after(now);
     }
 
     @Override
@@ -101,6 +125,7 @@ public class PostServiceImpl
                 post.setSlug(p.getSlug());
                 // what the action needs to leave out drafts the viewer may not see
                 post.setPublished(p.isPublished());
+                post.setScheduled(isScheduled(p.isPublished(), p.getPublishedAt(), now()));
                 post.setUserLogin(this.userRepository.find(p.getUserId())
                         .orElseThrow(PostServiceException::new).getLogin());
                 post.setComments(
@@ -154,9 +179,10 @@ public class PostServiceImpl
     /**
      * Changes the stored post with the id of {@code post}: its title, slug, content, category,
      * published flag and tags (the links are replaced; missing tags are created). The author and the
-     * creation date are kept. {@code updatedAt} becomes now; publishing a draft sets
-     * {@code publishedAt} to now, a published post keeps its date, and taking a post back to draft
-     * clears it, as drafts have none. Everything in one transaction.
+     * creation date are kept. {@code updatedAt} becomes now. A published post gets the publication
+     * date {@code post} carries (a later one schedules it); without one, publishing a draft dates it
+     * now and a published post keeps its date. Taking a post back to draft clears the date, as drafts
+     * have none. Everything in one transaction.
      *
      * @throws TitleTakenException if another post has the title
      * @throws ValidationException also if another post has the slug
@@ -170,7 +196,7 @@ public class PostServiceImpl
         List<String> tags = TagServiceImpl.validTitles(tagsOf(post));
         this.checkTitleFree(post.getTitle(), post.getId());
 
-        Timestamp now = new Timestamp(Instant.now().toEpochMilli());
+        Timestamp now = now();
         boolean found;
         try {
             found = this.transactions.inTransaction(() -> {
@@ -186,6 +212,8 @@ public class PostServiceImpl
                 entity.setCategoryId(post.getCategory().getId());
                 if (!post.isPublished()) {
                     entity.setPublishedAt(null);
+                } else if (post.getPublishedAt() != null) {
+                    entity.setPublishedAt(post.getPublishedAt());
                 } else if (!entity.isPublished() || entity.getPublishedAt() == null) {
                     entity.setPublishedAt(now);
                 }
@@ -211,7 +239,9 @@ public class PostServiceImpl
     /**
      * Stores the post, creates the tags it names that do not exist yet and links them, in one
      * transaction: if anything fails, nothing is stored. The author is the user named by
-     * {@code userLogin}; the creation date (and the publication date of a published post) is now.
+     * {@code userLogin}; the creation date is now. A published post is dated with the publication date
+     * {@code post} carries, now if it carries none; a later date schedules it. A draft has no
+     * publication date, whatever {@code post} carries.
      * The slug is made from the title ({@link SlugUtil}), whatever {@code post} carries, with "-2",
      * "-3", ... appended while another post has it; {@code post} gets the id and the slug.
      *
@@ -225,12 +255,12 @@ public class PostServiceImpl
         List<String> tags = TagServiceImpl.validTitles(tagsOf(post));
         this.checkTitleFree(post.getTitle(), 0);
 
-        Timestamp stamp = new Timestamp(Instant.now().toEpochMilli());
-        if (post.isPublished()) {
-            post.setCreatedAt(stamp);
+        Timestamp stamp = now();
+        post.setCreatedAt(stamp);
+        if (!post.isPublished()) {
+            post.setPublishedAt(null);
+        } else if (post.getPublishedAt() == null) {
             post.setPublishedAt(stamp);
-        } else {
-            post.setCreatedAt(stamp);
         }
         PostEntity entity = this.convertToPostEntity(post);
         try {
@@ -316,6 +346,7 @@ public class PostServiceImpl
         post.setContent(entity.getContent());
 
         post.setPublished(entity.isPublished());
+        post.setScheduled(isScheduled(entity.isPublished(), entity.getPublishedAt(), now()));
         post.setPublishedAt(entity.getPublishedAt());
         post.setUpdatedAt(entity.getUpdatedAt());
         post.setCreatedAt(entity.getCreatedAt());
@@ -360,20 +391,20 @@ public class PostServiceImpl
 
     @Override
     public Optional<Page<Post>> getLatestPost(int page) throws PostServiceException {
-        return this.page(PostFilter.published(), page);
+        return this.page(PostFilter.published(now()), page);
     }
 
     @Override
     public Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(tag);
-        return this.page(PostFilter.published().withTag(tag), page);
+        return this.page(PostFilter.published(now()).withTag(tag), page);
     }
 
     @Override
     public Optional<Page<Post>> getCategoryPost(String categorySlug, int page)
             throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(categorySlug);
-        return this.page(PostFilter.published().withCategory(categorySlug), page);
+        return this.page(PostFilter.published(now()).withCategory(categorySlug), page);
     }
 
     @Override
@@ -386,7 +417,7 @@ public class PostServiceImpl
     public Optional<Page<Post>> getPublishedUserPost(String login, int page)
             throws ValidationException, PostServiceException {
         ValidationUtil.isValidLogin(login);
-        return this.page(PostFilter.published().withAuthor(login), page);
+        return this.page(PostFilter.published(now()).withAuthor(login), page);
     }
 
     /**
@@ -398,6 +429,8 @@ public class PostServiceImpl
         if (number < 1) {
             return Optional.empty();
         }
+        // the same moment as the filter's, so that a post is either listed or marked scheduled
+        Timestamp now = filter.getLiveAt() != null ? filter.getLiveAt() : now();
         try {
             long total = this.postRepository.count(filter);
             if (!Page.exists(number, total)) {
@@ -413,7 +446,7 @@ public class PostServiceImpl
             }
             List<Post> posts = new ArrayList<>();
             for (PostRow row : rows) {
-                posts.add(convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>())));
+                posts.add(convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>()), now));
             }
             return Optional.of(new Page<>(posts, number, total));
         } catch (RepositoryException e) {
@@ -422,13 +455,14 @@ public class PostServiceImpl
     }
 
     /** A post of a list page: everything but the comments, and the content possibly cut short */
-    private static Post convertToPost(PostRow row, List<String> tags) {
+    private static Post convertToPost(PostRow row, List<String> tags, Timestamp now) {
         Post post = new Post();
         post.setId(row.getId());
         post.setTitle(row.getTitle());
         post.setSlug(row.getSlug());
         post.setContent(row.getContent());
         post.setPublished(row.isPublished());
+        post.setScheduled(isScheduled(row.isPublished(), row.getPublishedAt(), now));
         post.setPublishedAt(row.getPublishedAt());
         post.setUpdatedAt(row.getUpdatedAt());
         post.setCreatedAt(row.getCreatedAt());

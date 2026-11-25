@@ -2,6 +2,9 @@ package by.bsuir.blog.action.impl;
 
 import java.lang.reflect.Proxy;
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import by.bsuir.blog.controller.FakeHttpServletRequest;
@@ -33,6 +36,9 @@ import by.bsuir.blog.service.impl.PostServiceImpl;
  */
 final class ActionFixture {
 
+    /** Now, for the post service: after the fixture's dates */
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC);
+
     final FakeCategoryRepository categories = new FakeCategoryRepository();
     final FakeTagRepository tags = new FakeTagRepository();
     final FakePostCommentRepository comments = new FakePostCommentRepository();
@@ -41,7 +47,7 @@ final class ActionFixture {
 
     final PostCommentService postCommentService = new PostCommentServiceImpl(this.posts, this.comments);
     final PostService postService = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
-            this.comments, this.postCommentService, new FakeTransactions());
+            this.comments, this.postCommentService, new FakeTransactions(), CLOCK);
     final CategoryService categoryService = new CategoryServiceImpl(this.categories);
 
     final SessionUser anna = user("anna", "writer");
@@ -80,6 +86,13 @@ final class ActionFixture {
         post.setPublished(true);
         post.setPublishedAt(Timestamp.valueOf("2026-01-01 10:00:00"));
         return this.posts.insert(post);
+    }
+
+    /** A stored post by this author in the category java, published for 2026-07-01 09:00 UTC, after CLOCK */
+    PostEntity scheduled(String slug, SessionUser author) {
+        PostEntity post = post(slug, author);
+        post.setPublishedAt(Timestamp.from(Instant.parse("2026-07-01T09:00:00Z")));
+        return post;
     }
 
     /** A stored draft by this author in the category java */

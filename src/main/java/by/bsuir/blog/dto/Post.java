@@ -14,6 +14,8 @@ public class Post
     private String slug;
 
     private boolean published;
+    /** Published, but with a publication date still in the future: shown only to its author and admins */
+    private boolean scheduled;
     private Timestamp publishedAt;
     private Timestamp createdAt;
     private Timestamp updatedAt;
@@ -68,6 +70,18 @@ public class Post
 
     public void setPublished(boolean published) {
         this.published = published;
+    }
+
+    /**
+     * Whether the post is published with a publication date after the time it was read: until then it
+     * is hidden like a draft ({@code PostVisibility}). Set by the post service, which owns the clock.
+     */
+    public boolean isScheduled() {
+        return scheduled;
+    }
+
+    public void setScheduled(boolean scheduled) {
+        this.scheduled = scheduled;
     }
 
     public Timestamp getPublishedAt() {
@@ -129,7 +143,7 @@ public class Post
     @Override
     public String toString() {
         return "Post [category=" + category + ", comments=" + comments + ", content=" + content + ", createdAt="
-                + createdAt + ", id=" + id + ", published=" + published + ", publishedAt=" + publishedAt + ", slug="
+                + createdAt + ", id=" + id + ", published=" + published + ", scheduled=" + scheduled + ", publishedAt=" + publishedAt + ", slug="
                 + slug + ", tags=" + tags + ", title=" + title + ", updatedAt=" + updatedAt + ", userLogin=" + userLogin
                 + "]";
     }

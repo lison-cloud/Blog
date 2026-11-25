@@ -34,6 +34,9 @@ public class SendPostAction
 
         Post post = PostEditor.read(request, this.categoryService);
         post.setUserLogin(login);
+        if (PostEditor.hasBadDate(request)) {
+            return PostEditor.show(request, this.categoryService, post, PostEditor.BAD_DATE);
+        }
         try {
             this.postService.save(post);
         } catch (TitleTakenException e) {

@@ -402,3 +402,11 @@ nav.pagination span.pagination-info {
     text-align: center;
     color: #909090;
 }
+
+/* a short explanation next to a form field */
+span.form-hint {
+    display: block;
+    padding-top: 3px;
+    font-size: 0.85em;
+    color: #707070;
+}

@@ -97,8 +97,10 @@ public final class FakePostRepository
     /** The WHERE clause of PostRepositoryImpl.getPage, joining the fake user, category and tag tables */
     private List<PostEntity> matching(PostFilter filter) {
         Predicate<PostEntity> condition = p -> true;
-        if (filter.isPublishedOnly()) {
-            condition = condition.and(p -> p.isPublished() || p.getUserId() == filter.getOwnerId());
+        if (filter.getLiveAt() != null) {
+            // p_published = 1 AND p_publishedAt <= ?, or the owner's
+            condition = condition.and(p -> (p.isPublished() && !p.getPublishedAt().after(filter.getLiveAt()))
+                    || p.getUserId() == filter.getOwnerId());
         }
         if (filter.getAuthorLogin() != null) {
             condition = condition.and(p -> loginOf(p).equalsIgnoreCase(filter.getAuthorLogin()));

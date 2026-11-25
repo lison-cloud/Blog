@@ -7,6 +7,7 @@ import static by.bsuir.blog.security.AccessRule.get;
 import static by.bsuir.blog.security.AccessRule.getAndPost;
 import static by.bsuir.blog.security.AccessRule.post;
 
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -109,7 +110,7 @@ public final class CompositionRoot {
         CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
         PostCommentService postCommentService = new PostCommentServiceImpl(postRepository, postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
-                tagRepository, postCommentRepository, postCommentService, transactions);
+                tagRepository, postCommentRepository, postCommentService, transactions, Clock.systemUTC());
 
         // actions, keyed by the lower-case value of the request's "action" parameter, each with the
         // rule the controller checks before running it: who may run it and with which HTTP methods

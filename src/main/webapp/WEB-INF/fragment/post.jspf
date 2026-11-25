@@ -26,6 +26,10 @@
                                                         <c:if test="${not post.published}">
                                                             <span class="post-draft"><fmt:message key="blog.draft" /></span>
                                                         </c:if>
+                                                        <%-- published with a later date: listed only for its author and admins until then --%>
+                                                        <c:if test="${post.scheduled}">
+                                                            <span class="post-draft post-scheduled"><fmt:message key="blog.scheduled" /></span>
+                                                        </c:if>
                                                     </div>
                                                 </div>
                                                 <div class="post-content-title">

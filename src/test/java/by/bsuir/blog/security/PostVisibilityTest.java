@@ -44,4 +44,19 @@ class PostVisibilityTest {
         assertFalse(PostVisibility.isVisible(post(false), OTHER_WRITER));
         assertFalse(PostVisibility.isVisible(post(false), MEMBER));
     }
+
+    private static Post scheduled() {
+        Post post = post(true);
+        post.setScheduled(true);
+        return post;
+    }
+
+    @Test
+    void testScheduledPostIsVisibleToItsAuthorAndAdminsOnly() {
+        assertTrue(PostVisibility.isVisible(scheduled(), AUTHOR));
+        assertTrue(PostVisibility.isVisible(scheduled(), ADMIN));
+        assertFalse(PostVisibility.isVisible(scheduled(), ANONYMOUS));
+        assertFalse(PostVisibility.isVisible(scheduled(), OTHER_WRITER));
+        assertFalse(PostVisibility.isVisible(scheduled(), MEMBER));
+    }
 }

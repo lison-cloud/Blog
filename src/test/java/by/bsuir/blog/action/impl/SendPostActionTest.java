@@ -84,4 +84,36 @@ class SendPostActionTest {
         assertTrue(this.blog.posts.rows().isEmpty());
     }
 
+    @Test
+    void testAPublicationDateInUtcSchedulesThePost() throws Exception {
+        String view = send(form("Queued", "java", "publish", "").param(Action.POST_PUBLISHED_AT, "2026-08-01T09:30"));
+
+        PostEntity stored = this.blog.posts.getBySlug("queued").get();
+        assertEquals("/blog/controller?action=postDetail&postSlug=queued", view);
+        assertEquals(java.time.Instant.parse("2026-08-01T09:30:00Z"), stored.getPublishedAt().toInstant());
+        assertTrue(this.blog.postService.getBySlug("queued").get().isScheduled());
+    }
+
+    @Test
+    void testAnUnreadableDateShowsTheEditorAndStoresNothing() throws Exception {
+        FakeHttpServletRequest request = form("Queued", "java", "publish", "").param(Action.POST_PUBLISHED_AT,
+                "next friday");
+
+        assertEquals(PostEditor.VIEW, send(request));
+
+        assertEquals("blog.baddate", request.attribute("failure_message"));
+        assertFalse(this.blog.posts.getBySlug("queued").isPresent());
+    }
+
+    @Test
+    void testTheDateFieldReadsUtcDateTimes() {
+        assertEquals(java.time.Instant.parse("2026-12-01T09:30:00Z"),
+                PostEditor.publishedAt("2026-12-01T09:30").get().toInstant());
+        assertEquals(java.time.Instant.parse("2026-12-01T09:30:15Z"),
+                PostEditor.publishedAt(" 2026-12-01 09:30:15 ").get().toInstant());
+        assertFalse(PostEditor.publishedAt("").isPresent());
+        assertFalse(PostEditor.publishedAt(null).isPresent());
+        assertFalse(PostEditor.publishedAt("2026-13-01T09:30").isPresent());
+        assertFalse(PostEditor.publishedAt("01.12.2026 09:30").isPresent());
+    }
 }

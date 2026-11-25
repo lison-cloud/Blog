@@ -2,6 +2,7 @@ package by.bsuir.blog.action.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import javax.servlet.http.HttpServletResponse;
 
@@ -24,6 +25,7 @@ class PostDetailActionTest {
     PostDetailActionTest() {
         this.blog.post("pools", this.blog.anna);
         this.blog.draft("secret", this.blog.anna);
+        this.blog.scheduled("later", this.blog.anna);
     }
 
     private static FakeHttpServletRequest show(String slug, SessionUser user) {
@@ -80,5 +82,21 @@ class PostDetailActionTest {
     @Test
     void testUnknownSlugIsNotFound() throws Exception {
         assertNotFound("no-such-post", this.blog.anna);
+    }
+
+    @Test
+    void testScheduledPostIsShownToItsAuthorAndAdminsAsScheduled() throws Exception {
+        assertShown("later", this.blog.anna);
+        assertShown("later", this.blog.admin);
+        FakeHttpServletRequest request = show("later", this.blog.anna);
+        this.action.execute(request.proxy(), this.response.proxy());
+        assertTrue(((Post) request.attribute("post")).isScheduled());
+    }
+
+    @Test
+    void testScheduledPostIsNotFoundForEveryoneElseUntilItsDate() throws Exception {
+        assertNotFound("later", null);
+        assertNotFound("later", this.blog.boris);
+        assertNotFound("later", this.blog.carl);
     }
 }

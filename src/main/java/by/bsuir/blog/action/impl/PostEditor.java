@@ -3,6 +3,10 @@ package by.bsuir.blog.action.impl;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -32,10 +36,14 @@ final class PostEditor {
     private PostEditor() {
     }
 
+    /** The message shown when the publication date cannot be read */
+    static final String BAD_DATE = "blog.baddate";
+
     /**
      * The post as the form describes it: title (without surrounding spaces), content, published
-     * flag, tags (separated by whitespace) and the category named by its slug, null if there is no
-     * such category. Id, slug and author are left to the caller.
+     * flag, publication date ({@link #publishedAt}; null if the field is empty or cannot be read),
+     * tags (separated by whitespace) and the category named by its slug, null if there is no such
+     * category. Id, slug and author are left to the caller, which checks {@link #hasBadDate} first.
      */
     static Post read(HttpServletRequest request, CategoryService categoryService) throws ActionException {
         String title = request.getParameter(Action.POST_TITLE);
@@ -45,6 +53,7 @@ final class PostEditor {
         post.setTitle(title == null ? null : title.trim());
         post.setContent(request.getParameter(Action.POST_BODY));
         post.setPublished(PUBLISH.equals(request.getParameter(Action.POST_TYPE)));
+        post.setPublishedAt(publishedAt(request.getParameter(Action.POST_PUBLISHED_AT)).orElse(null));
         List<String> tagList = new ArrayList<>();
         for (String tag : (tags == null ? "" : tags).trim().split("\\s+")) {
             if (!tag.isEmpty()) {
@@ -54,6 +63,29 @@ final class PostEditor {
         post.setTags(tagList);
         post.setCategory(category(request.getParameter(Action.POST_CATEGORY), categoryService).orElse(null));
         return post;
+    }
+
+    /**
+     * The publication date in the field: a date and time in UTC, as {@code 2026-12-01T09:30} (what a
+     * datetime-local field sends; seconds may follow, and a space may stand for the T). Empty if the
+     * field is missing, blank or not such a date.
+     */
+    static Optional<Timestamp> publishedAt(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            LocalDateTime time = LocalDateTime.parse(value.trim().replace(' ', 'T'));
+            return Optional.of(Timestamp.from(time.toInstant(ZoneOffset.UTC)));
+        } catch (DateTimeParseException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** Whether the form has a publication date that cannot be read, which the editor reports */
+    static boolean hasBadDate(HttpServletRequest request) {
+        String value = request.getParameter(Action.POST_PUBLISHED_AT);
+        return value != null && !value.trim().isEmpty() && !publishedAt(value).isPresent();
     }
 
     private static Optional<Category> category(String slug, CategoryService categoryService) throws ActionException {

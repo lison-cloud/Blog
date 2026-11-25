@@ -126,12 +126,15 @@ public class PostRepositoryImpl
          */
         private static String where(PostFilter filter, List<Object> values) {
                 List<String> conditions = new ArrayList<>();
-                if (filter.isPublishedOnly()) {
+                if (filter.getLiveAt() != null) {
+                        // a scheduled post (published, dated later) is hidden like a draft
+                        String live = "p_published = 1 AND p_publishedAt <= ?";
+                        values.add(filter.getLiveAt());
                         if (filter.getOwnerId() > 0) {
-                                conditions.add("(p_published = 1 OR p_u_id = ?)");
+                                conditions.add("((" + live + ") OR p_u_id = ?)");
                                 values.add(filter.getOwnerId());
                         } else {
-                                conditions.add("p_published = 1");
+                                conditions.add(live);
                         }
                 }
                 if (filter.getAuthorLogin() != null) {

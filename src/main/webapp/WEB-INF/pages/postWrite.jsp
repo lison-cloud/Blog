@@ -46,6 +46,20 @@
                     </option>
                 </select>
             </div>
+            <%-- the publication date, in UTC like every date of the blog; empty means "now" when
+                 publishing (a published post keeps its date), and a later date schedules the post.
+                 After a failed send the typed value comes back as it was. --%>
+            <c:choose>
+                <c:when test="${not empty param.publishedAt}"><c:set var="publishedAtValue" value="${param.publishedAt}" /></c:when>
+                <c:when test="${not empty post.publishedAt}"><fmt:formatDate var="publishedAtValue" value="${post.publishedAt}" pattern="yyyy-MM-dd'T'HH:mm" timeZone="UTC" /></c:when>
+            </c:choose>
+            <div class="post-schedule" style="padding: 0 0 10px;">
+                <label for="publishedAt">
+                    <fmt:message key="blog.publishat" />:
+                </label>
+                <input type="datetime-local" id="publishedAt" name="publishedAt" value="<c:out value='${publishedAtValue}' />" aria-describedby="publishedAt-hint">
+                <span id="publishedAt-hint" class="form-hint"><fmt:message key="blog.publishathint" /></span>
+            </div>
             <div style="padding: 0 0 10px;">
                 <label for="category">
                     <fmt:message key="blog.category" />:

@@ -1,23 +1,25 @@
 package by.bsuir.blog.repository;
 
+import java.sql.Timestamp;
+
 /**
  * Which posts a list shows, for {@link PostRepository#getPage} and {@link PostRepository#count}:
  * immutable; each {@code with...} method returns a copy with one more condition, and all conditions
- * must hold. Start from {@link #published()} for public lists or {@link #any()} for an author's own
+ * must hold. Start from {@link #published(Timestamp)} for public lists or {@link #any()} for an author's own
  * list.
  */
 public final class PostFilter {
 
-    private final boolean publishedOnly;
+    private final Timestamp liveAt;
     private final long ownerId;
     private final String authorLogin;
     private final String categorySlug;
     private final String tagTitle;
     private final String text;
 
-    private PostFilter(boolean publishedOnly, long ownerId, String authorLogin, String categorySlug,
+    private PostFilter(Timestamp liveAt, long ownerId, String authorLogin, String categorySlug,
             String tagTitle, String text) {
-        this.publishedOnly = publishedOnly;
+        this.liveAt = liveAt;
         this.ownerId = ownerId;
         this.authorLogin = authorLogin;
         this.categorySlug = categorySlug;
@@ -25,38 +27,43 @@ public final class PostFilter {
         this.text = text;
     }
 
-    /** Published posts only */
-    public static PostFilter published() {
-        return new PostFilter(true, 0, null, null, null, null);
+    /**
+     * Only the posts that the public sees at {@code now}: published, with a publication date that is
+     * not after {@code now}. A published post with a later date is scheduled and hidden until then.
+     * The caller passes its clock's time, so that the database's clock plays no part.
+     */
+    public static PostFilter published(Timestamp now) {
+        return new PostFilter(now, 0, null, null, null, null);
     }
 
-    /** Every post, drafts included */
+    /** Every post, drafts and scheduled posts included */
     public static PostFilter any() {
-        return new PostFilter(false, 0, null, null, null, null);
+        return new PostFilter(null, 0, null, null, null, null);
     }
 
     /**
-     * Also the posts of the user with this id that are not published (their drafts): what that user
-     * may see besides the published posts. Ids of 0 or less add nothing (an anonymous viewer).
+     * Also the posts of the user with this id that the public does not see (their drafts and scheduled
+     * posts): what that user may see besides the published posts. Ids of 0 or less add nothing (an
+     * anonymous viewer).
      */
     public PostFilter withOwner(long userId) {
-        return new PostFilter(this.publishedOnly, userId, this.authorLogin, this.categorySlug, this.tagTitle,
+        return new PostFilter(this.liveAt, userId, this.authorLogin, this.categorySlug, this.tagTitle,
                 this.text);
     }
 
     /** Only the posts of the user with this login */
     public PostFilter withAuthor(String login) {
-        return new PostFilter(this.publishedOnly, this.ownerId, login, this.categorySlug, this.tagTitle, this.text);
+        return new PostFilter(this.liveAt, this.ownerId, login, this.categorySlug, this.tagTitle, this.text);
     }
 
     /** Only the posts in the category with this slug */
     public PostFilter withCategory(String slug) {
-        return new PostFilter(this.publishedOnly, this.ownerId, this.authorLogin, slug, this.tagTitle, this.text);
+        return new PostFilter(this.liveAt, this.ownerId, this.authorLogin, slug, this.tagTitle, this.text);
     }
 
     /** Only the posts that have the tag with this title */
     public PostFilter withTag(String title) {
-        return new PostFilter(this.publishedOnly, this.ownerId, this.authorLogin, this.categorySlug, title, this.text);
+        return new PostFilter(this.liveAt, this.ownerId, this.authorLogin, this.categorySlug, title, this.text);
     }
 
     /**
@@ -64,12 +71,13 @@ public final class PostFilter {
      * typed ({@code %} and {@code _} are not wildcards)
      */
     public PostFilter withText(String text) {
-        return new PostFilter(this.publishedOnly, this.ownerId, this.authorLogin, this.categorySlug, this.tagTitle,
+        return new PostFilter(this.liveAt, this.ownerId, this.authorLogin, this.categorySlug, this.tagTitle,
                 text);
     }
 
-    public boolean isPublishedOnly() {
-        return publishedOnly;
+    /** The time at which the posts must be visible to the public; null for posts in any state */
+    public Timestamp getLiveAt() {
+        return liveAt;
     }
 
     /** The user whose unpublished posts are included too; 0 for none */

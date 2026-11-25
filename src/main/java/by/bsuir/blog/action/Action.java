@@ -20,6 +20,8 @@ public interface Action {
     String POST_CATEGORY = "category";
     String POST_TYPE = "type";
     String POST_TAG = "tag";
+    /** The editor's publication date and time, in UTC, as an HTML datetime-local field sends it */
+    String POST_PUBLISHED_AT = "publishedAt";
     String SLUG_PARAM = "postSlug";
     String POST_ID = "postId";
     String COMMENT_ID = "commentId";

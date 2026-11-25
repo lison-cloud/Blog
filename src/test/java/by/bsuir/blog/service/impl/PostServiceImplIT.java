@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.Arrays;
 
 import org.junit.jupiter.api.AfterEach;
@@ -60,7 +61,7 @@ class PostServiceImplIT {
     private PostService service(PostRepository posts, TagRepository tags) {
         return new PostServiceImpl(posts, new UserRepositoryImpl(this.db.entityManager(), this.db.metadata()),
                 this.categories, tags, this.comments, new PostCommentServiceImpl(posts, this.comments),
-                new TransactionsImpl(this.db.entityManagerFactory().transactionManager()));
+                new TransactionsImpl(this.db.entityManagerFactory().transactionManager()), Clock.systemUTC());
     }
 
     private PostService service() {

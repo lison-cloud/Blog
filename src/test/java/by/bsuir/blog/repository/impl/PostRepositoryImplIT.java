@@ -34,6 +34,9 @@ import by.bsuir.blog.repository.exception.RepositoryException;
  */
 class PostRepositoryImplIT {
 
+    /** The time the filters take as now: after every seeded and added post, unless a test says otherwise */
+    private static final Timestamp NOW = Timestamp.valueOf("2027-01-01 00:00:00");
+
     private IntegrationDatabase db;
     private PostRepository posts;
     private TagRepository tags;
@@ -108,13 +111,13 @@ class PostRepositoryImplIT {
     void testPublishedPostsArePublishedOnlyNewestFirst() throws Exception {
         this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
 
-        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published()));
-        assertEquals(4, this.posts.count(PostFilter.published()));
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published(NOW)));
+        assertEquals(4, this.posts.count(PostFilter.published(NOW)));
     }
 
     @Test
     void testPageRowsCarryAuthorAndCategory() throws Exception {
-        PostRow row = this.posts.getPage(PostFilter.published(), 0, 1).get(0);
+        PostRow row = this.posts.getPage(PostFilter.published(NOW), 0, 1).get(0);
 
         assertEquals(4, row.getId());
         assertEquals("designer", row.getUserLogin());
@@ -135,7 +138,7 @@ class PostRepositoryImplIT {
         longPost.setContent(body.toString());
         this.posts.add(longPost);
 
-        String content = this.posts.getPage(PostFilter.published(), 0, 1).get(0).getContent();
+        String content = this.posts.getPage(PostFilter.published(NOW), 0, 1).get(0).getContent();
 
         assertEquals(body.substring(0, PostRepository.LIST_CONTENT_LENGTH), content);
     }
@@ -147,7 +150,7 @@ class PostRepositoryImplIT {
             String date = String.format("2026-10-%02d 10:00:00", 1 + (i - 1) / 3);
             this.posts.add(post("p" + i, true, date, date));
         }
-        PostFilter filter = PostFilter.published();
+        PostFilter filter = PostFilter.published(NOW);
 
         List<Long> all = new ArrayList<>();
         for (int offset = 0; offset < 25; offset += 10) {
@@ -172,11 +175,11 @@ class PostRepositoryImplIT {
         long linux = this.tags.getByTitle("Linux").get().getId();
         this.tags.addPostTag(linux, draft);
 
-        assertEquals(Arrays.asList(3L), page(PostFilter.published().withTag("Linux")));
-        assertEquals(Arrays.asList(3L), page(PostFilter.published().withTag("linux")));
-        assertEquals(Arrays.asList(2L), page(PostFilter.published().withTag(".NET")));
-        assertTrue(page(PostFilter.published().withTag("No such tag")).isEmpty());
-        assertEquals(1, this.posts.count(PostFilter.published().withTag("Linux")));
+        assertEquals(Arrays.asList(3L), page(PostFilter.published(NOW).withTag("Linux")));
+        assertEquals(Arrays.asList(3L), page(PostFilter.published(NOW).withTag("linux")));
+        assertEquals(Arrays.asList(2L), page(PostFilter.published(NOW).withTag(".NET")));
+        assertTrue(page(PostFilter.published(NOW).withTag("No such tag")).isEmpty());
+        assertEquals(1, this.posts.count(PostFilter.published(NOW).withTag("Linux")));
         assertEquals(2, this.posts.count(PostFilter.any().withTag("Linux")));
     }
 
@@ -184,10 +187,10 @@ class PostRepositoryImplIT {
     void testCategoryFilterListsPublishedPostsNewestFirst() throws Exception {
         this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
 
-        assertEquals(Arrays.asList(2L, 1L), page(PostFilter.published().withCategory("develop")));
-        assertEquals(Arrays.asList(4L), page(PostFilter.published().withCategory("design")));
-        assertTrue(page(PostFilter.published().withCategory("no-such-category")).isEmpty());
-        assertEquals(0, this.posts.count(PostFilter.published().withCategory("no-such-category")));
+        assertEquals(Arrays.asList(2L, 1L), page(PostFilter.published(NOW).withCategory("develop")));
+        assertEquals(Arrays.asList(4L), page(PostFilter.published(NOW).withCategory("design")));
+        assertTrue(page(PostFilter.published(NOW).withCategory("no-such-category")).isEmpty());
+        assertEquals(0, this.posts.count(PostFilter.published(NOW).withCategory("no-such-category")));
     }
 
     @Test
@@ -196,8 +199,8 @@ class PostRepositoryImplIT {
         long newer = this.posts.add(post("newer", true, "2026-10-01 10:00:00", "2026-10-02 10:00:00"));
 
         assertEquals(Arrays.asList(draft, newer, 1L), page(PostFilter.any().withAuthor("writer")));
-        assertEquals(Arrays.asList(newer, 1L), page(PostFilter.published().withAuthor("writer")));
-        assertEquals(Arrays.asList(draft, newer, 1L), page(PostFilter.published().withOwner(2).withAuthor("writer")));
+        assertEquals(Arrays.asList(newer, 1L), page(PostFilter.published(NOW).withAuthor("writer")));
+        assertEquals(Arrays.asList(draft, newer, 1L), page(PostFilter.published(NOW).withOwner(2).withAuthor("writer")));
         assertTrue(page(PostFilter.any().withAuthor("Andrey2008")).isEmpty());
         assertEquals(Arrays.asList(draft, newer, 1L), ids(this.posts.getByUserId(2)));
     }
@@ -206,8 +209,30 @@ class PostRepositoryImplIT {
     void testOwnerSeesTheirOwnDraftsButNoOneElses() throws Exception {
         long draft = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
 
-        assertEquals(Arrays.asList(draft, 4L, 3L, 2L, 1L), page(PostFilter.published().withOwner(2)));
-        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published().withOwner(3)));
+        assertEquals(Arrays.asList(draft, 4L, 3L, 2L, 1L), page(PostFilter.published(NOW).withOwner(2)));
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published(NOW).withOwner(3)));
+    }
+
+    @Test
+    void testAScheduledPostIsHiddenUntilItsDateExceptFromItsOwner() throws Exception {
+        long later = this.posts.add(post("later", true, "2026-12-01 10:00:00", "2027-02-01 09:00:00"));
+        long linux = this.tags.getByTitle("Linux").get().getId();
+        this.tags.addPostTag(linux, later);
+
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published(NOW)));
+        assertEquals(4, this.posts.count(PostFilter.published(NOW)));
+        assertEquals(Arrays.asList(3L), page(PostFilter.published(NOW).withTag("Linux")));
+        assertEquals(Arrays.asList(1L), page(PostFilter.published(NOW).withAuthor("writer")));
+        assertEquals(Arrays.asList(later, 4L, 3L, 2L, 1L), page(PostFilter.published(NOW).withOwner(2)));
+        assertEquals(Arrays.asList(later, 1L), page(PostFilter.any().withAuthor("writer")));
+
+        // visible from its publication date on, to the second
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L),
+                page(PostFilter.published(Timestamp.valueOf("2027-02-01 08:59:59"))));
+        assertEquals(Arrays.asList(later, 4L, 3L, 2L, 1L),
+                page(PostFilter.published(Timestamp.valueOf("2027-02-01 09:00:00"))));
+        assertEquals(Arrays.asList(later, 3L),
+                page(PostFilter.published(Timestamp.valueOf("2027-02-01 09:00:00")).withTag("Linux")));
     }
 
     @Test
