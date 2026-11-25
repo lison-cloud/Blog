@@ -102,6 +102,17 @@
                             <div class="comment-text">
                                 <c:out value="${comment.text}" />
                             </div>
+                            <%-- its author and admins; DeleteCommentAction checks it again --%>
+                            <c:if test="${not empty account and (account.admin or account.login == comment.userLogin)}">
+                                <form class="inline-form" action="<c:url value=''>
+                                    <c:param name='action' value='deleteComment' />
+                                    </c:url>" method="post">
+                                    <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                                    <input type="hidden" name="commentId" value="<c:out value='${comment.id}' />">
+                                    <input type="hidden" name="postSlug" value="<c:out value='${post.slug}' />">
+                                    <button type="submit" class="link-button"><fmt:message key="blog.delete" /></button>
+                                </form>
+                            </c:if>
                         </div>
                     </c:forEach>
                 </c:otherwise>

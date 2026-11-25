@@ -1,6 +1,7 @@
 package by.bsuir.blog.service;
 
 import java.util.List;
+import java.util.Optional;
 
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
@@ -21,6 +22,9 @@ public interface PostCommentService {
      * @return false, and nothing is stored, if no post has the slug
      */
     boolean save(PostComment postComment, String postSlug) throws ValidationException, PostCommentServiceException;
+
+    /** The comment with this id, with its author; empty if there is none */
+    Optional<PostComment> getById(long commentId) throws ValidationException, PostCommentServiceException;
 
     void update(PostComment postComment) throws ValidationException, PostCommentServiceException;
 

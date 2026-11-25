@@ -139,6 +139,16 @@ public class PostCommentServiceImpl
     }
 
     @Override
+    public Optional<PostComment> getById(long commentId) throws ValidationException, PostCommentServiceException {
+        ValidationUtil.isZeroOrLess(commentId);
+        try {
+            return this.postCommentRepository.find(commentId).map(this::convertToPostComment);
+        } catch (RepositoryException e) {
+            throw new PostCommentServiceException(e);
+        }
+    }
+
+    @Override
     public void delete(long commentId) throws ValidationException, PostCommentServiceException {
         ValidationUtil.isZeroOrLess(commentId);
         try {

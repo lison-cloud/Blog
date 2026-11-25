@@ -15,6 +15,7 @@ import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.DefaultAction;
+import by.bsuir.blog.action.impl.DeleteCommentAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
 import by.bsuir.blog.action.impl.PostDetailAction;
@@ -124,6 +125,7 @@ public final class CompositionRoot {
         register(actions, "logout", post(MEMBER), new LogoutAction());
         register(actions, "userhome", get(MEMBER), new UserHomeAction(userService));
         register(actions, "sendcomment", post(MEMBER), new SendCommentAction(postCommentService, postService));
+        register(actions, "deletecomment", post(MEMBER), new DeleteCommentAction(postCommentService));
         register(actions, "writepost", get(WRITER), new WritePostAction(categoryService));
         register(actions, "sendpost", post(WRITER), new SendPostAction(postService, categoryService));
 

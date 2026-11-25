@@ -22,6 +22,8 @@ public interface Action {
     String POST_TAG = "tag";
     String POST_SLUG = "slug";
     String SLUG_PARAM = "postSlug";
+    String POST_ID = "postId";
+    String COMMENT_ID = "commentId";
 
     String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException;
 
@@ -32,5 +34,26 @@ public interface Action {
     static String notFound(HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_NOT_FOUND);
         return "/WEB-INF/pages/notFound.jsp";
+    }
+
+    /**
+     * The view for a logged-in user who asks to change content they may not change, such as another
+     * member's post or comment (the access rule lets them run the action; the action finds that the
+     * content is not theirs). Sets status 403.
+     */
+    static String forbidden(HttpServletResponse response) {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        return "/WEB-INF/pages/forbidden.jsp";
+    }
+
+    /** The positive id in the parameter; 0 if it is missing or not a number */
+    static long idParameter(HttpServletRequest request, String name) {
+        String value = request.getParameter(name);
+        try {
+            long id = value == null ? 0 : Long.parseLong(value.trim());
+            return id > 0 ? id : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }
