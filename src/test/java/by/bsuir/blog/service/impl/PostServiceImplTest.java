@@ -37,8 +37,10 @@ class PostServiceImplTest {
     private final FakePostRepository posts = new FakePostRepository(this.categories, this.tags, this.comments);
     private final FakeUserRepository users = new FakeUserRepository();
 
-    private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories,
-            new PostCommentServiceImpl(this.posts, this.comments), new TagServiceImpl(this.tags, new FakeTransactions()));
+    private final FakeTransactions transactions = new FakeTransactions();
+
+    private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
+            new PostCommentServiceImpl(this.posts, this.comments), this.transactions);
 
     private final UserEntity anna = user("anna");
     private final UserEntity boris = user("boris");
@@ -131,6 +133,44 @@ class PostServiceImplTest {
         long newTag = this.tags.getByTitle("jdbc").get().getId();
         assertTrue(this.tags.isLinked(existingTag, stored.getId()));
         assertTrue(this.tags.isLinked(newTag, stored.getId()));
+        // the post and its tags in one transaction (PostServiceImplIT shows the rollback on MySQL)
+        assertEquals(1, this.transactions.calls());
+    }
+
+    @Test
+    void testSaveRejectsPostWithoutTitleSlugOrCategory() {
+        Post noTitle = new Post();
+        noTitle.setUserLogin("anna");
+        noTitle.setSlug("s");
+        noTitle.setCategory(this.java);
+        Post noSlug = new Post();
+        noSlug.setUserLogin("anna");
+        noSlug.setTitle("t");
+        noSlug.setCategory(this.java);
+        Post noCategory = new Post();
+        noCategory.setUserLogin("anna");
+        noCategory.setTitle("t");
+        noCategory.setSlug("s");
+
+        assertThrows(ValidationException.class, () -> this.service.save(noTitle));
+        assertThrows(ValidationException.class, () -> this.service.save(noSlug));
+        assertThrows(ValidationException.class, () -> this.service.save(noCategory));
+        assertTrue(this.posts.rows().isEmpty());
+    }
+
+    @Test
+    void testSaveOfFormTagsSkipsTheBlanksTheSplitLeaves() throws Exception {
+        Post post = new Post();
+        post.setUserLogin("anna");
+        post.setTitle("Tags");
+        post.setSlug("tags");
+        post.setCategory(this.java);
+        // "java  jdbc".split("\\s") and an empty field
+        post.setTags(Arrays.asList("java", "", "jdbc"));
+
+        this.service.save(post);
+
+        assertEquals(Arrays.asList("java", "jdbc"), this.service.getBySlug("tags").get().getTags());
     }
 
     @Test

@@ -96,7 +96,7 @@ public final class CompositionRoot {
         CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
         PostCommentService postCommentService = new PostCommentServiceImpl(postRepository, postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
-                postCommentService, tagService);
+                tagRepository, postCommentService, transactions);
 
         // actions, keyed by the lower-case value of the request's "action" parameter
         Map<String, Action> actions = new HashMap<>();

@@ -1,0 +1,108 @@
+package by.bsuir.blog.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Arrays;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.repository.CategoryRepository;
+import by.bsuir.blog.repository.Failing;
+import by.bsuir.blog.repository.IntegrationDatabase;
+import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
+import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
+import by.bsuir.blog.repository.impl.PostRepositoryImpl;
+import by.bsuir.blog.repository.impl.TagRepositoryImpl;
+import by.bsuir.blog.repository.impl.TransactionsImpl;
+import by.bsuir.blog.repository.impl.UserRepositoryImpl;
+import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.exception.PostServiceException;
+
+/** {@link PostServiceImpl} on the real repositories and MySQL: writing posts with their tags */
+class PostServiceImplIT {
+
+    private static final String COUNT_POSTS = "SELECT COUNT(*) FROM blog.post";
+    private static final String COUNT_TAGS = "SELECT COUNT(*) FROM blog.tag";
+    private static final String COUNT_LINKS = "SELECT COUNT(*) FROM blog.post_tag";
+
+    private IntegrationDatabase db;
+    private PostRepository posts;
+    private TagRepository tags;
+    private CategoryRepository categories;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        this.db = IntegrationDatabase.fresh();
+        this.posts = new PostRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        this.tags = new TagRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        this.categories = new CategoryRepositoryImpl(this.db.entityManager(), this.db.metadata());
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        this.db.close();
+    }
+
+    private PostService service(PostRepository posts, TagRepository tags) {
+        return new PostServiceImpl(posts, new UserRepositoryImpl(this.db.entityManager(), this.db.metadata()),
+                this.categories, tags,
+                new PostCommentServiceImpl(posts,
+                        new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata())),
+                new TransactionsImpl(this.db.entityManagerFactory().transactionManager()));
+    }
+
+    private PostService service() {
+        return service(this.posts, this.tags);
+    }
+
+    /** A published post by writer in category develop, as the editor sends it */
+    private Post post(String slug, String... tags) throws Exception {
+        Post post = new Post();
+        post.setUserLogin("writer");
+        post.setTitle("Title of " + slug);
+        post.setSlug(slug);
+        post.setContent("Content of " + slug);
+        post.setCategory(this.categories.getBySlug("develop").get());
+        post.setTags(Arrays.asList(tags));
+        post.setPublished(true);
+        return post;
+    }
+
+    @Test
+    void testSaveStoresPostWithExistingAndNewTags() throws Exception {
+        long tagCount = this.db.count(COUNT_TAGS);
+
+        service().save(post("pools", "Java", "Kotlin"));
+
+        Post stored = service().getBySlug("pools").get();
+        assertEquals("writer", stored.getUserLogin());
+        assertEquals("develop", stored.getCategory().getSlug());
+        assertEquals(Arrays.asList("Java", "Kotlin"), stored.getTags());
+        assertNotNull(stored.getPublishedAt());
+        assertEquals(tagCount + 1, this.db.count(COUNT_TAGS));
+        assertTrue(service().getLatestPost().get(0).getSlug().equals("pools"));
+    }
+
+    @Test
+    void testSaveThatFailsAfterThePostInsertLeavesNoPostTagOrLink() throws Exception {
+        long postCount = this.db.count(COUNT_POSTS);
+        long tagCount = this.db.count(COUNT_TAGS);
+        long linkCount = this.db.count(COUNT_LINKS);
+        PostService failing = service(this.posts, Failing.on(TagRepository.class, this.tags, "addPostTag", 2));
+
+        assertThrows(PostServiceException.class, () -> failing.save(post("pools", "Kotlin", "Scala")));
+
+        assertEquals(postCount, this.db.count(COUNT_POSTS));
+        assertEquals(tagCount, this.db.count(COUNT_TAGS));
+        assertEquals(linkCount, this.db.count(COUNT_LINKS));
+    }
+
+}

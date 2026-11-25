@@ -3,6 +3,7 @@ package by.bsuir.blog.service.impl;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -12,16 +13,16 @@ import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
-import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.PostServiceException;
-import by.bsuir.blog.service.exception.TagServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.util.ValidationUtil;
 
@@ -30,18 +31,25 @@ public class PostServiceImpl
 
     private final PostRepository postRepository;
     private final UserRepository userRepository;
+    private final CategoryRepository categoryRepository;
+    private final TagRepository tagRepository;
 
     private final PostCommentService postCommentService;
-    private final CategoryRepository categoryRepository;
-    private final TagService tagService;
+    private final Transactions transactions;
 
+    /**
+     * Writes go to the repositories, inside {@code transactions} where they touch several rows; the
+     * comment service is used only to read a post's comments as {@code PostComment}s.
+     */
     public PostServiceImpl(PostRepository postRepository, UserRepository userRepository,
-            CategoryRepository categoryRepository, PostCommentService postCommentService, TagService tagService) {
+            CategoryRepository categoryRepository, TagRepository tagRepository,
+            PostCommentService postCommentService, Transactions transactions) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
+        this.tagRepository = tagRepository;
         this.postCommentService = postCommentService;
-        this.tagService = tagService;
+        this.transactions = transactions;
     }
 
     @Override
@@ -169,9 +177,15 @@ public class PostServiceImpl
         }
     }
 
+    /**
+     * Stores the post, creates the tags it names that do not exist yet and links them, in one
+     * transaction: if anything fails, nothing is stored. The author is the user named by
+     * {@code userLogin}; the creation date (and the publication date of a published post) is now.
+     */
     @Override
     public void save(Post post) throws ValidationException, PostServiceException {
-        ValidationUtil.isPresented(post);
+        this.validate(post);
+        List<String> tags = TagServiceImpl.validTitles(tagsOf(post));
 
         Timestamp stamp = new Timestamp(Instant.now().toEpochMilli());
         if (post.isPublished()) {
@@ -182,11 +196,26 @@ public class PostServiceImpl
         }
         PostEntity entity = this.convertToPostEntity(post);
         try {
-            post.setId(this.postRepository.add(entity));
-            this.tagService.addPostTag(post.getId(), post.getTags());
-        } catch (RepositoryException | TagServiceException e) {
+            post.setId(this.transactions.inTransaction(() -> {
+                long id = this.postRepository.add(entity);
+                TagServiceImpl.linkTags(this.tagRepository, id, tags);
+                return id;
+            }));
+        } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
+    }
+
+    /** What every stored post needs; the database would refuse the rest with a less useful error */
+    private void validate(Post post) throws ValidationException {
+        ValidationUtil.isPresented(post);
+        ValidationUtil.isZeroLength(post.getTitle());
+        ValidationUtil.isZeroLength(post.getSlug());
+        ValidationUtil.isPresented(post.getCategory());
+    }
+
+    private static List<String> tagsOf(Post post) {
+        return post.getTags() == null ? Collections.<String>emptyList() : post.getTags();
     }
 
     @Override
@@ -215,10 +244,10 @@ public class PostServiceImpl
         try {
             post.setCategory(
                     this.categoryRepository.find(entity.getCategoryId()).orElseThrow(PostServiceException::new));
-            List<String> tag = this.tagService.getPostTag(post.getId()).stream().map(t -> t.getTitle())
+            List<String> tag = this.tagRepository.getByPostId(post.getId()).stream().map(t -> t.getTitle())
                     .collect(Collectors.toList());
             post.setTags(tag);
-        } catch (RepositoryException | TagServiceException e) {
+        } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
         return post;
