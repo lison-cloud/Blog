@@ -1,6 +1,6 @@
 # Naming conventions: Blog (`by.bsuir:blog`)
 
-*Originally derived from the code on `main` (aec5da2) on 2026-11-16 and reconciled with `develop` (28e5c76) the same day. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes current practice in the code after phase 2, not a target style. Where develop changed a convention, the text says "on develop"; where phase 1 or 2 changed one, it names the commit.*
+*Originally derived from the code on `main` (aec5da2) on 2026-11-16 and reconciled with `develop` (28e5c76) the same day. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes current practice in the code after phase 2, not a target style. Where develop changed a convention, the text says "on develop"; where phase 1 or 2 changed one, it names the commit. On 2026-11-25 it was updated for phase 3 (983dcac..30a1ede) where phase 3 changed a convention: the composition root replaced the singletons (§3.1, §3.6), transactions and `*IT` tests brought new names (§2.5, §7), and the renames of decision 3 were made (§5.4, §8). Counts in the other sections are still those after phase 2 unless they say otherwise.*
 
 This document records how things are named in the code today, so that new code can be named the same way. It covers Java, the web tier, resources, the database and the build. Where the code disagrees with itself, both patterns and their counts are given. The dominant pattern is the default for new code. Recommendations appear only where the code gives no clear answer, and they are labelled **Recommendation**. Section 8 lists every inconsistency in one place, and section 9 records the corrections this document asked for in `CLAUDE.md` and the other docs.
 
@@ -19,7 +19,7 @@ This document records how things are named in the code today, so that new code c
 | Java package | `by.bsuir.blog.<layer>`, one lowercase singular word; subpackages `impl`, `exception`, `util` | `by.bsuir.blog.service.impl` |
 | Service / repository interface | `<Noun>Service`, `<Noun>Repository` in the layer root; `<Noun>` is the domain name without `Entity` | `PostService`, `PostRepository` |
 | Implementation of a one-impl interface | `<Interface>Impl` in the sibling `impl/` package | `PostServiceImpl`, `CriteriaBuilderImpl` |
-| Action | `<ActionValue>Action` in `action/impl`, registered in `ActionFactoryImpl` under the lower-cased stem | `PostDetailAction` → `"postdetail"` |
+| Action | `<ActionValue>Action` in `action/impl`, registered in `CompositionRoot.buildActionFactory` under the lower-cased stem (phase 3) | `PostDetailAction` → `"postdetail"` |
 | Row class with foreign-key ids | `<Noun>Entity` in `entities` | `PostEntity` |
 | View object, or simple table type | Plain noun in `dto` | `Post`, `Tag` |
 | Table metadata | `<PersistedClass>Metadata` in `metadata/impl`, registered in `BlogMetadata` | `PostEntityMetadata`, `TagMetadata` |
@@ -27,9 +27,10 @@ This document records how things are named in the code today, so that new code c
 | Exception constructors | The five standard `Exception` constructors, nothing else | any file in `*/exception/` |
 | Static helper class | `<Concern>Util` | `ValidationUtil` |
 | Servlet filter or listener | `<Concern>Filter` / `<Concern>Listener` in `filter` / `listener`; declared in `web.xml` under the lowerCamel class name (filters) | `EncodingFilter` → `encodingFilter`, `PersistenceListener` |
-| Test class | `<ClassUnderTest>Test` in the package of the class under test, package-private; methods `test<Behaviour>`; fakes `Fake<Interface>` | `ConnectionPoolImplTest`, `FakeConnectionFactory` |
-| Singleton | `private static <Interface> instance;` + `public static <Interface> getInstance()` + private constructor | `PostServiceImpl.java:34-45` |
-| Dependency field | `private final <Interface> <interfaceInLowerCamel>;` | `private final PostRepository postRepository;` |
+| Test class | `<ClassUnderTest>Test` (unit) or `<ClassUnderTest>IT` (integration, on MySQL, phase 3) in the package of the class under test, package-private; methods `test<Behaviour>`; fakes `Fake<Interface>` | `ConnectionPoolImplTest`, `PostServiceImplIT`, `FakeConnectionFactory`, `FakePostRepository` |
+| Wiring (phase 3) | No singletons: a public constructor taking the dependencies as interfaces; the object is created once in `CompositionRoot` | `new PostServiceImpl(postRepository, …, transactions)` |
+| Dependency field | `private final <Interface> <interfaceInLowerCamel>;`, assigned from a constructor parameter of the same name | `private final PostRepository postRepository;` |
+| Several writes in one transaction (phase 3) | `this.transactions.inTransaction(() -> …)` with a `Transactions` field named `transactions` | `UserServiceImpl.register` |
 | Logger (develop) | `private static final Logger LOGGER = LogManager.getLogger(<Class>.class);` | `Controller.java:22` |
 | Service CRUD | `save`, `update`, `delete(long <noun>Id)`, `get(long <noun>Id)`, `getAll()` | `CategoryService.java:11-21` |
 | Service finder | `getBy<Key>` returning `Optional` for one result, `get<Filter><Result>` for a list (develop) | `getBySlug`, `getUserPost` |
@@ -152,8 +153,10 @@ The `mapper` package reuses JPA names (`EntityManager`, `EntityManagerFactory`, 
   | `service/exception` | `ServiceException` | `CategoryServiceException`, `PostCommentServiceException`, `PostServiceException`, `TagServiceException`, `UserInfoServiceException`, `UserServiceException` (6 of 6 services) |
   | `service/exception` | `Exception` | `ServiceException`, `ValidationException`, `AuthenticationException` |
   | `service/exception` | `ValidationException` | `EmailTakenException`, `LoginTakenException` (phase 1, f291ff4) |
+  | `service/exception` | `UserServiceException` | `UserHasContentException` (phase 3, ef513b4) |
   | `action/exception` | `Exception` | `ActionException` (phase 1, fb0266c) |
-  | `repository/exception` | `RepositoryException` | `CategoryRepositoryException` (develop), `PostCommentRepositoryException`, `PostRepositoryException`, `TagRepositoryException`, `UserRepositoryException`, `UserRoleRepositoryException` |
+  | `repository/exception` | `RepositoryException` | `CategoryRepositoryException` (develop), `PostCommentRepositoryException`, `PostRepositoryException`, `TagRepositoryException`, `UserRepositoryException`, `UserRoleRepositoryException`; `DuplicateKeyException` (phase 3, 61abac1) |
+  | `mapper/exception` | `MapperException` | `InvalidQueryException` (phase 3, 601ca5d) |
   | `repository/exception` | `Exception` | `RepositoryException` |
   | `mapper/exception` | `CriteriaException` | `CriteriaDeleteException`, `CriteriaInsertException`, `CriteriaSelectException`, `CriteriaUpdateException` |
   | `mapper/exception` | `QueryException` | `TypedQueryException` |
@@ -162,29 +165,27 @@ The `mapper` package reuses JPA names (`EntityManager`, `EntityManagerFactory`, 
 
 - **Per-repository exceptions** exist for exactly the 6 repositories that declare their own methods. On develop `CategoryRepository` gained `getBySlug` and `CategoryRepositoryException`. `UserInfoRepository` adds no methods and has no exception class; inherited methods throw `RepositoryException` (`BaseRepository.java:11-21`).
 - **Deviations from "named after the thrower".**
-  - `ValidationException` and `AuthenticationException` are named after a concern, not a type, and `EmailTakenException` and `LoginTakenException` after the condition they report (f291ff4).
+  - `ValidationException` and `AuthenticationException` are named after a concern, not a type, and `EmailTakenException`, `LoginTakenException` (f291ff4), `DuplicateKeyException`, `UserHasContentException` and `InvalidQueryException` (phase 3) after the condition they report. This is now the pattern for an exception that refines a layer's exception with a reason a caller handles differently.
   - `NoSuchColumnException` follows the JDK `NoSuch…` style.
-  - `MapperException` is named as the mapper base, but no mapper exception extends it; it is only used to wrap others (`EntityManagerImpl.java:79,94`).
+  - `MapperException` is named as the mapper base, but only `InvalidQueryException` (phase 3) extends it; otherwise it is used to wrap the others.
   - `AuthenticationException`, `EntityManagerException` and `TypedQueryException` are declared but never referenced.
 
 ## 3. Java members
 
-### 3.1 Singletons and factory methods
+### 3.1 Wiring and factory methods
 
-- **Rule.** A singleton has three parts:
-  - a field `private static <Interface> instance;`
-  - an accessor `public static <Interface> getInstance()`, whose return type is the interface;
-  - a private constructor.
-- **Count.** 27 `getInstance()` methods: 13 actions, `ActionFactoryImpl`, 7 repositories and 6 services. Examples: `DefaultAction.java:20-29`, `TagRepositoryImpl.java:26-35`, `UserServiceImpl.java:39-48`. The classes added in phases 1 and 2 are not singletons: `EncodingFilter` and `PersistenceListener` are created by the container, `ConnectionPoolImpl` and `ConnectionFactoryImpl` by `ConnectionPoolFactory`.
-- **Deviations.**
-  - The mapper and metadata singletons use `newInstance` instead: `CriteriaBuilderImpl.java:24`, `EntityManagerFactoryImpl.java:19`, `QueryExecutorImpl.java:60`, `BlogMetadata.java:40`. All four return a cached instance. Meanwhile `Constructor.newInstance()` (`Constructor.java:5`) does create a new object.
-  - The singleton field is called `instance` in 30 places. `BlogMetadata.java:26` calls it `appMetadata`. `EntityManagerFactoryImpl.java:11` holds a second lazy singleton named `entityManager`.
-  - `AuthenticationUtilImpl` has no accessor; `UserServiceImpl.java:63` creates it with `new`.
-  - Two develop actions synchronise on a neighbour's class, a copy-and-paste leftover: `LogoutAction.java:16` on `LoginAction.class`, `SendCommentAction.java:21` on `SendPostAction.class`.
+- **Rule (phase 3).** Actions, services and repositories are plain classes with a public constructor that takes their dependencies as interfaces. `CompositionRoot.buildActionFactory(pool)` (78cb56f, d645846, 76f6270) is the one place that calls those constructors, each once, bottom-up: entity-manager factory, `Transactions`, `BlogMetadata`, repositories, services, actions, `ActionFactoryImpl`. A class that needs another object takes it as a constructor parameter; it never looks one up.
+- **History.** Until phase 3 every action, service and repository and `ActionFactoryImpl` (27 classes) was a singleton with a `private static <Interface> instance`, a `public static <Interface> getInstance()` and a private constructor. All 27 accessors are gone.
+- **What is left of static factories.**
+  - The mapper's `newInstance` methods return a cached instance and ignore later arguments: `CriteriaBuilderImpl.newInstance()`, `QueryExecutorImpl.newInstance(pool)` and `EntityManagerFactoryImpl.newInstance(pool)`, which the application no longer calls (`CompositionRoot` uses `new EntityManagerFactoryImpl(pool)`). `BlogMetadata` is created with `new`. `Constructor.newInstance()` (`Constructor.java:5`) does create a new object.
+  - `AuthenticationUtilImpl` is created with `new` in `CompositionRoot`.
+  - `EncodingFilter` and `PersistenceListener` are created by the container, `ConnectionPoolImpl` and `ConnectionFactoryImpl` by `ConnectionPoolFactory`.
+- **Composition-root names.** The class is `CompositionRoot` in the root package, with one public static method `build<Result>` (`buildActionFactory`); local variables are the lowerCamel interface name (`postService`, `tagRepository`, `transactions`, `entityManagerFactory`).
 - **Other static factories.**
   - Criteria objects come from `criteria(Table)` (`CriteriaSelectImpl.java:24`, `CriteriaDeleteImpl.java:23`, `CriteriaUpdateImpl.java:26`). The fourth is `getCriteria(Table)` (`CriteriaInsertImpl.java:20`).
   - `PredicateImpl.getPredicate(...)` (`PredicateImpl.java:17`).
-  - Initialisation methods are named `init…`: `ConnectionPoolFactory.init(fileName)` (`ConnectionPoolFactory.java:49`), `AbstractBaseRepository.initRepository(pool)` (`AbstractBaseRepository.java:30`; since ae07432 it takes the pool, which `PersistenceListener.contextInitialized` builds).
+  - Initialisation methods are named `init…`: `ConnectionPoolFactory.init(fileName)` (`ConnectionPoolFactory.java:49`). `AbstractBaseRepository.initRepository(pool)` was removed in phase 3 (76f6270); repositories receive the `EntityManager` and `Metadata` through their constructors.
+  - Transactions (phase 3): the mapper's `TransactionManager.inTransaction(Work<T, E>)` and the repository package's `Transactions.inTransaction(Transactions.Work<T, E>)`; the callback type is `Work` with the method `execute()`, and the callback is called "the work" in Javadoc. `TransactionManager.isActive()` says whether a transaction is bound to the thread.
   - `Action.notFound(response)` (`Action.java:31`, 845b994) is a static helper on the `Action` interface that sets status 404 and returns the not-found view; actions call it 14 times.
 - **Instance factories** on mapper interfaces use JPA-style `create…` names: `createSelect`, `createInsert`, `createUpdate`, `createDelete` (`CriteriaBuilder.java:5-11`) and seven `createQuery` overloads (`EntityManager.java:12-26`).
 
@@ -280,7 +281,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
 ### 3.6 Fields and constants
 
 **Dependency fields.**
-- **Rule.** `private final <Interface> <interfaceInLowerCamel>;`, assigned in the constructor from `<Impl>.getInstance()`.
+- **Rule.** `private final <Interface> <interfaceInLowerCamel>;`, assigned in the constructor from a parameter of the same name (phase 3; until then from `<Impl>.getInstance()`). A `Transactions` field is named `transactions`.
   - Examples: `postService` (`DefaultAction.java:31`), `userRoleRepository` (`UserServiceImpl.java:55`), `postCommentService` (`PostServiceImpl.java:50`).
   - Count: all 31 dependency fields in actions and services follow this (845b994 gave `RelatedPostAction` `categoryService` and `tagService`), and so do `criteriaBuilder` and `queryExecutor` in `EntityManagerImpl.java:24-25` and `connectionFactory` in `ConnectionPoolImpl.java:44`.
 - **Deviations.**
@@ -559,24 +560,21 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | `ur_id`, `ur_role` | `id`, `role` (`UserRole`) | `UserRoleMetadata.java:18,26` |
 | `ui_id`, `ui_name`, `ui_surname`, `ui_registeredAt` | `id`, `name`, `surname`, `registeredAt` (`UserInfo`) | `UserInfoMetadata.java:19,27-29` |
 | `u_id`, `u_email`, `u_login` | `id`, `email`, `login` (`UserEntity`) | `UserEntityMetadata.java:18,26-27` |
-| `u_passwordHash` | **`hashPassword`** (`UserEntity`) | `UserEntityMetadata.java:28` |
+| `u_passwordHash` | `passwordHash` (`UserEntity`; `hashPassword` until db019ab) | `UserEntityMetadata.java:28` |
 | `u_ur_id`, `u_ui_id` | `userRoleId`, `userInfoId` (`UserEntity`) | `UserEntityMetadata.java:29-30` |
 | `c_id`, `c_title`, `c_slug` | `id`, `title`, `slug` (`Category`) | `CategoryMetadata.java:18,26-27` |
 | `p_id`, `p_title`, `p_slug`, `p_content`, `p_published` | `id`, `title`, `slug`, `content`, `published` (`PostEntity`) | `PostEntityMetadata.java:19,29-32` |
 | `p_u_id`, `p_c_id` | `userId`, `categoryId` (`PostEntity`) | `PostEntityMetadata.java:27-28` |
 | `p_createdAt`, `p_publishedAt` | `createdAt`, `publishedAt` (`PostEntity`) | `PostEntityMetadata.java:33,35` |
-| `p_updatedAt` | **`updateAt`** (`PostEntity`) | `PostEntityMetadata.java:34` |
+| `p_updatedAt` | `updatedAt` (`PostEntity`; `updateAt` until 58cfcf4) | `PostEntityMetadata.java:34` |
 | `pc_id`, `pc_text`, `pc_publishedAt` | `id`, `text`, `publishedAt` (`PostCommentEntity`) | `PostCommentEntityMetadata.java:19,27-28` |
 | `pc_u_login`, `pc_p_id` | `userLogin`, `postId` (`PostCommentEntity`) | `PostCommentEntityMetadata.java:30,32` |
 | `t_id`, `t_title` | `id`, `title` (`Tag`) | `TagMetadata.java:18,26` |
 
-- **Consistency.** 30 of the 32 mapped columns follow the rule.
-- **Deviations.**
-  - `p_updatedAt` → `updateAt`, with accessors `getUpdateAt`/`setUpdateAt` (`PostEntity.java:20,85-91`; also in the DTO, `Post.java:19,89-95`). The sibling properties are `createdAt` and `publishedAt`.
-  - `u_passwordHash` → `hashPassword`, with the word order reversed (`UserEntity.java:11`, `User.java:12`).
+- **Consistency.** All 32 mapped columns follow the rule since phase 3 (owner decision 3): `p_updatedAt` was mapped to `updateAt` (also in the DTO `Post`) until 58cfcf4, and `u_passwordHash` to `hashPassword` until db019ab. The JSPs never referenced either property.
 
 **From entity to DTO.**
-- Shared properties keep their names: `id`, `title`, `slug`, `content`, `published`, `createdAt`, `email`, `login`, `hashPassword`, `text`, `publishedAt`, `userLogin`.
+- Shared properties keep their names: `id`, `title`, `slug`, `content`, `published`, `createdAt`, `updatedAt`, `email`, `login`, `text`, `publishedAt`, `userLogin`.
 - Foreign-key ids are replaced:
   - `PostEntity.userId` → `Post.userLogin`;
   - `categoryId` → `Post.category` (a `Category`);
@@ -625,17 +623,21 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   | `info` / `role` | User profile row / user role | `user_info`, `user_role` |
   | `taken` | Already used by another account | `EmailTakenException`, `LoginTakenException`, `blog.emailtaken`, `blog.logintaken` (f291ff4) |
   | `free` / `discard` | Hand a connection back to the pool for reuse / for closing | `ConnectionPool.free`, `ConnectionPool.discard` (cd467cc) |
+  | `transaction` / `work` | Several statements that commit or roll back together / the callback run in one | `TransactionManager`, `Transactions.inTransaction(Work)`, `TransactionsImpl` (phase 3) |
+  | `duplicate` | A value a unique key already holds in another row; the user-facing word stays `taken` | `DuplicateKeyException` (61abac1) |
+  | `content` (of a user) | The posts and comments a user wrote | `UserHasContentException` (ef513b4) |
 
   Develop's `registrate`, non-standard English for "register", was renamed in b4472f7; `register` is called at `SignUpAction.java:59`.
-- **Tests.** Develop has none (`src/test` does not exist there; JUnit 3.8.1 was declared but unused). Phase 0 (commit 96696c2) added 32 JUnit 5 tests in 7 classes, and they set the convention that phases 1 and 2 kept. There are now 100 test methods (99 `@Test` and one `@ParameterizedTest`) in 15 test classes:
-  - test classes live in `src/test/java` in the package of the class under test and are named `<ClassUnderTest>Test` (e.g. `mapper/impl/CriteriaSelectImplTest.java`, `service/util/ValidationUtilTest.java`, and phase 1 and 2's `ActionFactoryImplTest`, `EncodingFilterTest`, `AuthenticationUtilImplTest`, `ConnectionPoolImplTest`, `QueryExecutorImplTest`, `ConnectionPoolFactoryTest`, `BlogMetadataTest`);
-  - one exception: `MessageBundlesTest` (6197baa) tests the two `.properties` bundles, not a class, and sits in the root package `by.bsuir.blog`;
+- **Tests.** Develop has none (`src/test` does not exist there; JUnit 3.8.1 was declared but unused). Phase 0 (commit 96696c2) added 32 JUnit 5 tests in 7 classes, and they set the convention that phases 1 to 3 kept. After phase 3 there are 240 unit-test methods (250 test runs, as one `@ParameterizedTest` runs several times) in 27 `*Test` classes and 78 integration-test methods in 11 `*IT` classes:
+  - test classes live in `src/test/java` in the package of the class under test and are named `<ClassUnderTest>Test` for unit tests, which Surefire runs in every build (e.g. `mapper/impl/CriteriaSelectImplTest.java`, `service/impl/PostServiceImplTest.java`), and `<ClassUnderTest>IT` for integration tests on MySQL, which Failsafe runs only with `-Pit` (phase 3, e.g. `repository/impl/PostRepositoryImplIT.java`, `service/impl/UserServiceImplIT.java`). A test of the repository wrapper of transactions has both: `TransactionsImplTest` (on a stub) and `TransactionsImplIT` (on MySQL);
+  - one exception: `MessageBundlesTest` (6197baa) tests the two `.properties` bundles, not a class, and sits in the root package `by.bsuir.blog`; `CompositionRootTest` is there because `CompositionRoot` is;
   - classes and methods are package-private, annotated `@Test`; methods that implement an interface inside a test (`QueryExecutorImplTest`'s `RecordingPool`, `FakeConnectionFactory.connect`) are `public` as Java requires;
-  - method names are `test<Behaviour>` in camelCase, phrased as a sentence about the behaviour (`testClausesComeOutInSqlOrderWhateverTheCallOrder`, `testIsValidLoginRejectsNullAndEmpty`, `testStartsEmptyWhenTheDatabaseIsDownAndConnectsOnceItIsUp`), all 100 of them;
+  - method names are `test<Behaviour>` in camelCase, phrased as a sentence about the behaviour (`testClausesComeOutInSqlOrderWhateverTheCallOrder`, `testSignUpThatFailsAfterTheInfoRowLeavesNoRowBehind`), all of them;
   - test fixtures are named after what they model, not after the test: `Book` and `BookMetadata` in `src/test/java/by/bsuir/blog/mapper`;
-  - test doubles shared by several tests are top-level, package-private, `final` classes named `Fake<Interface>`: `FakeConnection` and `FakeConnectionFactory` in `mapper/impl` (fa53cb2). Doubles used by one test class are private nested classes named after their role: `RecordingPool` (`QueryExecutorImplTest.java:43`), `Borrower` (`ConnectionPoolImplTest.java:47`);
-  - test resources are named `<main resource>-test`: `log4j2-test.xml` (a8cdd0b, which Log4j picks up before `log4j2.xml`) and `pool-factory-test.properties`;
-  - **Recommendation:** keep the `test` prefix for consistency with these 100 tests. JUnit 5 finds tests by `@Test`, so the prefix is now a convention only (JUnit 3 needed it), and dropping it would be equally valid if done everywhere at once.
+  - test doubles shared by several tests are top-level `final` classes named `Fake<Interface>`. Those used only inside one package are package-private: `FakeConnection` and `FakeConnectionFactory` in `mapper/impl` (fa53cb2). The in-memory repositories in `src/test/java/by/bsuir/blog/repository/` are **public** (b97259d), because the service tests in `service/impl` and an action test in `action/impl` use them: `FakeBaseRepository` (abstract) and `FakeUserRepository`, `FakePostRepository`, …, one per repository interface, plus `FakeTransactions` (phase 3). Doubles used by one test class are private nested classes named after their role: `RecordingPool` (`QueryExecutorImplTest.java:43`), `Borrower` (`ConnectionPoolImplTest.java:47`), `StubTransactionManager` (`TransactionsImplTest`);
+  - test helpers shared by the integration tests are public classes in the same `repository` test package, named after what they provide: `IntegrationDatabase` (the reloaded database and a pool on it, phase 3) and `Failing` (a repository whose given method fails, used as `Failing.on(TagRepository.class, tags, "addPostTag", 2)`);
+  - test resources are named `<main resource>-test`: `log4j2-test.xml` (a8cdd0b, which Log4j picks up before `log4j2.xml`) and `pool-factory-test.properties`. The integration tests' database is the Compose service `db-it` and the Maven profile `it`, whose port property is `it.db.port`;
+  - **Recommendation:** keep the `test` prefix for consistency with these tests. JUnit 5 finds tests by `@Test`, so the prefix is now a convention only (JUnit 3 needed it), and dropping it would be equally valid if done everywhere at once.
 - **Commits.** Develop has 35 commits. All are short lowercase phrases without a prefix or issue number, and 34 are imperative ("add AuthenticationFilter", "map latestpost to DefaultAction"); one is a fragment ("not used"). The commits on `finish-blog` since then use a Conventional-Commits type prefix (`docs:`, `build:`, `test:`); since phase 1 most also name a scope (`fix(auth):`, `feat(pool):`, `docs(review):`; 40 of the 49 commits on `finish-blog` after develop when this was counted).
 
 ## 8. Consolidated inconsistencies
@@ -659,7 +661,7 @@ Each row is a place where the code disagrees with itself, first recorded on deve
 
 | # | Inconsistency | Where | Dominant |
 |---|---|---|---|
-| M1 | Singleton accessor `newInstance` instead of `getInstance` | `CriteriaBuilderImpl.java:24`, `EntityManagerFactoryImpl.java:19`, `QueryExecutorImpl.java:60`, `BlogMetadata.java:40` | `getInstance` (27) |
+| M1 | Singleton accessor `newInstance` instead of `getInstance` | **Changed in phase 3**: the 27 `getInstance` singletons are gone (constructor injection, §3.1); the mapper's three cached `newInstance` factories remain | — |
 | M2 | Static factory `getCriteria` vs `criteria` | `CriteriaInsertImpl.java:20` | `criteria` (3) |
 | M3 | Repository finder verb `find…` | **Resolved on develop**: the three `find…` methods became `getBy…` (`PostCommentRepository.java:11-15`) | `get…` (17 of 17) |
 | M4 | List finders with and without `All` | **Resolved on develop** (no custom finder uses `All`). What remains: `getBy<Column>` returns an `Optional` in 7 methods and a `List` in 7, so the name does not tell the result size (section 3.3) | — |
@@ -686,16 +688,16 @@ Each row is a place where the code disagrees with itself, first recorded on deve
 | F3 | lowerCamel `static final` constants | `table`, `idField`, `fields`, `col` in all 7 `*Metadata`; `BlogMetadata.java:28` | UPPER_SNAKE outside `metadata` |
 | F4 | `_PARAM` suffix on parameter constants | `EMAIL_PARAM`, `PASSWD_PARAM`, `LOGIN_PARAM`, `SLUG_PARAM` (`Action.java:10-12,23`) | No suffix (10 vs 4) |
 | F5 | Constant name disagrees with its value | `CATEGORY_SLUG = "category"`, `TAG_TITLE = "tag"`, `PASSWD_PARAM = "password"`, `SLUG_PARAM = "postSlug"`, and the seven `POST_*`/`COMMENT_CONTENT` form constants (`Action.java:11,14-23`) | No majority on develop (section 3.6); **Recommendation:** name = UPPER_SNAKE of the value |
-| F6 | Java property disagrees with its column | `updateAt` ↔ `p_updatedAt` (`PostEntity.java:20`, `Post.java:19`, `PostEntityMetadata.java:34`); `hashPassword` ↔ `u_passwordHash` (`UserEntity.java:11`, `User.java:12`, `UserEntityMetadata.java:28`) | Column minus prefix (30 of 32) |
+| F6 | Java property disagrees with its column | **Resolved in phase 3** (58cfcf4, db019ab): was `updateAt` ↔ `p_updatedAt` (`PostEntity.java:20`, `Post.java:19`, `PostEntityMetadata.java:34`); `hashPassword` ↔ `u_passwordHash` (`UserEntity.java:11`, `User.java:12`, `UserEntityMetadata.java:28`) | Column minus prefix (30 of 32) |
 | F7 | `User.userRole` is a `String`, while `UserRole` is a class | `User.java:14` | — |
-| F8 | Singleton field not named `instance` | `BlogMetadata.java:26` (`appMetadata`) | `instance` (30) |
+| F8 | Singleton field not named `instance` | **No longer applicable** since phase 3: the singleton fields are gone (`BlogMetadata`'s `appMetadata` too) | — |
 | F9 | Dependency field not named after its type | `Controller.java:24` (`factory`), `EntityManagerFactoryImpl.java:13`, `QueryExecutorImpl.java:53` and `PersistenceListener.java:44` (`pool`) | lowerCamel type name (34) |
 | F10 | Boolean field or parameter with `is` | `DefaultField.java:13,18` (`isNull`, `isDefault`); the parameter `isDefault` is stored in `isNull` | No `is` on fields (`published`, `waitIfBusy`, `closed`) |
 | F11 | `Class` parameter names | `entityClass` (`AbstractBaseRepository.java:38`) | `clazz` (3) |
 | F12 | Misspelled local | `actParametr` (`ActionFactoryImpl.java:59`) | — |
 | F13 | Same role, different local names | `val` vs `vals` (`PostCommentRepositoryImpl.java:67` / `TagRepositoryImpl.java:72,82`); `Optional` locals named after the content (`user`, `post` in actions) or with a type-letter prefix (`eOptional`, `cOptional`, `oTag`: `PostServiceImpl.java:160`, `SendPostAction.java:77`, `TagServiceImpl.java:96`). (Main's `entity` vs `obj` pair is gone; `obj` remains at `UserRepositoryImpl.java:39,55`.) | Named after the content |
 | F14 | Local named for the wrong thing | `categoryTitle` holds a slug (`RelatedPostAction.java:49`, `PostService.java:18`, `PostServiceImpl.java:288-293`); `locale` holds `language` (`LocaleFilter.java:36`); `tag` holds a collection (`SendPostAction.java:84`, `PostServiceImpl.java:234`, `TagServiceImpl.java:89`); `wait` holds `waitIfBusy` (`ConnectionPoolFactory.java:60`, phase 2) | — |
-| F15 | `passwd` vs `password` | `passwd` in all 13 plain-text declarations; `password` in method names, form field name, `hashPassword` | `passwd` for values, `Password` in method names |
+| F15 | `passwd` vs `password` | `passwd` in all 13 plain-text declarations; `password` in method names, form field name, `passwordHash` (`hashPassword` until db019ab) | `passwd` for values, `Password` in method names |
 | F16 | Two constants with the same value (develop) | `CATEGORY_SLUG`/`POST_CATEGORY` = `"category"`, `TAG_TITLE`/`POST_TAG` = `"tag"` (`Action.java:14-15,19,21`) | One constant per parameter |
 | F17 | IDE-generated parameter names (develop) | `arg0`, `arg1`, `arg2` (`AuthenticationFilter.java:19`) | `request`/`response` (or `req`/`resp` before the cast) |
 | F18 | The untyped filter parameters have two names (phase 1) | `request`/`response` in `EncodingFilter.java:25`, which never casts them; `req`/`resp` in `LocaleFilter.java:23`, which keeps `request`/`response` for the cast values | — (1 and 1) |
