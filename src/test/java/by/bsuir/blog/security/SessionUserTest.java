@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpSession;
-import by.bsuir.blog.dto.User;
+import by.bsuir.blog.dto.Account;
 
 class SessionUserTest {
 
@@ -53,10 +53,7 @@ class SessionUserTest {
         FakeHttpSession session = new FakeHttpSession();
         String before = session.id();
         FakeHttpServletRequest request = FakeHttpServletRequest.post().session(session);
-        User user = new User();
-        user.setId(2);
-        user.setLogin("writer");
-        user.setUserRole("writer");
+        Account user = new Account(2, "writer", "writer", "stamp");
 
         SessionUser.logIn(request.proxy(), user);
 
@@ -66,6 +63,30 @@ class SessionUserTest {
         assertEquals(2, stored.getId());
         assertEquals("writer", stored.getLogin());
         assertEquals("writer", stored.getRole());
+        assertEquals("stamp", stored.getPasswordStamp());
+    }
+
+    @Test
+    void testLogOutInvalidatesTheSessionAndKeepsOnlyTheLanguage() {
+        FakeHttpSession session = new FakeHttpSession().with(SessionUser.ATTRIBUTE, new SessionUser(2, "writer", "writer"))
+                .with(SessionUser.LANGUAGE_ATTRIBUTE, "ru");
+        FakeHttpServletRequest request = FakeHttpServletRequest.post().session(session);
+
+        SessionUser.logOut(request.proxy());
+
+        assertTrue(session.isInvalidated());
+        assertFalse(SessionUser.of(request.proxy()).isPresent());
+        assertEquals("ru", request.proxy().getSession().getAttribute(SessionUser.LANGUAGE_ATTRIBUTE));
+    }
+
+    @Test
+    void testUsersAreEqualWhenIdLoginRoleAndStampAre() {
+        SessionUser user = new SessionUser(2, "writer", "writer", "s");
+        assertEquals(user, new SessionUser(2, "writer", "writer", "s"));
+        assertEquals(user.hashCode(), new SessionUser(2, "writer", "writer", "s").hashCode());
+        assertNotEquals(user, new SessionUser(2, "writer", "admin", "s"));
+        assertNotEquals(user, new SessionUser(2, "writer2", "writer", "s"));
+        assertNotEquals(user, new SessionUser(2, "writer", "writer", "t"));
     }
 
 }

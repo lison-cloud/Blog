@@ -1,10 +1,13 @@
 package by.bsuir.blog.action.impl;
 
+import java.util.Optional;
+
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
@@ -58,7 +61,16 @@ public class SignUpAction
         }
 
         // the session is logged in only now, after the account exists, and under a new id
-        SessionUser.logIn(request, user);
+        Optional<Account> account;
+        try {
+            account = this.userService.getAccount(user.getId());
+        } catch (UserServiceException e) {
+            throw new ActionException(e);
+        }
+        if (!account.isPresent()) {
+            throw new ActionException("the account " + user.getId() + " vanished right after sign-up");
+        }
+        SessionUser.logIn(request, account.get());
         // a visitor who went from the log-in page to sign up goes back where the log-in would have
         return AccessControl.takeTarget(request.getSession());
     }

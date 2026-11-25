@@ -15,6 +15,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.entities.UserEntity;
@@ -90,6 +91,25 @@ class UserServiceImplTest {
         assertTrue(this.userInfos.find(stored.getUserInfoId()).isPresent());
         // both rows in one transaction (UserServiceImplIT shows the rollback on MySQL)
         assertEquals(1, this.transactions.calls());
+    }
+
+    @Test
+    void testGetAccountGivesIdLoginRoleAndAStampThatChangesWithThePassword() throws Exception {
+        Account account = this.service.getAccount(this.anna.getId()).get();
+
+        assertEquals(this.anna.getId(), account.getId());
+        assertEquals("anna", account.getLogin());
+        assertEquals("writer", account.getRole());
+        assertEquals(32, account.getPasswordStamp().length());
+        assertFalse(account.getPasswordStamp().contains(this.anna.getPasswordHash()));
+        assertEquals(account.getPasswordStamp(), this.service.getAccount(this.anna.getId()).get().getPasswordStamp());
+
+        User user = new User();
+        user.setId(this.anna.getId());
+        this.service.changePassword(user, "anna-dev");
+
+        assertNotEquals(account.getPasswordStamp(), this.service.getAccount(this.anna.getId()).get().getPasswordStamp());
+        assertFalse(this.service.getAccount(999).isPresent());
     }
 
     @Test

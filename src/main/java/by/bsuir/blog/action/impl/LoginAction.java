@@ -7,6 +7,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
@@ -49,14 +50,22 @@ public class LoginAction
             throw new ActionException(e);
         }
 
-        if (!user.isPresent()) {
+        // the account as the session keeps it; gone only if the user was deleted a moment ago
+        Optional<Account> account;
+        try {
+            account = user.isPresent() ? this.userService.getAccount(user.get().getId()) : Optional.<Account>empty();
+        } catch (UserServiceException e) {
+            throw new ActionException(e);
+        }
+
+        if (!account.isPresent()) {
             // the same message for an unknown email, a wrong password and an empty field
             request.setAttribute("login_failure", true);
             request.setAttribute("failure_message", "blog.loginfailed");
             return "/WEB-INF/pages/login.jsp";
         }
 
-        SessionUser.logIn(request, user.get());
+        SessionUser.logIn(request, account.get());
         // the page the user asked for before being sent here, or the post they want to comment on
         return AccessControl.takeTarget(request.getSession());
     }

@@ -14,6 +14,7 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.SessionUser;
@@ -34,6 +35,9 @@ class LoginActionTest {
                             return Optional.of(user);
                         }
                         return Optional.empty();
+                    }
+                    if ("getAccount".equals(method.getName()) && (long) args[0] == 2) {
+                        return Optional.of(new Account(2, "writer", "writer", "stamp"));
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });

@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpSession;
-import by.bsuir.blog.dto.User;
+import by.bsuir.blog.dto.Account;
 
 class CsrfTokenTest {
 
@@ -87,10 +87,7 @@ class CsrfTokenTest {
     void testLogInRotatesTheToken() {
         FakeHttpSession session = new FakeHttpSession();
         String before = CsrfToken.of(session.proxy());
-        User user = new User();
-        user.setId(2);
-        user.setLogin("writer");
-        user.setUserRole("writer");
+        Account user = new Account(2, "writer", "writer", "stamp");
 
         SessionUser.logIn(FakeHttpServletRequest.post().session(session).proxy(), user);
 

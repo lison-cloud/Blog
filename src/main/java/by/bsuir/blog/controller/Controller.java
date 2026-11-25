@@ -11,12 +11,15 @@ import javax.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import by.bsuir.blog.Application;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.AccountCheck;
+import by.bsuir.blog.service.exception.UserServiceException;
 
 public class Controller
     extends HttpServlet {
@@ -24,30 +27,47 @@ public class Controller
     private static final Logger LOGGER = LogManager.getLogger(Controller.class);
 
     private ActionFactory factory;
+    /** Brings the session's account up to date before the access check; null in tests that need none */
+    private AccountCheck accountCheck;
 
     public Controller() {
     }
 
-    /** A controller over this factory, without a ServletContext; for tests */
+    /** A controller over this factory, without a ServletContext and without account checks; for tests */
     Controller(ActionFactory factory) {
-        this.factory = factory;
+        this(factory, null);
     }
 
-    /** Takes the action factory that PersistenceListener built and stored in the ServletContext */
+    /** A controller over this factory and account check, without a ServletContext; for tests */
+    Controller(ActionFactory factory, AccountCheck accountCheck) {
+        this.factory = factory;
+        this.accountCheck = accountCheck;
+    }
+
+    /** The action factory; for tests */
+    ActionFactory factory() {
+        return this.factory;
+    }
+
+    /** Takes what PersistenceListener built and stored in the ServletContext */
     @Override
     public void init() throws ServletException {
         super.init();
-        Object attribute = getServletContext().getAttribute(ActionFactory.CONTEXT_ATTRIBUTE);
-        if (!(attribute instanceof ActionFactory)) {
-            throw new ServletException("No action factory in the ServletContext attribute "
-                    + ActionFactory.CONTEXT_ATTRIBUTE + ": PersistenceListener must be declared in web.xml"
+        Object attribute = getServletContext().getAttribute(Application.CONTEXT_ATTRIBUTE);
+        if (!(attribute instanceof Application)) {
+            throw new ServletException("No application in the ServletContext attribute "
+                    + Application.CONTEXT_ATTRIBUTE + ": PersistenceListener must be declared in web.xml"
                     + " and must have started without errors");
         }
-        this.factory = (ActionFactory) attribute;
+        Application application = (Application) attribute;
+        this.factory = application.getActionFactory();
+        this.accountCheck = application.getAccountCheck();
     }
 
     /**
-     * Finds the action, checks its access rule ({@link AccessControl}) and only then runs it: an
+     * Brings the session's account up to date ({@link AccountCheck}: a changed role or login is
+     * copied, a changed password or a deleted account ends the session), then finds the action, checks
+     * its access rule ({@link AccessControl}) against the updated session and only then runs it: an
      * unknown action is 404, a method it does not accept 405, a POST without the session's CSRF token
      * 403, an anonymous request to an action that
      * needs a user is sent to the log-in page (a GET comes back to the page afterwards), and a user
@@ -56,6 +76,9 @@ public class Controller
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         try {
+            if (this.accountCheck != null) {
+                this.accountCheck.check(request);
+            }
             Optional<RegisteredAction> found = factory.getAction(request);
             if (!found.isPresent()) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -93,7 +116,7 @@ public class Controller
             } else {
                 response.sendRedirect(view);
             }
-        } catch (ActionException | ServletException | IOException | RuntimeException e) {
+        } catch (ActionException | UserServiceException | ServletException | IOException | RuntimeException e) {
             // the query string is left out of the log because it can hold a password
             LOGGER.error("Failed to handle " + request.getMethod() + " " + request.getRequestURI()
                     + " action=" + request.getParameter("action"), e);

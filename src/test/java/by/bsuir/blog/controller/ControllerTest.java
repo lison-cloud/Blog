@@ -5,21 +5,27 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import javax.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.security.Access;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.AccountCheck;
 import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.security.SessionUser;
+import by.bsuir.blog.service.UserService;
+import by.bsuir.blog.service.exception.UserServiceException;
 
 class ControllerTest {
 
@@ -160,6 +166,67 @@ class ControllerTest {
 
         assertFalse(response.isErrorSent());
         assertEquals(1, this.runs);
+    }
+
+    /** A user service whose only account is user 3, "someone", with this role and an empty password stamp */
+    private static UserService accounts(String[] role) {
+        return (UserService) Proxy.newProxyInstance(ControllerTest.class.getClassLoader(),
+                new Class<?>[] { UserService.class }, (proxy, method, args) -> {
+                    if ("getAccount".equals(method.getName())) {
+                        if (role[0] == null) {
+                            throw new UserServiceException("database down");
+                        }
+                        return (long) args[0] == 3 ? Optional.of(new Account(3, "someone", role[0], ""))
+                                : Optional.empty();
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    @Test
+    void testARoleChangedInTheDatabaseDecidesTheAccessOfTheNextRequest() throws Exception {
+        String[] role = { "user" };
+        Controller checked = new Controller(this.controller.factory(), new AccountCheck(accounts(role)));
+        // the session still says writer, as it did at log-in
+        FakeHttpSession session = loggedIn("writer");
+
+        FakeHttpServletResponse demoted = new FakeHttpServletResponse();
+        checked.service(FakeHttpServletRequest.get().param("action", "write").session(session).proxy(),
+                demoted.proxy());
+        assertEquals(HttpServletResponse.SC_FORBIDDEN, demoted.status());
+        assertEquals(0, this.runs);
+
+        role[0] = "writer";
+        FakeHttpServletRequest promoted = FakeHttpServletRequest.get().param("action", "write").session(session);
+        checked.service(promoted.proxy(), new FakeHttpServletResponse().proxy());
+        assertEquals(1, this.runs);
+        assertEquals("/WEB-INF/pages/page.jsp", promoted.forwardedTo());
+    }
+
+    @Test
+    void testADeletedAccountMakesTheRequestAnonymous() throws Exception {
+        Controller checked = new Controller(this.controller.factory(), new AccountCheck(accounts(new String[] { "user" })));
+        FakeHttpSession session = new FakeHttpSession().with(SessionUser.ATTRIBUTE, new SessionUser(4, "gone", "writer"));
+        FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+        checked.service(FakeHttpServletRequest.get().param("action", "write").session(session).proxy(),
+                response.proxy());
+
+        assertTrue(session.isInvalidated());
+        assertEquals("/blog/controller?action=login", response.redirectedTo());
+        assertEquals(0, this.runs);
+    }
+
+    @Test
+    void testAnAccountThatCannotBeReadIsTheErrorPage() throws Exception {
+        Controller checked = new Controller(this.controller.factory(), new AccountCheck(accounts(new String[] { null })));
+        FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+        checked.service(FakeHttpServletRequest.get().param("action", "page").session(loggedIn("writer")).proxy(),
+                response.proxy());
+
+        assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, response.status());
+        assertEquals(0, this.runs);
     }
 
 }

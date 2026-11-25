@@ -57,6 +57,7 @@ import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
 import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.AccountCheck;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
@@ -89,6 +90,16 @@ public final class CompositionRoot {
      * @return the action factory, through which the controller reaches everything built here
      */
     public static ActionFactory buildActionFactory(ConnectionPool pool) {
+        return build(pool).getActionFactory();
+    }
+
+    /**
+     * @param pool
+     *            the connection pool, which the caller owns and closes when the application stops
+     * @return what the controller uses: the action factory, through which it reaches everything built
+     *         here, and the check of the session's account
+     */
+    public static Application build(ConnectionPool pool) {
         // persistence: the one entity manager of the application, the tables it maps, and the
         // transactions its statements join (both from the same factory)
         EntityManagerFactory entityManagerFactory = new EntityManagerFactoryImpl(pool);
@@ -141,7 +152,7 @@ public final class CompositionRoot {
         // GET only shows the confirmation page; the POST from it deletes
         register(actions, "deletepost", getAndPost(WRITER), new DeletePostAction(postService));
 
-        return new ActionFactoryImpl(actions);
+        return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService));
     }
 
     /** Adds the action under the name, with its rule; a name can be registered once */

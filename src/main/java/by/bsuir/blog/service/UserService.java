@@ -2,6 +2,7 @@ package by.bsuir.blog.service;
 
 import java.util.Optional;
 
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
@@ -15,6 +16,13 @@ public interface UserService {
     Optional<User> getByEmail(String userEmail) throws ValidationException, UserServiceException;
 
     Optional<User> getByLogin(String userLogin) throws ValidationException, UserServiceException;
+
+    /**
+     * The account of the user with this id as a session keeps it (id, login, role and a stamp of the
+     * password, see {@link Account}), read in one query; empty if there is no such user. The
+     * controller compares it with the session on every request of a logged-in user.
+     */
+    Optional<Account> getAccount(long userId) throws UserServiceException;
 
     /**
      * Creates an account with the role "user". The returned user, like every {@link User}, does not

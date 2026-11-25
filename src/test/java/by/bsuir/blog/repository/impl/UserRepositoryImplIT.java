@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.UserInfo;
+import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.UserInfoRepository;
@@ -149,6 +150,22 @@ class UserRepositoryImplIT {
     void testRemoveOfUserWithPostsIsRefusedByTheForeignKey() throws Exception {
         assertThrows(RepositoryException.class, () -> this.users.removeById(2));
         assertTrue(this.users.find(2).isPresent());
+    }
+
+    @Test
+    void testGetAccountReadsLoginHashAndRoleNameInOneStatement() throws Exception {
+        this.db.statements();
+
+        AccountRow admin = this.users.getAccount(1).get();
+        AccountRow andrey = this.users.getAccount(6).get();
+
+        assertEquals(2, this.db.statements());
+        assertEquals("admin", admin.getLogin());
+        assertEquals("admin", admin.getRole());
+        assertTrue(admin.getPasswordHash().startsWith("$2a$10$"));
+        assertEquals("Andrey2008", andrey.getLogin());
+        assertEquals("user", andrey.getRole());
+        assertFalse(this.users.getAccount(99).isPresent());
     }
 
 }

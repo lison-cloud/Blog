@@ -1,5 +1,8 @@
 package by.bsuir.blog.service.impl;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Optional;
@@ -7,6 +10,7 @@ import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.dto.UserRole;
@@ -144,6 +148,35 @@ public class UserServiceImpl
         if (!entity.isPresent())
             return Optional.empty();
         return Optional.of(this.convertToUser(entity.get()));
+    }
+
+    @Override
+    public Optional<Account> getAccount(long userId) throws UserServiceException {
+        try {
+            return this.userRepository.getAccount(userId).map(row -> new Account(row.getId(), row.getLogin(),
+                    row.getRole(), passwordStamp(row.getPasswordHash())));
+        } catch (UserRepositoryException e) {
+            throw new UserServiceException(e);
+        }
+    }
+
+    /**
+     * A digest of the stored password hash (the first 16 bytes of its SHA-256, in hex): it changes
+     * whenever the hash does, which is every time a password is set, since bcrypt salts each hash
+     * anew; and it is no help for guessing the password, because it does not contain the salt
+     */
+    static String passwordStamp(String passwordHash) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(passwordHash.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 16; i++) {
+                hex.append(String.format("%02x", digest[i]));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("every Java platform has SHA-256", e);
+        }
     }
 
     /** The view of a user: everything but the password hash */
