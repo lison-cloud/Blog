@@ -1,6 +1,6 @@
 # Naming conventions: Blog (`by.bsuir:blog`)
 
-*Originally derived from the code on `main` (aec5da2) on 2026-11-16 and reconciled with `develop` (28e5c76) the same day. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes current practice in the code after phase 2, not a target style. Where develop changed a convention, the text says "on develop"; where phase 1 or 2 changed one, it names the commit. On 2026-11-25 it was updated for phase 3 (983dcac..30a1ede) where phase 3 changed a convention: the composition root replaced the singletons (§3.1, §3.6), transactions and `*IT` tests brought new names (§2.5, §7), and the renames of decision 3 were made (§5.4, §8). Counts in the other sections are still those after phase 2 unless they say otherwise.* Phase 4 part 1 (4d448c5..0b77620, 2026-11-25) added the `security` package, five actions, three pages and the session attributes `account`, `csrf` and `target`; the sections that changed say so, and line numbers elsewhere may have moved.
+*Originally derived from the code on `main` (aec5da2) on 2026-11-16 and reconciled with `develop` (28e5c76) the same day. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes current practice in the code after phase 2, not a target style. Where develop changed a convention, the text says "on develop"; where phase 1 or 2 changed one, it names the commit. On 2026-11-25 it was updated for phase 3 (983dcac..30a1ede) where phase 3 changed a convention: the composition root replaced the singletons (§3.1, §3.6), transactions and `*IT` tests brought new names (§2.5, §7), and the renames of decision 3 were made (§5.4, §8). Counts in the other sections are still those after phase 2 unless they say otherwise.* Phase 4 part 1 (4d448c5..0b77620, 2026-11-25) added the `security` package, five actions, three pages and the session attributes `account`, `csrf` and `target`; phase 4 part 2 (b747c29..faf79d1) added the `view` package, the tag directory `tags/format`, the request parameter `target` and the dotted keys `blog.category.<slug>`, and removed `POST_SLUG`. The sections that changed say so, and line numbers elsewhere may have moved.
 
 This document records how things are named in the code today, so that new code can be named the same way. It covers Java, the web tier, resources, the database and the build. Where the code disagrees with itself, both patterns and their counts are given. The dominant pattern is the default for new code. Recommendations appear only where the code gives no clear answer, and they are labelled **Recommendation**. Section 8 lists every inconsistency in one place, and section 9 records the corrections this document asked for in `CLAUDE.md` and the other docs.
 
@@ -51,10 +51,11 @@ This document records how things are named in the code today, so that new code c
 | Id request parameter (phase 4) | `<owner>Id`, a constant `<OWNER>_ID` in `Action`, read with `Action.idParameter` | `postId` / `POST_ID`, `commentId` / `COMMENT_ID` |
 | Page view | `/WEB-INF/pages/<actionValue>.jsp` | `pages/userProfile.jsp` |
 | Fragment | `/WEB-INF/fragment/<component>.jspf`, lowerCamel | `fragment/userDetail.jspf` |
-| Tag file | `/WEB-INF/tags/template/<name>.tag`, used as `<template:name>`; attributes lowerCamel | `base.tag`, `htmlTitle` |
+| Tag file | `/WEB-INF/tags/<directory>/<name>.tag`, used as `<directory:name>`: `template` for layouts, `format` for printing a value for the reader (phase 4); attributes lowerCamel | `base.tag`, `htmlTitle`; `format:date value=…` |
+| EL function | Declared in `tld/blog.tld` under the Java method's name, prefix `blog` | `blog:paragraphs` → `TextFormat.paragraphs` |
 | Stylesheet | `css/<page>.css`, one lowercase word | `css/main.css` |
 | CSS class | kebab-case, `<block>-<part>[-<subpart>]`; link classes end in `-link`; selectors element-qualified; no ids | `post-content-title`, `a.nav-link` |
-| Message key | `blog.<lowercaseword>`, added to both bundles | `blog.comments` |
+| Message key | `blog.<lowercaseword>`, added to both bundles; a key derived from data is `blog.<group>.<value>` (phase 4) | `blog.comments`, `blog.category.develop` |
 | `db.properties` key | lowerCamel, equal to the constructor parameter it feeds; a duration ends in its unit; overridable by `BLOG_DB_<UPPER_SNAKE>` (phase 2) | `maxConnections`, `borrowTimeoutMillis` → `BLOG_DB_BORROW_TIMEOUT_MILLIS` |
 | Table | Singular snake_case; link table `<a>_<b>` | `post_comment`, `post_tag` |
 | Column | `<tablePrefix>_<camelCaseName>`; prefix = initials of the table name | `p_publishedAt` |
@@ -77,6 +78,7 @@ This document records how things are named in the code today, so that new code c
   | `exception` | That layer's exception classes | `action` (phase 1, fb0266c), `mapper`, `repository`, `service` |
   | `util` | Static helpers and small factories | `mapper`, `service` |
 
+- **Phase 4 part 2:** a twelfth package, `view` (`TextFormat`, helpers for the views), and `security.PostVisibility`.
 - **Consistency.** Every package declaration matches its directory (checked for all 148 files). There are no annotation types; since phase 4 there are two enums, `security.Access` and `AccessControl.Verdict` (constants in UPPER_SNAKE).
 - **Deviation.** 9 of the 10 layer packages have singular names. `entities` is plural, while its sibling is `dto`.
 
@@ -312,11 +314,12 @@ Each layer is consistent within itself, but the verbs differ between layers:
   | `EMAIL_PARAM`, `LOGIN_PARAM` | `email`, `login` | yes, plus a `_PARAM` suffix |
   | `PASSWD_PARAM`, `SLUG_PARAM` | `password`, `postSlug` | no |
   | `CATEGORY_SLUG`, `TAG_TITLE` | `category`, `tag` | no: named after what the value means |
-  | `POST_TITLE`, `POST_BODY`, `POST_CATEGORY`, `POST_TYPE`, `POST_TAG`, `POST_SLUG`, `COMMENT_CONTENT` | `title`, `content`, `category`, `type`, `tag`, `slug`, `comment-content` | no: `<FORM>_<FIELD>`, naming the form the field belongs to |
+  | `POST_TITLE`, `POST_BODY`, `POST_CATEGORY`, `POST_TYPE`, `POST_TAG`, `COMMENT_CONTENT` | `title`, `content`, `category`, `type`, `tag`, `comment-content` | no: `<FORM>_<FIELD>`, naming the form the field belongs to |
+  | `TARGET_PARAM` (phase 4) | `target` | yes, plus a `_PARAM` suffix |
 
   - The `_PARAM` suffix appears in 4 constants; 10 have no suffix. Dominant: no suffix.
   - Two pairs share a value: `CATEGORY_SLUG` and `POST_CATEGORY` are both `"category"`, and `TAG_TITLE` and `POST_TAG` are both `"tag"` (`Action.java:14-15,19,21`).
-  - `POST_SLUG = "slug"` and `SLUG_PARAM = "postSlug"` read as if swapped.
+  - `POST_SLUG = "slug"` and `SLUG_PARAM = "postSlug"` read as if swapped. Resolved in 0713d85: `POST_SLUG`, unused since the editor lost its slug field, is gone.
   - `USER_LOGIN` and `LOGIN_PARAM` are easy to confuse: on develop `SignInAction` used `USER_LOGIN` where the session key and the form field are `login`, which broke sign-up (`doc/review.md` B8). Fixed in 033e0f1: `SignUpAction.java:44,54` use `LOGIN_PARAM`.
   - **Recommendation:** name a parameter constant after its value (`USER_LOGIN = "userLogin"`, the one entry that does), so that two constants can never hold the same value.
 - **Literals.** Request attribute names and view paths are always string literals, never constants (section 4). Session attribute names are literals in `LocaleFilter`. In the actions, the `login` session attribute is always read and written through `LOGIN_PARAM` (e.g. `LoginAction.java:74`, `LogoutAction.java:31`, `UserHomeAction.java:41`). The one exception on develop, `SignInAction`'s check of `USER_LOGIN`, was fixed in 033e0f1.
@@ -408,9 +411,10 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | `userLogin` | Login of the user being viewed | 8 `c:param` | `USER_LOGIN`: `UserProfileAction.java:41`, `UserPostAction.java:52`, `UserCommentAction.java:48` |
 | `category` | Category **slug** | 5 `c:param`; the editor's select (`postWrite.jsp:35`) | `CATEGORY_SLUG`: `RelatedPostAction.java:49`; `POST_CATEGORY`: `SendPostAction.java:62` |
 | `tag` | Tag **title**; in the editor, space-separated titles | `tag.jspf:11`; `postWrite.jsp:57` | `TAG_TITLE`: `RelatedPostAction.java:50`; `POST_TAG`: `SendPostAction.java:64` |
-| `type`, `title`, `content` | Post form fields (develop; the `slug` field was removed in phase 4, d674fb4, and `POST_SLUG` is unused) | `postWrite.jsp` | `POST_TYPE`, `POST_TITLE`, `POST_BODY`: `PostEditor.read` |
+| `type`, `title`, `content` | Post form fields (develop; the `slug` field was removed in phase 4, d674fb4, and `POST_SLUG` with it in 0713d85) | `postWrite.jsp` | `POST_TYPE`, `POST_TITLE`, `POST_BODY`: `PostEditor.read` |
 | `postId`, `commentId` | Ids of the post being updated or deleted and of the comment being deleted (phase 4) | hidden fields in `postWrite.jsp`, `postDelete.jsp`, `postDetail.jsp` | `POST_ID`, `COMMENT_ID` with `Action.idParameter`: `UpdatePostAction`, `DeletePostAction`, `DeleteCommentAction` |
 | `csrf` | The session's CSRF token, in every POST form (phase 4) | `fragment/csrfField.jspf` | `CsrfToken.PARAMETER`: `CsrfToken.matches` |
+| `target` | The page to return to after logging in (phase 4), on the post's log-in link | `postDetail.jsp` | `TARGET_PARAM`: `LoginAction`, checked by `AccessControl.safeTarget` |
 | `comment-content` | Comment text (develop) | `postDetail.jsp:59` | `COMMENT_CONTENT`: `SendCommentAction.java:44` |
 
 - **Rule.** Parameter names are lowerCamel. A bare field name is used when the owner is obvious (`email`, `login`, `password`). Otherwise the owner noun is prefixed (`postSlug`, `userLogin`).
@@ -454,17 +458,18 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 - **View strings.** Actions return either a full path `"/WEB-INF/pages/<name>.jsp"` (forward) or a redirect that starts with `/blog`: the literal `"/blog"` 8 times (e.g. `LoginAction.java:75`) and `"/blog/controller?action=login"` once (`UserHomeAction.java:43`, 845b994).
 - **Fragments.** Fragments are `/WEB-INF/fragment/<component>.jspf`, named in lowerCamel after the UI part they render: `base`, `csrfField` (phase 4), `header`, `language`, `navbar`, `post`, `style`, `tag`, `userDetail` (9 files). `style.jspf` replaced the static prelude `style.html` in 0ac36f1, so every fragment now has the `.jspf` extension. They are always included by absolute path (17 `include file=` directives, e.g. `base.tag:13`; develop removed the two commented-out language includes from the log-in and sign-up pages, and 0ac36f1 added the three `style.jspf` includes).
   - Deviation: `post.jspf` and `tag.jspf` render lists (`items="${posts}"`, `items="${post.tags}"`) but have singular names.
-- **Tag files.** Tag files live in `/WEB-INF/tags/template/` and are used with the prefix `template` (the directory name), so `base.tag` becomes `<template:base>` (`main.jsp:1`). Attributes are lowerCamel: `htmlTitle` (`base.tag:2`).
+- **Tag files.** Since phase 4 part 2 there are two tag directories, each used with its name as the prefix: `template` for the layout and `format` for tags that print one value for the reader (`date.tag`, `category.tag`, attributes named after what they take: `value`, `category`). Layout tag files live in `/WEB-INF/tags/template/` and are used with the prefix `template` (the directory name), so `base.tag` becomes `<template:base>` (`main.jsp:1`). Attributes are lowerCamel: `htmlTitle` (`base.tag:2`).
 - **The name `base`** is used for the prelude fragment `base.jspf`, the layout tag `base.tag` and the CSS class `base-content-width`.
 - **Missing file.** Resolved in 0ac36f1: develop's `base.tag` linked `css/style.css`, which does not exist.
 
 ### 4.5 Taglib prefixes and EL
 
-- **Prefixes.** All five are declared once, in `base.jspf:1-5`, which `web.xml` includes as the prelude of every JSP (`web.xml:19`):
+- **Prefixes.** All six are declared once (`format` since phase 4), in `base.jspf:1-6`, which `web.xml` includes as the prelude of every JSP (`web.xml:19`):
   - `c`, `fn`, `fmt` for the standard JSTL prefixes;
   - `blog` for the custom TLD (`tld/blog.tld`: `short-name` `blog`, URI `http://www.blog.com/jsp/tld/blog`);
-  - `template` for the tag directory.
-- **TLD functions** keep the name of the Java method they expose: `abbreviate` → `StringUtils.abbreviate` (`blog.tld:16-20`).
+  - `template` and `format` for the tag directories.
+- **TLD functions** keep the name of the Java method they expose: `abbreviate` → `StringUtils.abbreviate` (`blog.tld:16-20`) and, since phase 4, `paragraphs` → `TextFormat.paragraphs`; the exception is `csrfToken` → `CsrfToken.of` (phase 4 part 1).
+- **Page variable (phase 4):** `base.jspf` sets `pageLang` (`en` or `ru`), used by `fmt:setLocale` and `<html lang>`.
 - **EL property paths** are the DTO getter names: `post.userLogin`, `post.publishedAt`, `post.category.slug`, `user.userInfo.surname`. Because of this, renaming a DTO getter also changes the JSPs.
 
 ### 4.6 CSS
@@ -501,6 +506,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - Every key is `blog.<word>`; the prefix is the application name. 42 of the 43 keys are lowercase after the prefix. Multi-word keys are run together without separators (`blog.notregistered`, `blog.accountcreate`, added on develop; phase 1's `blog.cantwritecomment`, `blog.notfoundtext`, `blog.servererror`, `blog.loginfailed`, `blog.signupinvalid` and others).
   - Both files have the same 43 keys in the same order, and every key is used in a JSP or as a `failure_message` value in an action. `MessageBundlesTest` (6197baa) checks the first half and that every `blog.*` key the code uses exists.
   - Phase 1 added 23 keys: the 13 that develop's pages used without defining (6197baa), and `blog.notfound`, `blog.notfoundtext`, `blog.tohome` (04bddb2), `blog.servererror`, `blog.servererrortext` (fb0266c), `blog.noposts` (845b994), `blog.loginfailed` (4868ab0), `blog.emailtaken`, `blog.logintaken`, `blog.signupinvalid` (f291ff4). Message keys for errors name the situation (`notfound`, `emailtaken`), not the page or action.
+  - **Phase 4 part 2:** the bundles have 62 keys each. The category keys became `blog.category.<slug>` (`blog.category.develop`, `.admin`, `.design`), the first keys with a second dot: they are looked up from data (`format:category`), and the group keeps a category slug from colliding with another key. `MessageBundlesTest` checks dotted keys too.
   - Nav and category keys reuse the action value or category slug: `blog.login`, `blog.signup` (`blog.signin` until 7cd9bab), `blog.logout` (develop), and `blog.develop`/`blog.admin`/`blog.design`, which match the `c_slug` values (`create.sql:156-158`).
   - Both files start with a comment that names the rule they must follow (`messages_en:1`, `messages_ru:1-3`, 6197baa); the Russian file is ASCII with `\uXXXX` escapes.
 - **Deviations.**
