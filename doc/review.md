@@ -1,6 +1,6 @@
 # Architecture review: Blog (`by.bsuir:blog`)
 
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. Phase 3 (commits 983dcac..30a1ede, finished on 2026-11-25) added a line **After phase 3** to each finding it changed and a second table; phase 4 part 1 (4d448c5..0b77620, the same day) did the same with **After phase 4 part 1** and a third table. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. Phase 3 (commits 983dcac..30a1ede, finished on 2026-11-25) added a line **After phase 3** to each finding it changed and a second table; phase 4 part 1 (4d448c5..0b77620, the same day) did the same with **After phase 4 part 1** and a third table, and phase 4 part 2 (b747c29..faf79d1) with **After phase 4 part 2** and a fourth. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
 
 **Path conventions.**
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
@@ -88,6 +88,13 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 | Fixed | A3 (in full), A4, A5, B11, F6 |
 | Fixed by deletion | A10 |
 | Unchanged, used more | B5 (the new actions also return `/blog…` views; the controller's own log-in redirect uses the context path) |
+
+**Changed by phase 4, part 2** (b747c29..faf79d1, 2026-11-25; observed in a scripted run of every page in English and Russian against Tomcat 9.0.123 and MySQL 8.4.13, recorded in `doc/plan.md`, phase 4):
+
+| Status after phase 4 part 2 | Findings |
+|---|---|
+| Fixed | B7 (except the session per visitor and the one `latest` URL per session), F4 (drafts; pagination stays open, phase 5) |
+| Unchanged, used more | B5 (the log-in target is checked against the literal `/blog/controller`) |
 
 ### A. Authentication, identity, security
 
@@ -254,6 +261,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - The other actions now crash instead of rendering an empty model (B10). So the empty user card of main (`userDetail.jspf`, no null check) can no longer be reached.
 
 **B7. Smaller web-tier issues.** *Taste or weakness.* **On develop: partly fixed.**
+- **After phase 4 part 2: fixed, except two `LocaleFilter` weaknesses.** Dates go through `format:date` (`fmt:formatDate`, the session's language, always UTC; 90bcdbe, 43db0e5); "No tags>" is gone (6db683f); every remaining hardcoded string is a message key and `MessageBundlesTest` fails on new ones (6297156, 18dc866); `LocaleFilter` accepts only `en` and `ru` (6297156). Two `LocaleFilter` defects were found while checking this and fixed in 37f518c: the first `?language=` of a session redirected to its own URL forever (observed: the client looped), and a switch after a failed form sent a GET to the POST action (405 for `sendComment`); it now goes home when no page was seen and remembers only GET URLs. Log-out no longer drops the language (c2cbb85). Still open: every visitor gets a session, and one `latest` URL per session rather than per tab.
 - **After phases 1–2: partly fixed.** `LocaleFilter` logs the URL through Log4j at debug level, without the query string, instead of printing it (aba1c02); the Russian bundle is ASCII with `\uXXXX` escapes, which fixes Java 8, and `blog.userLogin` is translated (6197baa); the log-in and sign-up messages are message keys (4868ab0, f291ff4); the "Today 15:34" comment is gone (52b1bc8). Still open: any `language` value is accepted, every visitor gets a session, one `latest` URL per session, timestamps via `toString()`, "No tags>" (`tag.jspf:3`) and the other hardcoded strings.
 - **`LocaleFilter`** (unchanged):
   - accepts any `language` value (`:44`);
@@ -529,6 +537,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Reachability:** the write calls from actions are now `registrate` (`SignInAction.java:63`), `PostService.save` (`SendPostAction.java:94`) and `PostCommentService.save` (`SendCommentAction.java:54`). No action deletes anything.
 
 **F4. Unpublished posts are public, and there is no ordering or pagination.** *Defect.* **On develop: partly fixed.**
+- **After phase 4 part 2: fixed for drafts** (4a545ec, faf79d1, 13434f5). `security.PostVisibility` says who may see a post: everyone if it is published, otherwise its author and admins. The post page, `sendComment`, `editPost`, `updatePost` and `deletePost` answer anyone else with 404, not 403, so a draft's existence is not revealed; the user's "Comments" tab lists a commented draft only for those viewers (`getPostWithUserComment` itself still returns drafts, and the action filters). `getBySlug` itself still does not filter: the rule is applied in the actions. **Observed (2026-11-25):** another writer, a `user` and an anonymous reader got 404 for a draft's page, for commenting on it and for editing it; its author and the admin opened it. Pagination is still open (phase 5).
 - **After phase 1: partly fixed** (20fdb02): every list is newest first. Still open: `getBySlug` shows a draft to anyone who knows its slug (`PostRepositoryImpl.java:77-83`), and there is no pagination.
 - **Fixed on develop:**
   - the feed reads only published posts, newest first (`PostRepositoryImpl.getLatestPost`, `:120-133`, used by `DefaultAction.java:45`);
