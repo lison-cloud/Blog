@@ -311,3 +311,8 @@ div.write-comment textarea {
     resize: none;
     overflow:auto;
 }
+/* a failure message above a form on a templated page (the log-in pages have their own) */
+div.form-failure-content {
+    padding: 5px 0 10px;
+    color: red;
+}

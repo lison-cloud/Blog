@@ -1,4 +1,7 @@
-<template:base htmlTitle="Write Post">
+<%-- The post editor. Request attributes: categories (from the database); post, postTags,
+     write_failure and failure_message when a sent post comes back with an error. --%>
+<fmt:message key="blog.wpost" var="editorTitle" />
+<template:base htmlTitle="${editorTitle}">
     <div class="post-write-area">
         <div class="post-content-meta" style="padding: 0 0 10px;">
             <div class="meta-info">
@@ -12,6 +15,11 @@
                 </span>
             </div>
         </div>
+        <c:if test="${write_failure}">
+            <div class="form-failure-content">
+                <fmt:message key="${failure_message}" />
+            </div>
+        </c:if>
         <form class="post-write" action="<c:url value=''>
             <c:param name='action' value='sendPost' />
             </c:url>" method="post">
@@ -24,7 +32,7 @@
                     <option value="draft">
                         <fmt:message key="blog.draft" />
                     </option>
-                    <option value="publish">
+                    <option value="publish" ${post.published ? 'selected' : ''}>
                         <fmt:message key="blog.publish" />
                     </option>
                 </select>
@@ -34,28 +42,22 @@
                     <fmt:message key="blog.category" />:
                 </label>
                 <select id="category" name="category">
-                    <option value="develop">
-                        <fmt:message key="blog.develop" />
-                    </option>
-                    <option value="admin">
-                        <fmt:message key="blog.admin" />
-                    </option>
-                    <option value="design">
-                        <fmt:message key="blog.design" />
-                    </option>
+                    <c:forEach items="${categories}" var="category">
+                        <option value="<c:out value='${category.slug}' />" ${category.id == post.category.id ? 'selected' : ''}>
+                            <c:out value="${category.title}" />
+                        </option>
+                    </c:forEach>
                 </select>
             </div>
-            <div class="post-slug" style="width: 100%;">
-                <input type="text" name="slug" id="" placeholder="<fmt:message key='blog.slug' />">
-            </div>
             <div class="post-title" style="width: 100%;">
-                <input type="text" name="title" id="" placeholder="<fmt:message key='blog.title' />" required>
+                <input type="text" name="title" maxlength="75" value="<c:out value='${post.title}' />"
+                       placeholder="<fmt:message key='blog.title' />" required>
             </div>
             <div class="post-body" style="width: 100%;">
-                <textarea name="content"><fmt:message key="blog.text" />...</textarea>
+                <textarea name="content" placeholder="<fmt:message key='blog.text' />"><c:out value="${post.content}" /></textarea>
             </div>
             <div class="post-tags" style="width: 100%;">
-                <input type="text" name="tag" placeholder="<fmt:message key='blog.tag' />">
+                <input type="text" name="tag" value="<c:out value='${postTags}' />" placeholder="<fmt:message key='blog.tag' />">
             </div>
             <div class="post-bottom" style="padding: 10px 0;">
                 <input type="submit" value="<fmt:message key='blog.save' />" style="padding: 10px 5px;">

@@ -124,8 +124,8 @@ public final class CompositionRoot {
         register(actions, "logout", post(MEMBER), new LogoutAction());
         register(actions, "userhome", get(MEMBER), new UserHomeAction(userService));
         register(actions, "sendcomment", post(MEMBER), new SendCommentAction(postCommentService));
-        register(actions, "writepost", get(WRITER), new WritePostAction());
-        register(actions, "sendpost", post(WRITER), new SendPostAction(postService, categoryService, tagService));
+        register(actions, "writepost", get(WRITER), new WritePostAction(categoryService));
+        register(actions, "sendpost", post(WRITER), new SendPostAction(postService, categoryService));
 
         return new ActionFactoryImpl(actions);
     }
