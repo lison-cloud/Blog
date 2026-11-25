@@ -35,4 +35,28 @@ class LocaleFilterTest {
         assertEquals("en", switchTo("de"));
         assertEquals("en", switchTo("\"><script>"));
     }
+    @Test
+    void testFirstSwitchGoesHomeInsteadOfRedirectingToItself() throws Exception {
+        FakeHttpSession session = new FakeHttpSession();
+        FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+        new LocaleFilter().doFilter(FakeHttpServletRequest.get().session(session).param("language", "ru").proxy(),
+                response.proxy(), (request, resp) -> {
+                    throw new AssertionError("a language switch redirects instead of going on");
+                });
+
+        assertEquals("/blog/controller", response.redirectedTo());
+        assertEquals("ru", session.attribute("lang"));
+    }
+
+    @Test
+    void testPostIsNotRememberedAsTheLatestPage() throws Exception {
+        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+
+        new LocaleFilter().doFilter(FakeHttpServletRequest.post().session(session).proxy(),
+                new FakeHttpServletResponse().proxy(), (request, resp) -> {
+                });
+
+        assertEquals(LATEST, session.attribute("latest"));
+    }
 }

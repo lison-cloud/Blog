@@ -36,29 +36,27 @@ public class LocaleFilter implements Filter {
         String locale = req.getParameter("language");
 
         if (locale == null) {
-            StringBuilder builder = new StringBuilder(request.getRequestURL());
-            String query = request.getQueryString();
-            if (query != null) {
-                builder.append("?").append(query);
+            // only a GET can be repeated: switching the language after a form was sent (a POST,
+            // e.g. a failed log-in) goes back to the last page that was shown by GET
+            if ("GET".equals(request.getMethod())) {
+                StringBuilder builder = new StringBuilder(request.getRequestURL());
+                String query = request.getQueryString();
+                if (query != null) {
+                    builder.append("?").append(query);
+                }
+                session.setAttribute("latest", builder.toString());
+                // without the query string, which can hold a password
+                LOGGER.debug("Latest page: {}", request.getRequestURL());
             }
-            session.setAttribute("latest", builder.toString());
-            // without the query string, which can hold a password
-            LOGGER.debug("Latest page: {}", request.getRequestURL());
         } else {
             // only the languages there are bundles for; <html lang> is printed from this value
             if ("en".equals(locale) || "ru".equals(locale)) {
                 session.setAttribute("lang", locale);
             }
             String latest = (String) session.getAttribute("latest");
-            if(latest==null) {
-                StringBuilder builder = new StringBuilder(request.getRequestURL());
-                String query = request.getQueryString();
-                if (query != null) {
-                    builder.append("?").append(query);
-                }
-                latest=builder.toString();
-            }
-            ((HttpServletResponse)resp).sendRedirect(latest);
+            // no page seen yet: the home page, not this URL, which would switch the language again
+            // and redirect to itself forever
+            response.sendRedirect(latest != null ? latest : request.getContextPath() + "/controller");
             return;
         }
 
