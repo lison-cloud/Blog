@@ -90,4 +90,45 @@ class LoginActionTest {
         assertTrue(session.id().equals("session-1"));
     }
 
+    @Test
+    void testGetRemembersTheTargetOfTheLink() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().session(new FakeHttpSession())
+                .param(Action.TARGET_PARAM, "/blog/controller?action=postDetail&postSlug=pools");
+
+        assertEquals("/WEB-INF/pages/login.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals("/blog/controller?action=postDetail&postSlug=pools",
+                request.session().attribute(AccessControl.TARGET_ATTRIBUTE));
+    }
+
+    @Test
+    void testLogInFromAPostsLinkGoesBackToThePost() throws Exception {
+        FakeHttpSession session = new FakeHttpSession();
+        this.action.execute(FakeHttpServletRequest.get().session(session)
+                .param(Action.TARGET_PARAM, "/blog/controller?action=postDetail&postSlug=pools").proxy(),
+                this.response.proxy());
+
+        String view = this.action.execute(logIn(session, "secret").proxy(), this.response.proxy());
+
+        assertEquals("/blog/controller?action=postDetail&postSlug=pools", view);
+    }
+
+    @Test
+    void testExternalTargetIsIgnoredAndTheLogInGoesHome() throws Exception {
+        FakeHttpSession session = new FakeHttpSession();
+        for (String target : new String[] { "https://evil.example/", "//evil.example/", "/blog/../evil" }) {
+            this.action.execute(FakeHttpServletRequest.get().session(session).param(Action.TARGET_PARAM, target)
+                    .proxy(), this.response.proxy());
+            assertNull(session.attribute(AccessControl.TARGET_ATTRIBUTE), target);
+        }
+
+        assertEquals("/blog", this.action.execute(logIn(session, "secret").proxy(), this.response.proxy()));
+    }
+
+    @Test
+    void testUnsafeTargetPlantedInTheSessionIsNotFollowed() throws Exception {
+        FakeHttpSession session = new FakeHttpSession().with(AccessControl.TARGET_ATTRIBUTE, "https://evil.example/");
+
+        assertEquals("/blog", this.action.execute(logIn(session, "secret").proxy(), this.response.proxy()));
+    }
+
 }

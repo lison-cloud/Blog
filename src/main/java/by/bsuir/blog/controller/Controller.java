@@ -73,7 +73,7 @@ public class Controller
                 return;
             case LOG_IN:
                 if (AccessRule.GET.equals(request.getMethod())) {
-                    request.getSession().setAttribute(AccessControl.TARGET_ATTRIBUTE, target(request));
+                    AccessControl.rememberTarget(request.getSession(), target(request));
                 }
                 response.sendRedirect(request.getContextPath() + "/controller?action=login");
                 return;

@@ -68,8 +68,13 @@
         <div class="write-comment">
             <c:choose>
                 <c:when test="${empty account}">
+                    <%-- back to this post after logging in (LoginAction keeps the target if it is safe) --%>
+                    <c:url var="postTarget" value='/controller'>
+                        <c:param name='action' value='postDetail' />
+                        <c:param name='postSlug' value='${post.slug}' />
+                    </c:url>
                     <p>
-                        <a href="<c:url value=''><c:param name='action' value='login' /></c:url>"><fmt:message key='blog.cantwritecomment' /></a>
+                        <a href="<c:url value=''><c:param name='action' value='login' /><c:param name='target' value='${postTarget}' /></c:url>"><fmt:message key='blog.cantwritecomment' /></a>
                     </p>
                 </c:when>
                 <c:otherwise>

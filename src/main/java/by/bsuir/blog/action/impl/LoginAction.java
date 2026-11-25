@@ -4,7 +4,6 @@ import java.util.Optional;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
@@ -32,8 +31,9 @@ public class LoginAction
             return "/blog";
         }
 
-        // GET shows the form; only a POST logs in
+        // GET shows the form, and remembers the page the link asks to come back to; only a POST logs in
         if (!AccessRule.POST.equals(request.getMethod())) {
+            AccessControl.rememberTarget(request.getSession(), request.getParameter(TARGET_PARAM));
             return "/WEB-INF/pages/login.jsp";
         }
 
@@ -57,18 +57,8 @@ public class LoginAction
         }
 
         SessionUser.logIn(request, user.get());
-        return this.target(request.getSession());
-    }
-
-    /**
-     * The page an anonymous user asked for before the controller sent them here (see
-     * {@link AccessControl#TARGET_ATTRIBUTE}), else the home page. The controller built it from the
-     * request's own URI, so it is a page of this application.
-     */
-    private String target(HttpSession session) {
-        Object target = session.getAttribute(AccessControl.TARGET_ATTRIBUTE);
-        session.removeAttribute(AccessControl.TARGET_ATTRIBUTE);
-        return target instanceof String && ((String) target).startsWith("/blog/") ? (String) target : "/blog";
+        // the page the user asked for before being sent here, or the post they want to comment on
+        return AccessControl.takeTarget(request.getSession());
     }
 
 }

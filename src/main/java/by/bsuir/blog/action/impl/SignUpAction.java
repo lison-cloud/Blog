@@ -6,6 +6,7 @@ import javax.servlet.http.HttpServletResponse;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
@@ -54,7 +55,8 @@ public class SignUpAction
 
         // the session is logged in only now, after the account exists, and under a new id
         SessionUser.logIn(request, user);
-        return "/blog";
+        // a visitor who went from the log-in page to sign up goes back where the log-in would have
+        return AccessControl.takeTarget(request.getSession());
     }
 
     private String failure(HttpServletRequest request, String messageKey) {

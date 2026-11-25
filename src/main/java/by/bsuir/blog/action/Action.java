@@ -24,6 +24,8 @@ public interface Action {
     String SLUG_PARAM = "postSlug";
     String POST_ID = "postId";
     String COMMENT_ID = "commentId";
+    /** The page to come back to after logging in, on the log-in link (checked by {@code AccessControl.safeTarget}) */
+    String TARGET_PARAM = "target";
 
     String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException;
 
