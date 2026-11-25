@@ -46,10 +46,11 @@ flowchart TD
 | Package | Role |
 |---|---|
 | `controller` | `Controller`, the single front-controller servlet |
-| `filter` | `EncodingFilter` (phase 1), UTF-8 request decoding, first in the chain; `LocaleFilter`, language selection and no-cache headers. `AuthenticationFilter` (added on develop) is an empty class that `web.xml` does not declare (`doc/review.md` A10) |
+| `filter` | `EncodingFilter` (phase 1), UTF-8 request decoding, first in the chain; `LocaleFilter`, language selection and no-cache headers. The empty `AuthenticationFilter` of develop was deleted in phase 4 (26bfc0b): access is checked by the controller |
 | *(root)* | `CompositionRoot` (phase 3), which builds every repository, service and action and wires them through their constructors |
 | `listener` | `PersistenceListener` (phase 2), which starts the connection pool, has `CompositionRoot` build the application and stores its `ActionFactory` in the `ServletContext` before the controller is created, and shuts persistence down when the application stops |
-| `action` | One `Action` per use case; `ActionFactoryImpl` maps the `action` parameter to an instance, from the map `CompositionRoot` builds. The `Action` interface also holds the request-parameter name constants (develop) |
+| `action` | One `Action` per use case; `ActionFactoryImpl` maps the `action` parameter to a `RegisteredAction` (the action plus its access rule, phase 4), from the map `CompositionRoot` builds. The `Action` interface also holds the request-parameter name constants (develop) and `notFound`/`forbidden` |
+| `security` | (phase 4) `SessionUser`, the logged-in user kept in the session; `Access` and `AccessRule`, who may run an action and with which HTTP methods; `AccessControl`, the check the controller makes before every action; `CsrfToken`, the per-session token every POST must carry |
 | `service` | Business logic, validation, entity ↔ DTO conversion |
 | `repository` | Data access per table, built on the mapper; `Transactions` (phase 3), the services' way to run several repository calls in one transaction |
 | `mapper` | Generic persistence library: connection pool (with its `ConnectionFactory`), criteria queries, executor, transaction manager. Knows nothing about the blog domain |
@@ -86,6 +87,7 @@ sequenceDiagram
     F->>F: UTF-8 request encoding; ensure session "lang", remember URL in "latest"
     F->>C: chain.doFilter
     C->>C: factory.getAction(request)
+    C->>C: AccessControl.check(rule, request): method, CSRF token (POST), log-in, role
     C->>A: execute(request, response)
     A->>S: getBySlug(slug)
     S-->>A: Optional<Post>
@@ -98,28 +100,34 @@ sequenceDiagram
 - `index.jsp` only redirects to `controller`, so every page is served from the single URL `/blog/controller`; pages differ only by query string.
 - At startup `PersistenceListener` builds the connection pool from `db.properties` (with `BLOG_DB_*` environment overrides), calls `CompositionRoot.buildActionFactory(pool)` and stores the `ActionFactory` in the `ServletContext` (`ActionFactory.CONTEXT_ATTRIBUTE`); the `load-on-startup` controller takes it from there. The database need not be reachable: the pool connects when the first request needs it.
 - `Action.execute()` returns a view string and throws `ActionException`. If the view starts with `/blog`, the controller sends a redirect to it; otherwise it forwards to it. The `/blog` context path is therefore hardcoded in the redirect convention.
-- `ActionFactory.getAction` returns an `Optional`; an `action` value that is not in the map is answered with 404 (phase 1). Actions answer 404 for a missing post, user, category or tag through `Action.notFound(response)`.
-- The controller catches `ActionException` and the `ServletException`, `IOException` or `RuntimeException` of an action or view, logs it with the method, URI and action name, and sends 500. `web.xml` maps 404 to `notFound.jsp` and 500 to `error.jsp`.
+- `ActionFactory.getAction` returns an `Optional`; an `action` value that is not in the map is answered with 404 (phase 1). Actions answer 404 for a missing post, user, category, tag or comment through `Action.notFound(response)`, and 403 for someone else's post or comment through `Action.forbidden(response)`.
+- **Access control (phase 4).** Each action is registered with an `AccessRule`: an `Access` (`ANYONE`, `MEMBER`, `WRITER` = writer or admin, `ADMIN`) and its HTTP methods (`get`, `post`, or `getAndPost` for a form shown by GET and acted on by POST). Before `execute` the controller asks `AccessControl.check`: a method the rule does not accept → 405 with an `Allow` header (HEAD counts as GET); a POST whose `csrf` field does not equal the session's token → 403; no logged-in user where one is needed → redirect to the log-in page, a GET being remembered in the session attribute `target`, to which `LoginAction` returns; a role that is not enough → 403. Ownership is not part of the rule: `editPost`, `updatePost`, `deletePost` and `deleteComment` load the stored row and compare its author with the session user.
+- **CSRF (phase 4).** `CsrfToken` keeps 32 random bytes (`SecureRandom`, base64url) in the session attribute `csrf`, made when a page first renders a form and replaced at log-in and sign-up; every POST form includes `fragment/csrfField.jspf`, a hidden field filled by the EL function `blog:csrfToken`. The comparison is `MessageDigest.isEqual`.
+- The controller catches `ActionException` and the `ServletException`, `IOException` or `RuntimeException` of an action or view, logs it with the method, URI and action name, and sends 500. `web.xml` maps 403 to `forbidden.jsp`, 404 to `notFound.jsp`, 405 to `methodNotAllowed.jsp` and 500 to `error.jsp`.
 
 ### Actions
 
-Fourteen keys are registered, in the map `CompositionRoot.buildActionFactory` builds; `latestpost` is an alias of the default action.
+Nineteen keys are registered, in the map `CompositionRoot.buildActionFactory` builds, each with its rule; `latestpost` is an alias of the default action. "Rule" gives who may run it and its methods.
 
-| `action` value | Class | Parameters | Result |
-|---|---|---|---|
-| *(missing or empty)*, `latestpost` | `DefaultAction` | — | Published posts, newest first → `main.jsp` |
-| `login` | `LoginAction` | `email`, `password` | Rotates the session id, sets session `login`, redirects to `/blog`; an unknown email, a wrong password or an empty field show `login.jsp` with `login_failure` and the message key in `failure_message`. A logged-in user is sent to the home page |
-| `logout` | `LogoutAction` | session `login` | Invalidates the session if logged in, redirects to `/blog` |
-| `signup` | `SignUpAction` (`SignInAction` on develop, renamed in phase 1) | `email`, `login`, `password` | Registers a user with role `user`; on success rotates the session id, sets session `login` and redirects to `/blog`; on failure `signUp.jsp` with `signup_failure` and a message key in `failure_message` (email taken, login taken, or invalid input) |
-| `postdetail` | `PostDetailAction` | `postSlug` | Post with comments → `postDetail.jsp`; an empty or unknown slug → 404 |
-| `relatedpost` | `RelatedPostAction` | `category` (slug) or `tag` (title) | Published posts of that category or tag, newest first → `main.jsp`. An unknown category or tag, both parameters or neither → 404 |
-| `userprofile` | `UserProfileAction` | `userLogin` | `userProfile.jsp`; an unknown user → 404. A user without a `user_info` row has no name or registration date (phase 2) |
-| `userpost` | `UserPostAction` | `userLogin` | The user's posts (all of them for their author, published only for everyone else) → `userPost.jsp` |
-| `usercomment` | `UserCommentAction` | `userLogin` | Posts the user commented on (title, slug and that user's comments only; no category) → `userComment.jsp` |
-| `userhome` | `UserHomeAction` | session `login` | Current user → `userHome.jsp`; without a login, a redirect to the log-in page |
-| `writepost` | `WritePostAction` | — | `postWrite.jsp`, also without a login |
-| `sendpost` | `SendPostAction` | `type`, `category`, `slug`, `title`, `content`, `tag`, session `login` | Saves the post (draft or published) and its tags, redirects to `/blog`. Without a login, redirects to `/blog`; on validation failure (an empty title or slug, a missing category, a tag over 100 characters, and since phase 3 a taken title or slug), `postWrite.jsp` with `write_failure` (not displayed) and nothing stored; any other error ends on the 500 page. The post, its new tags and its links are written in one transaction (phase 3) |
-| `sendcomment` | `SendCommentAction` | `postSlug`, `comment-content`, session `login` | Saves the comment, redirects to `/blog`. A slug no post has → 404 (phase 3). On validation failure, forwards to `postWrite.jsp`; any other error ends on the 500 page, including an anonymous request (the mapper refuses the null `pc_u_login`). A user may comment more than once since phase 1 |
+| `action` value | Class | Rule | Parameters | Result |
+|---|---|---|---|---|
+| *(missing or empty)*, `latestpost` | `DefaultAction` | anyone, GET | — | Published posts, newest first → `main.jsp` |
+| `postdetail` | `PostDetailAction` | anyone, GET | `postSlug` | Post with comments → `postDetail.jsp`; an empty or unknown slug → 404 |
+| `relatedpost` | `RelatedPostAction` | anyone, GET | `category` (slug) or `tag` (title) | Published posts of that category or tag, newest first → `main.jsp`. An unknown category or tag, both parameters or neither → 404 |
+| `userprofile` | `UserProfileAction` | anyone, GET | `userLogin` | `userProfile.jsp`; an unknown user → 404 |
+| `userpost` | `UserPostAction` | anyone, GET | `userLogin` | The user's posts (all of them for their author, published only for everyone else) → `userPost.jsp` |
+| `usercomment` | `UserCommentAction` | anyone, GET | `userLogin` | Posts the user commented on → `userComment.jsp` |
+| `login` | `LoginAction` | anyone, GET and POST | `email`, `password` | GET shows `login.jsp`. POST logs in (`SessionUser.logIn`: new session id, new CSRF token, session `account`) and redirects to the remembered `target` or `/blog`; a failure shows `login.jsp` with `login_failure`. A logged-in user is sent home |
+| `signup` | `SignUpAction` | anyone, GET and POST | `email`, `login`, `password` | GET shows `signUp.jsp`. POST registers a user with role `user` and logs them in like `login`; failures show `signUp.jsp` with `signup_failure` (email taken, login taken, invalid input) |
+| `logout` | `LogoutAction` | member, POST | — | Invalidates the session, redirects to `/blog` |
+| `userhome` | `UserHomeAction` | member, GET | session `account` | Current user → `userHome.jsp` |
+| `sendcomment` | `SendCommentAction` | member, POST | `postSlug`, `comment-content` | Saves the comment by the session user and redirects to the post; a blank comment shows `postDetail.jsp` with `comment_failure` and the text in `commentText`; a slug no post has → 404 |
+| `deletecomment` | `DeleteCommentAction` | member, POST | `commentId`, `postSlug` | Deletes the comment if the session user wrote it or is an admin (else 403; unknown → 404), redirects to the post |
+| `writepost` | `WritePostAction` | writer, GET | — | Empty editor (`postWrite.jsp`) with the categories from the database |
+| `sendpost` | `SendPostAction` | writer, POST | `title`, `content`, `category` (slug), `type` (`publish` or draft), `tag` | Saves the post by the session user (slug made from the title) and redirects to it, or for a draft to the author's `userPost` list; a taken title (`blog.titletaken`) or invalid input (`blog.postinvalid`) shows the editor again with `write_failure` and what was typed |
+| `editpost` | `EditPostAction` | writer, GET | `postSlug` | The editor filled with the post, for its author only (else 403; unknown → 404) |
+| `updatepost` | `UpdatePostAction` | writer, POST | `postId` and the editor's fields | `PostService.update` for the author only, keeping the slug; failures and success as for `sendpost` |
+| `deletepost` | `DeletePostAction` | writer, GET and POST | GET `postSlug`, POST `postId` | GET shows the confirmation page `postDelete.jsp`; POST deletes the post with its comments and tag links. Author or admin only (else 403; unknown → 404). Then the author's list, or home for an admin |
 
 The `action` value is lower-cased (with `Locale.ROOT`) before lookup, so JSPs use camel case (`postDetail`) freely. The navbar's "Profile settings" link (`changeSettings`, not registered) is commented out until the feature exists (phase 1).
 
@@ -127,18 +135,20 @@ The `action` value is lower-cased (with `Locale.ROOT`) before lookup, so JSPs us
 
 | Attribute | Set by | Meaning |
 |---|---|---|
-| `login` | `LoginAction`, `SignUpAction` (on success only, after rotating the session id); cleared by `LogoutAction` (`invalidate`) | Login of the authenticated user; its presence is the only authentication check |
+| `account` | `SessionUser.logIn`, from `LoginAction` and `SignUpAction` on success; cleared by `LogoutAction` (`invalidate`) | The logged-in user: a `SessionUser` with id, login and role, copied at log-in (a role change takes effect at the next log-in) (phase 4) |
+| `csrf` | `CsrfToken.of` when a page first renders a form; replaced at log-in and sign-up | The token every POST must carry (phase 4) |
+| `target` | `Controller`, when it sends an anonymous GET to the log-in page | The page to return to after logging in; `LoginAction` removes it (phase 4) |
 | `lang` | `LocaleFilter` | Current locale (`en` by default), read by `fmt:setLocale` |
 | `latest` | `LocaleFilter` | Last non-language-switch URL, used as the redirect target after a language switch |
 
-The session id is rotated on log-in and sign-up (phase 1). There is no working authentication or authorisation filter: `AuthenticationFilter` is empty and undeclared, so actions check the session login themselves. `SendPostAction` and `UserPostAction` do; `WritePostAction` and `SendCommentAction` do not. User roles (`admin`, `writer`, `user`) are stored but never checked.
+The session id is rotated on log-in and sign-up (phase 1), together with the CSRF token (phase 4). Roles are checked by the controller through each action's rule (phase 4): `user` may comment and delete their own comments, `writer` may also write, edit and delete their own posts, `admin` may also delete any post or comment.
 
 ### Views
 
 - `web.xml` prepends `fragment/base.jspf` (taglib declarations, `fmt:setLocale` with English as the fallback, `fmt:setBundle`) to every JSP via `include-prelude`. The stylesheet links (`fragment/style.jspf`: fonts and `css/main.css`) are included inside `<head>`, after the doctype (phase 1; before, a `style.html` prelude put them before it, `doc/review.md` B4).
-- Pages are wrapped by the tag file `WEB-INF/tags/template/base.tag` (`<template:base htmlTitle="...">`), which renders header, navbar and footer around the page body. `login.jsp` and `signUp.jsp` are standalone pages with `css/login.css`; they include `style.jspf` in their own `<head>`, and they include `base.jspf` a second time (`login.jsp:1`, `signUp.jsp:1`). `notFound.jsp` and `error.jsp` are the 404 and 500 pages.
-- Reusable fragments: `post.jspf` (post list), `tag.jspf`, `userDetail.jspf`, `navbar.jspf`, `header.jspf`, `language.jspf`.
-- `WEB-INF/tld/blog.tld` exposes `blog:abbreviate` (commons-lang3 `StringUtils.abbreviate`) for post previews.
+- Pages are wrapped by the tag file `WEB-INF/tags/template/base.tag` (`<template:base htmlTitle="...">`), which renders header, navbar and footer around the page body. `login.jsp` and `signUp.jsp` are standalone pages with `css/login.css`; they include `style.jspf` in their own `<head>`, and they include `base.jspf` a second time (`login.jsp:1`, `signUp.jsp:1`). `forbidden.jsp`, `notFound.jsp`, `methodNotAllowed.jsp` and `error.jsp` are the 403, 404, 405 and 500 pages. `postWrite.jsp` is the editor for new and existing posts (an existing post is sent to `updatePost` with its `postId`); `postDelete.jsp` asks before a post is deleted.
+- Reusable fragments: `post.jspf` (post list), `tag.jspf`, `userDetail.jspf`, `navbar.jspf` (log-out is a POST button; "Write Post" only for writers and admins), `header.jspf`, `language.jspf`, `csrfField.jspf` (the hidden CSRF field of every POST form).
+- `WEB-INF/tld/blog.tld` exposes `blog:abbreviate` (commons-lang3 `StringUtils.abbreviate`) for post previews and `blog:csrfToken` (`CsrfToken.of`).
 - Links are built as `<c:url value=''>` plus an `action` parameter, i.e. relative to the current `/blog/controller` URL. Exceptions: the header logo uses `<c:url value='/'/>` (`header.jspf:3`); the footer link uses `<c:url value=''/>` with no parameter (`base.tag:25`), which reloads the current page; the language links carry `language` rather than `action` (`language.jspf:6,10`).
 - Every message key used is in both bundles since phase 1, and the Russian bundle is ASCII with `\uXXXX` escapes; `MessageBundlesTest` checks both (`doc/review.md` B9).
 
@@ -156,6 +166,7 @@ Services assemble DTOs from several repositories and convert between entities an
 | `UserInfoService` | `UserInfoRepository`; no production class uses it since phase 3 |
 
 - `ValidationUtil` holds static checks (`isPresented`, `isZeroLength`, `isZeroOrLess`, …) that throw `ValidationException`. Since phase 1 email and login are checked against the schema's limits (length, form, no surrounding whitespace or control characters); a password only has to be non-empty.
+- `PostService.save` makes the slug from the title with `SlugUtil` (phase 4): Cyrillic transliterated by a hand-written table (Russian, plus the Belarusian and Ukrainian letters), accents dropped, lower-case ASCII letters and digits joined by single hyphens, at most 80 characters cut at a word boundary, `post` if nothing is left; while another post has the slug, `-2`, `-3`, … is appended. `update` keeps the slug it is given. Both refuse a title another post has with `TitleTakenException` (a `ValidationException`), and a blank title or one over 75 characters. `PostService.getById` and `PostCommentService.getById` let the actions check ownership on the stored row; a comment's text must not be blank.
 - `AuthenticationUtilImpl` wraps jBCrypt: `hashpw` in `createNewPassword` (phase 1; on develop it returned the salt, `doc/review.md` A2) and `checkpw` to authenticate, treating a malformed stored hash as a failed log-in.
 - `UserService.register` checks that the email and login are free and throws `EmailTakenException` or `LoginTakenException`, then inserts the `user_info` row and the `user` row in one transaction, and returns the new `User`. `update` changes email, login, role and the name and surname of the user's own `user_info` row (load-modify-save; the hash and registration date stay) and renames the user's comments if the login changed, in one transaction; `changePassword` replaces the hash only. `delete` refuses a user who has posts or comments (`UserHasContentException`) and otherwise removes the `user` row, then the `user_info` row, atomically (phase 3).
 - `PostService.save` sets `createdAt` (and `publishedAt` when published), inserts the post, then looks each tag up by title, creates the missing ones and links them (`TagServiceImpl.linkTags`), all in one transaction. `update` loads the post and changes title, slug, content, category, published flag and tags, sets `updatedAt`, dates a newly published draft and clears the date of a post taken back to draft. `delete` removes the comments and tag links, then the post. A taken title or slug is a `ValidationException` (phase 3).
@@ -295,14 +306,14 @@ These were first found on main. Each item says how it stands on develop and, whe
 
 **Unfinished features**
 
-- Posts: `SendPostAction` now saves posts (**fixed on develop**). Saving needs a hand-typed unique slug, and failures give no feedback (`doc/review.md` F6, B11).
+- Posts: `SendPostAction` now saves posts (**fixed on develop**). Saving needed a hand-typed unique slug, and failures gave no feedback (`doc/review.md` F6, B11) — **fixed in phase 4** (430d9cd, 23eb6fa, d674fb4).
 - `JoinAction` returned null and was not registered — **no longer applicable**: it is gone, and `LogoutAction` took its place.
 - Unregistered navbar links: `latestPost` is now registered (**fixed on develop**). "Profile settings" linked to `changeSettings`, which is still not registered; **phase 1** hides the link (60910d8), and an unknown action is a 404 (04bddb2).
-- A logout and a comment form now exist (**fixed on develop**). There is still no role-based access control: any logged-in user can publish, and `writePost` is reachable without logging in.
+- A logout and a comment form now exist (**fixed on develop**). There was no role-based access control: any logged-in user could publish, and `writePost` was reachable without logging in — **fixed in phase 4** (26bfc0b).
 - `base.tag` linked `css/style.css`, which does not exist (only `main.css` and `login.css` do) — **fixed in phase 1** (0ac36f1).
 - New on develop: the sign-up form sends `login` while `SignInAction` read `userLogin`, so registration through the UI always failed (`doc/review.md` B8) — **fixed in phase 1** (033e0f1).
 - New on develop: 13 message keys used by the new pages were missing from both bundles (`doc/review.md` B9) — **fixed in phase 1** (6197baa).
-- New on develop: `AuthenticationFilter` is an empty, undeclared class (`doc/review.md` A10).
+- New on develop: `AuthenticationFilter` is an empty, undeclared class (`doc/review.md` A10) — **deleted in phase 4** (26bfc0b).
 
 **Defects**
 
