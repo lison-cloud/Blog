@@ -209,7 +209,7 @@ public class PostServiceImpl
 
         post.setPublished(entity.isPublished());
         post.setPublishedAt(entity.getPublishedAt());
-        post.setUpdateAt(entity.getUpdateAt());
+        post.setUpdatedAt(entity.getUpdatedAt());
         post.setCreatedAt(entity.getCreatedAt());
 
         try {
@@ -234,7 +234,7 @@ public class PostServiceImpl
 
         entity.setPublished(post.isPublished());
         entity.setPublishedAt(post.getPublishedAt());
-        entity.setUpdateAt(post.getUpdateAt());
+        entity.setUpdatedAt(post.getUpdatedAt());
         entity.setCreatedAt(post.getCreatedAt());
 
         try {

@@ -16,7 +16,7 @@ public class Post
     private boolean published;
     private Timestamp publishedAt;
     private Timestamp createdAt;
-    private Timestamp updateAt;
+    private Timestamp updatedAt;
 
     private String userLogin;
 
@@ -86,12 +86,12 @@ public class Post
         this.createdAt = createdAt;
     }
 
-    public Timestamp getUpdateAt() {
-        return updateAt;
+    public Timestamp getUpdatedAt() {
+        return updatedAt;
     }
 
-    public void setUpdateAt(Timestamp updateAt) {
-        this.updateAt = updateAt;
+    public void setUpdatedAt(Timestamp updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public String getUserLogin() {
@@ -130,7 +130,7 @@ public class Post
     public String toString() {
         return "Post [category=" + category + ", comments=" + comments + ", content=" + content + ", createdAt="
                 + createdAt + ", id=" + id + ", published=" + published + ", publishedAt=" + publishedAt + ", slug="
-                + slug + ", tags=" + tags + ", title=" + title + ", updateAt=" + updateAt + ", userLogin=" + userLogin
+                + slug + ", tags=" + tags + ", title=" + title + ", updatedAt=" + updatedAt + ", userLogin=" + userLogin
                 + "]";
     }
 
