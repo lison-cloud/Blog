@@ -7,8 +7,9 @@ A Java servlet/JSP blog (WAR) backed by MySQL. The application is unfinished; `d
 You need a JDK 9 or newer (the code is compiled for Java 8 with `--release 8`; the build was verified with JDK 25). Maven is not needed: the wrapper downloads Maven 3.9.16 on first use. On Windows use `mvnw.cmd` instead of `./mvnw`.
 
 ```bash
-./mvnw clean verify        # compile, run the tests, build target/blog.war
-./mvnw test                # tests only
+./mvnw clean verify        # compile, run the unit tests, build target/blog.war
+./mvnw clean verify -Pit   # also the integration tests against a throwaway MySQL in Docker
+./mvnw test                # unit tests only
 ./mvnw dependency:tree     # show the resolved dependencies
 ```
 
