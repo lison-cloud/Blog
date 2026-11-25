@@ -77,7 +77,8 @@
                        placeholder="<fmt:message key='blog.title' />" required>
             </div>
             <div class="post-body" style="width: 100%;">
-                <textarea name="content" placeholder="<fmt:message key='blog.text' />"><c:out value="${post.content}" /></textarea>
+                <textarea name="content" placeholder="<fmt:message key='blog.text' />" aria-describedby="content-hint"><c:out value="${post.content}" /></textarea>
+                <span id="content-hint" class="form-hint"><fmt:message key="blog.markdownhint" /></span>
             </div>
             <div class="post-tags" style="width: 100%;">
                 <input type="text" name="tag" value="<c:out value='${postTags}' />" placeholder="<fmt:message key='blog.tag' />">

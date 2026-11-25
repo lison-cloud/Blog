@@ -31,9 +31,9 @@
                             <c:out value="${post.title}" />
                         </h2>
                     </div>
-                    <%-- blog:paragraphs escapes the text itself --%>
-                    <div class="post-content-body">
-                        ${blog:paragraphs(post.content)}
+                    <%-- Markdown, rendered with raw HTML escaped and unsafe links refused (view.Markdown) --%>
+                    <div class="post-content-body post-markdown">
+                        ${blog:markdown(post.content)}
                     </div>
                     <%-- Edit for the author; Delete for the author and admins. The actions check it again. --%>
                     <c:if test="${not empty account and (account.login == post.userLogin or account.admin)}">

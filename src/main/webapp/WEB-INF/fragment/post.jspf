@@ -56,8 +56,8 @@
                                                     </span>
                                                 </div>
                                                 <div class="post-content-body">
-                                                    <%-- the first 400 characters; blog:paragraphs escapes them --%>
-                                                    ${blog:paragraphs(blog:abbreviate(post.content, 400))}
+                                                    <%-- the first 400 characters of the text without its Markdown; blog:paragraphs escapes them --%>
+                                                    ${blog:paragraphs(blog:excerpt(post.content, 400))}
                                                     <a href="<c:url value=''>
                                                 <c:param name='action' value='postDetail' />
                                                 <c:param name='postSlug' value='${post.slug}' />

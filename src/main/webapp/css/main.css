@@ -435,3 +435,56 @@ h2.search-title {
     padding: 10px 0;
     font-weight: 400;
 }
+
+/* a post body rendered from Markdown (view.Markdown) */
+div.post-markdown h1,
+div.post-markdown h2,
+div.post-markdown h3,
+div.post-markdown h4,
+div.post-markdown h5,
+div.post-markdown h6 {
+    margin: 18px 0 8px;
+    font-weight: 600;
+}
+
+div.post-markdown ul,
+div.post-markdown ol {
+    margin: 8px 0;
+    padding-left: 28px;
+}
+
+div.post-markdown blockquote {
+    margin: 10px 0;
+    padding: 2px 12px;
+    border-left: 3px solid #00f0ee;
+    color: #505050;
+}
+
+div.post-markdown code {
+    font-family: monospace;
+    font-size: 0.95em;
+    padding: 1px 4px;
+    background-color: #f2f2f2;
+    border-radius: 3px;
+}
+
+div.post-markdown pre {
+    margin: 10px 0;
+    padding: 10px;
+    overflow-x: auto;
+    background-color: #f2f2f2;
+    border-radius: 4px;
+}
+
+div.post-markdown pre code {
+    padding: 0;
+}
+
+div.post-markdown a {
+    color: #00b0ae;
+    text-decoration: underline;
+}
+
+div.post-markdown img {
+    max-width: 100%;
+}
