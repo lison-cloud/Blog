@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,21 @@ class EntityManagerImplTest {
 
         assertEquals("UPDATE book SET b_title=?,b_pages=? WHERE b_id=?", this.executor.onlySql());
         assertEquals(Arrays.asList("Dune", 412, 7L), this.executor.onlyValues());
+    }
+
+    @Test
+    void testUpdateOfChosenColumnsWritesOnlyThose() throws Exception {
+        this.em.update(this.table, new Book(7, null, 500), Collections.singleton("b_pages"));
+
+        assertEquals("UPDATE book SET b_pages=? WHERE b_id=?", this.executor.onlySql());
+        assertEquals(Arrays.asList(500, 7L), this.executor.onlyValues());
+    }
+
+    @Test
+    void testUpdateOfTheIdColumnIsChecked() {
+        assertThrows(InvalidQueryException.class,
+                () -> this.em.update(this.table, new Book(7, "Dune", 412), Collections.singleton("b_id")));
+        assertTrue(this.executor.statements.isEmpty());
     }
 
     @Test

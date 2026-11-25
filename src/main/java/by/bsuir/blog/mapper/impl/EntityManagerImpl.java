@@ -2,6 +2,7 @@ package by.bsuir.blog.mapper.impl;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import by.bsuir.blog.mapper.BaseQuery;
 import by.bsuir.blog.mapper.ConnectionPool;
@@ -64,6 +65,13 @@ public class EntityManagerImpl
         requireTable(table);
         CriteriaUpdate cu = this.criteriaBuilder.createUpdate(table);
         this.createQuery(cu.set(obj).where(this.idEquals(table, obj)));
+    }
+
+    @Override
+    public void update(Table table, Object obj, Set<String> columns) throws MapperException {
+        requireTable(table);
+        CriteriaUpdate cu = this.criteriaBuilder.createUpdate(table);
+        this.createQuery(cu.set(obj, columns).where(this.idEquals(table, obj)));
     }
 
     @Override
