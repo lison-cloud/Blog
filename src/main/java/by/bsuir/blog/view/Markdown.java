@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
@@ -12,6 +13,7 @@ import org.commonmark.node.Block;
 import org.commonmark.node.Code;
 import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.HardLineBreak;
+import org.commonmark.node.Heading;
 import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.IndentedCodeBlock;
@@ -19,7 +21,11 @@ import org.commonmark.node.Node;
 import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.Text;
 import org.commonmark.parser.Parser;
+import org.commonmark.renderer.NodeRenderer;
+import org.commonmark.renderer.html.AttributeProvider;
+import org.commonmark.renderer.html.HtmlNodeRendererContext;
 import org.commonmark.renderer.html.HtmlRenderer;
+import org.commonmark.renderer.html.HtmlWriter;
 import org.commonmark.renderer.html.UrlSanitizer;
 
 /**
@@ -40,6 +46,10 @@ import org.commonmark.renderer.html.UrlSanitizer;
  * </ul>
  * A single line break inside a paragraph is kept as {@code <br>}, as before Markdown, so the plain
  * text posts written until then read as they did.
+ * <p>
+ * Headings are one level lower than typed ({@code #} is {@code <h2>}, {@code ######} stays
+ * {@code <h6>}): the post's title is the page's only {@code <h1>}. A code block is focusable
+ * ({@code <pre tabindex="0">}), so that a keyboard can scroll a long line that the block scrolls.
  */
 public final class Markdown {
 
@@ -55,6 +65,8 @@ public final class Markdown {
             .sanitizeUrls(true)
             .urlSanitizer(new SchemeSanitizer())
             .softbreak("<br>\n")
+            .nodeRendererFactory(ShiftedHeading::new)
+            .attributeProviderFactory(context -> new FocusableCodeBlock())
             .build();
 
     private Markdown() {
@@ -120,6 +132,46 @@ public final class Markdown {
             }
         }
         return null;
+    }
+
+    /** Renders a heading one level lower than typed, at most h6 (see the class comment) */
+    private static final class ShiftedHeading implements NodeRenderer {
+
+        private final HtmlNodeRendererContext context;
+        private final HtmlWriter html;
+
+        ShiftedHeading(HtmlNodeRendererContext context) {
+            this.context = context;
+            this.html = context.getWriter();
+        }
+
+        @Override
+        public Set<Class<? extends Node>> getNodeTypes() {
+            return Collections.<Class<? extends Node>>singleton(Heading.class);
+        }
+
+        @Override
+        public void render(Node node) {
+            String tag = "h" + Math.min(((Heading) node).getLevel() + 1, 6);
+            this.html.line();
+            this.html.tag(tag, this.context.extendAttributes(node, tag, Collections.<String, String>emptyMap()));
+            for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                this.context.render(child);
+            }
+            this.html.tag("/" + tag);
+            this.html.line();
+        }
+    }
+
+    /** Makes the {@code <pre>} of a code block focusable (see the class comment) */
+    private static final class FocusableCodeBlock implements AttributeProvider {
+
+        @Override
+        public void setAttributes(Node node, String tagName, Map<String, String> attributes) {
+            if ("pre".equals(tagName) && (node instanceof FencedCodeBlock || node instanceof IndentedCodeBlock)) {
+                attributes.put("tabindex", "0");
+            }
+        }
     }
 
     /** Refuses the addresses {@link #isSafeUrl} refuses; the renderer then writes an empty one */

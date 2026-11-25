@@ -130,7 +130,7 @@ class MarkdownTest {
     void testCodeBlocksEscapeTheirContent() {
         String html = Markdown.html("```html\n<script>alert(1)</script>\n```");
 
-        assertEquals("<pre><code class=\"language-html\">&lt;script&gt;alert(1)&lt;/script&gt;\n</code></pre>\n", html);
+        assertEquals("<pre tabindex=\"0\"><code class=\"language-html\">&lt;script&gt;alert(1)&lt;/script&gt;\n</code></pre>\n", html);
     }
 
     @Test
@@ -158,8 +158,10 @@ class MarkdownTest {
 
     @Test
     void testHeadings() {
-        assertEquals("<h1>Title</h1>\n<h2>Part</h2>\n<h3>Detail</h3>\n", Markdown.html("# Title\n## Part\n### Detail"));
-        assertEquals("<h2>Setext</h2>\n", Markdown.html("Setext\n---"));
+        // one level lower: the post's title is the page's h1
+        assertEquals("<h2>Title</h2>\n<h3>Part</h3>\n<h4>Detail</h4>\n", Markdown.html("# Title\n## Part\n### Detail"));
+        assertEquals("<h3>Setext</h3>\n", Markdown.html("Setext\n---"));
+        assertEquals("<h6>Five</h6>\n<h6>Six</h6>\n", Markdown.html("##### Five\n###### Six"));
     }
 
     @Test
@@ -176,9 +178,9 @@ class MarkdownTest {
     @Test
     void testInlineCodeAndCodeBlocks() {
         assertEquals("<p>use <code>List&lt;String&gt;</code></p>\n", Markdown.html("use `List<String>`"));
-        assertEquals("<pre><code class=\"language-java\">int a = 1;\n</code></pre>\n",
+        assertEquals("<pre tabindex=\"0\"><code class=\"language-java\">int a = 1;\n</code></pre>\n",
                 Markdown.html("```java\nint a = 1;\n```"));
-        assertEquals("<pre><code>indented\n</code></pre>\n", Markdown.html("    indented"));
+        assertEquals("<pre tabindex=\"0\"><code>indented\n</code></pre>\n", Markdown.html("    indented"));
     }
 
     @Test
@@ -195,7 +197,7 @@ class MarkdownTest {
 
     @Test
     void testCyrillicPassesUnchanged() {
-        assertEquals("<h2>Пулы соединений</h2>\n<p><strong>Важно</strong>: «кавычки» — тире</p>\n",
+        assertEquals("<h3>Пулы соединений</h3>\n<p><strong>Важно</strong>: «кавычки» — тире</p>\n",
                 Markdown.html("## Пулы соединений\n\n**Важно**: «кавычки» — тире"));
     }
 
