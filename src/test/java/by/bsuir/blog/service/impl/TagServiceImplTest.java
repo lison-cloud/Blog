@@ -59,7 +59,8 @@ class TagServiceImplTest {
         long id = this.service.save("java").get().getId();
 
         assertEquals(id, this.service.getByTitle("java").get().getId());
-        assertFalse(this.service.getByTitle("Java").isPresent());
+        // MySQL compares titles without case
+        assertEquals(id, this.service.getByTitle("Java").get().getId());
         assertFalse(this.service.getByTitle("cobol").isPresent());
     }
 
@@ -160,6 +161,22 @@ class TagServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.addPostTag(POST_ID, null));
         assertThrows(ValidationException.class, () -> this.service.delete(0));
         assertTrue(this.tags.rows().isEmpty());
+    }
+
+    @Test
+    void testTakenTitleIsAValidationError() throws Exception {
+        Tag kotlin = this.service.save("kotlin").get();
+        Tag same = new Tag();
+        same.setTitle("Kotlin");
+        Tag renamed = new Tag();
+        renamed.setId(this.service.save("scala").get().getId());
+        renamed.setTitle("KOTLIN");
+
+        assertThrows(ValidationException.class, () -> this.service.save("kotlin"));
+        assertThrows(ValidationException.class, () -> this.service.save(same));
+        assertThrows(ValidationException.class, () -> this.service.update(renamed));
+        assertEquals(Arrays.asList("kotlin", "scala"), titles(this.service.getAll()));
+        assertEquals(kotlin.getId(), this.service.getByTitle("KOTLIN").get().getId());
     }
 
 }

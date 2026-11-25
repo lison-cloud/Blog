@@ -96,7 +96,7 @@ public final class FakePostRepository
 
     @Override
     public List<PostEntity> getByCategorySlug(String categorySlug) throws PostRepositoryException {
-        List<Long> categoryIds = this.categories.rows().stream().filter(c -> c.getSlug().equals(categorySlug))
+        List<Long> categoryIds = this.categories.rows().stream().filter(c -> c.getSlug().equalsIgnoreCase(categorySlug))
                 .map(Category::getId).collect(Collectors.toList());
         return published(p -> categoryIds.contains(p.getCategoryId()), NEWEST_PUBLISHED_FIRST);
     }

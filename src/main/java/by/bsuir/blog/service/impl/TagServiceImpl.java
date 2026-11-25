@@ -9,6 +9,7 @@ import java.util.Set;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.Transactions;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.TagRepositoryException;
 import by.bsuir.blog.service.TagService;
@@ -49,21 +50,27 @@ public class TagServiceImpl
         }
     }
 
+    /** @throws ValidationException also if another tag has the title (compared without case) */
     @Override
     public void save(Tag tag) throws ValidationException, TagServiceException {
         ValidationUtil.isPresented(tag);
         try {
             this.tagRepository.add(tag);
+        } catch (DuplicateKeyException e) {
+            throw new ValidationException("tag title is taken", e);
         } catch (RepositoryException e) {
             throw new TagServiceException(e);
         }
     }
 
+    /** @throws ValidationException also if another tag has the title (compared without case) */
     @Override
     public void update(Tag tag) throws ValidationException, TagServiceException {
         ValidationUtil.isPresented(tag);
         try {
             this.tagRepository.update(tag);
+        } catch (DuplicateKeyException e) {
+            throw new ValidationException("tag title is taken", e);
         } catch (RepositoryException e) {
             throw new TagServiceException(e);
         }
@@ -160,6 +167,7 @@ public class TagServiceImpl
         }
     }
 
+    /** @throws ValidationException also if a tag with the title exists (compared without case) */
     @Override
     public Optional<Tag> save(String title) throws ValidationException, TagServiceException {
         ValidationUtil.isZeroLength(title);
@@ -168,6 +176,8 @@ public class TagServiceImpl
         tag.setTitle(title);
         try {
             tag.setId(this.tagRepository.add(tag));
+        } catch (DuplicateKeyException e) {
+            throw new ValidationException("tag title is taken", e);
         } catch (RepositoryException e) {
             throw new TagServiceException(e);
         }

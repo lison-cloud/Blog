@@ -17,6 +17,7 @@ import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserRepository;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
@@ -29,6 +30,12 @@ import by.bsuir.blog.service.util.ValidationUtil;
 
 public class PostServiceImpl
         implements PostService {
+
+    /**
+     * p_title and p_slug are unique, and so is t_title: a tag created by a concurrent request between
+     * the lookup and the insert of linkTags is reported the same way, and saving again succeeds
+     */
+    private static final String TAKEN = "post title or slug is taken";
 
     private final PostRepository postRepository;
     private final UserRepository userRepository;
@@ -175,6 +182,7 @@ public class PostServiceImpl
      * {@code publishedAt} to now, a published post keeps its date, and taking a post back to draft
      * clears it, as drafts have none. Everything in one transaction.
      *
+     * @throws ValidationException also if another post has the title or the slug
      * @throws PostServiceException if no post has that id, or the database fails
      */
     @Override
@@ -210,6 +218,8 @@ public class PostServiceImpl
                 TagServiceImpl.linkTags(this.tagRepository, entity.getId(), tags);
                 return true;
             });
+        } catch (DuplicateKeyException e) {
+            throw new ValidationException(TAKEN, e);
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
@@ -223,6 +233,8 @@ public class PostServiceImpl
      * Stores the post, creates the tags it names that do not exist yet and links them, in one
      * transaction: if anything fails, nothing is stored. The author is the user named by
      * {@code userLogin}; the creation date (and the publication date of a published post) is now.
+     *
+     * @throws ValidationException also if another post has the title or the slug
      */
     @Override
     public void save(Post post) throws ValidationException, PostServiceException {
@@ -243,6 +255,8 @@ public class PostServiceImpl
                 TagServiceImpl.linkTags(this.tagRepository, id, tags);
                 return id;
             }));
+        } catch (DuplicateKeyException e) {
+            throw new ValidationException(TAKEN, e);
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }

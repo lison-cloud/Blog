@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.repository.CategoryRepository;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryServiceException;
@@ -29,21 +30,27 @@ public class CategoryServiceImpl
         }
     }
 
+    /** @throws ValidationException also if another category has the slug */
     @Override
     public void save(Category category) throws ValidationException, CategoryServiceException {
         ValidationUtil.isPresented(category);
         try {
-            this.categoryRepository.add(category);
+            category.setId(this.categoryRepository.add(category));
+        } catch (DuplicateKeyException e) {
+            throw new ValidationException("category slug is taken", e);
         } catch (RepositoryException e) {
             throw new CategoryServiceException(e);
         }
     }
 
+    /** @throws ValidationException also if another category has the slug */
     @Override
     public void update(Category category) throws ValidationException, CategoryServiceException {
         ValidationUtil.isPresented(category);
         try {
             this.categoryRepository.update(category);
+        } catch (DuplicateKeyException e) {
+            throw new ValidationException("category slug is taken", e);
         } catch (RepositoryException e) {
             throw new CategoryServiceException(e);
         }

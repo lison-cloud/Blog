@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
 /** {@link TagRepositoryImpl} on MySQL: the tag table and the post_tag links */
@@ -117,6 +118,29 @@ class TagRepositoryImplIT {
         this.tags.removeById(bigData);
 
         assertFalse(this.tags.find(bigData).isPresent());
+    }
+
+    @Test
+    void testSeedHasOneTagPerTitle() throws Exception {
+        assertEquals(21, this.tags.getAll().size());
+        assertEquals(21, this.db.count("SELECT COUNT(DISTINCT t_title) FROM blog.tag"));
+        assertEquals("C", this.tags.getByTitle("C").get().getTitle());
+    }
+
+    @Test
+    void testTakenTitleIsADuplicateKeyWhateverItsCase() throws Exception {
+        Tag java = new Tag();
+        java.setTitle("JAVA");
+        assertThrows(DuplicateKeyException.class, () -> this.tags.add(java));
+
+        Tag sql = this.tags.getByTitle("SQL").get();
+        sql.setTitle("Java");
+        assertThrows(DuplicateKeyException.class, () -> this.tags.update(sql));
+    }
+
+    @Test
+    void testGetByTitleIgnoresCase() throws Exception {
+        assertEquals(id("Java"), this.tags.getByTitle("java").get().getId());
     }
 
 }

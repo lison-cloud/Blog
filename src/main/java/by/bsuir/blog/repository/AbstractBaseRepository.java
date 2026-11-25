@@ -1,6 +1,7 @@
 package by.bsuir.blog.repository;
 
 import java.io.Serializable;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,10 +11,14 @@ import by.bsuir.blog.mapper.EntityManager;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
 public abstract class AbstractBaseRepository<T extends Serializable>
         implements BaseRepository<T> {
+
+    /** MySQL's ER_DUP_ENTRY: "Duplicate entry ... for key ..." */
+    private static final int MYSQL_DUPLICATE_ENTRY = 1062;
 
     protected final EntityManager entityManager;
 
@@ -42,12 +47,13 @@ public abstract class AbstractBaseRepository<T extends Serializable>
         }
     }
 
+    /** @throws DuplicateKeyException if a unique column of the row already has its value in another row */
     @Override
     public long add(T t) throws RepositoryException {
         try {
             return this.entityManager.add(table, t);
         } catch (MapperException e) {
-            throw new RepositoryException(e);
+            throw translate(e);
         }
     }
 
@@ -76,13 +82,24 @@ public abstract class AbstractBaseRepository<T extends Serializable>
         }
     }
 
+    /** @throws DuplicateKeyException if a unique column of the row already has its value in another row */
     @Override
     public void update(T t) throws RepositoryException {
         try {
             this.entityManager.update(this.table, t);
         } catch (MapperException e) {
-            throw new RepositoryException(e);
+            throw translate(e);
         }
+    }
+
+    /** A {@link DuplicateKeyException} if the statement broke a unique key, else a RepositoryException */
+    protected static RepositoryException translate(MapperException e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException && ((SQLException) cause).getErrorCode() == MYSQL_DUPLICATE_ENTRY) {
+                return new DuplicateKeyException(cause.getMessage(), e);
+            }
+        }
+        return new RepositoryException(e);
     }
 
 }

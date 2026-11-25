@@ -68,7 +68,8 @@ CREATE TABLE user (
 CREATE TABLE category (
     c_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
     c_title VARCHAR(75) NOT NULL,
-    c_slug VARCHAR(100) NOT NULL
+    -- the category's URL name, so one category per slug
+    c_slug VARCHAR(100) NOT NULL UNIQUE
 ) ENGINE = InnoDB;
 
 CREATE TABLE post (
@@ -104,7 +105,9 @@ CREATE TABLE post_comment (
 
 CREATE TABLE tag (
     t_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
-    t_title VARCHAR(100) NOT NULL
+    -- the tag's name and URL name, so one tag per title; the collation ignores case, so 'Java' and
+    -- 'java' are the same tag
+    t_title VARCHAR(100) NOT NULL UNIQUE
 ) ENGINE = InnoDB;
 
 CREATE TABLE post_tag (
@@ -201,7 +204,6 @@ INSERT INTO tag(t_title) VALUES ('C++');
 INSERT INTO tag(t_title) VALUES ('C#');
 INSERT INTO tag(t_title) VALUES ('.NET');
 INSERT INTO tag(t_title) VALUES ('C');
-INSERT INTO tag(t_title) VALUES ('C');
 
 INSERT INTO tag(t_title) VALUES ('Windows');
 INSERT INTO tag(t_title) VALUES ('Linux');
@@ -219,12 +221,12 @@ INSERT INTO tag(t_title) VALUES ('Working with video');
 INSERT INTO tag(t_title) VALUES ('Website development');
 INSERT INTO tag(t_title) VALUES ('Interfaces');
 
--- post_tag
+-- post_tag: 1 Java; 2 C#, .NET; 3 Linux, *nix, Software; 4 Web design, Graphic design
 INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (1, 3);
 INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (2, 5);
 INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (2, 6);
+INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (3, 9);
 INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (3, 10);
 INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (3, 11);
-INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (3, 12);
+INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (4, 14);
 INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (4, 15);
-INSERT INTO post_tag(pt_p_id, pt_t_id) VALUES (4, 16);

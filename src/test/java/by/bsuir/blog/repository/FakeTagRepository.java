@@ -8,9 +8,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
+import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.TagRepositoryException;
 
-/** The {@code tag} and {@code post_tag} tables in memory */
+/** The {@code tag} and {@code post_tag} tables in memory, with the unique, case-insensitive title */
 public final class FakeTagRepository
         extends FakeBaseRepository<Tag>
         implements TagRepository {
@@ -43,12 +45,35 @@ public final class FakeTagRepository
     public long add(String title) throws TagRepositoryException {
         Tag tag = new Tag();
         tag.setTitle(title);
+        if (getByTitle(title).isPresent()) {
+            throw new TagRepositoryException("Duplicate entry '" + title + "' for key 'tag.t_title'");
+        }
         return idOf(insert(tag));
     }
 
+    /** Like the unique key on t_title, which compares without case */
+    @Override
+    public long add(Tag tag) throws RepositoryException {
+        checkTitleFree(tag);
+        return super.add(tag);
+    }
+
+    @Override
+    public void update(Tag tag) throws RepositoryException {
+        checkTitleFree(tag);
+        super.update(tag);
+    }
+
+    private void checkTitleFree(Tag tag) throws DuplicateKeyException {
+        if (first(t -> t.getId() != tag.getId() && t.getTitle().equalsIgnoreCase(tag.getTitle())).isPresent()) {
+            throw new DuplicateKeyException("Duplicate entry '" + tag.getTitle() + "' for key 'tag.t_title'");
+        }
+    }
+
+    /** Without case, as MySQL compares in the schema's collation */
     @Override
     public Optional<Tag> getByTitle(String title) throws TagRepositoryException {
-        return first(t -> t.getTitle().equals(title));
+        return first(t -> t.getTitle().equalsIgnoreCase(title));
     }
 
     @Override
@@ -78,7 +103,7 @@ public final class FakeTagRepository
 
     /** The ids of the posts linked to the tag with this title */
     List<Long> postIdsTagged(String title) {
-        Set<Long> tagIds = where(t -> t.getTitle().equals(title)).stream().map(Tag::getId)
+        Set<Long> tagIds = where(t -> t.getTitle().equalsIgnoreCase(title)).stream().map(Tag::getId)
                 .collect(Collectors.toSet());
         return this.postTags.stream().filter(pt -> tagIds.contains(pt.get(0))).map(pt -> pt.get(1))
                 .collect(Collectors.toList());

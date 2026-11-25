@@ -27,6 +27,7 @@ import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.ValidationException;
 
 /** {@link PostServiceImpl} on the real repositories and MySQL: writing posts with their tags */
 class PostServiceImplIT {
@@ -164,6 +165,28 @@ class PostServiceImplIT {
         assertEquals(4, this.db.count(COUNT_POSTS));
         assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_p_id = 3"));
         assertEquals(3, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_p_id = 3"));
+    }
+
+    @Test
+    void testTakenSlugOrTitleIsAValidationErrorAndStoresNothing() throws Exception {
+        long tagCount = this.db.count(COUNT_TAGS);
+        Post sameTitle = post("new-slug", "Kotlin");
+        sameTitle.setTitle("The most interesting C# / .NET blogs and websites");
+
+        assertThrows(ValidationException.class, () -> service().save(post("599503", "Kotlin")));
+        assertThrows(ValidationException.class, () -> service().save(sameTitle));
+
+        assertEquals(4, this.db.count(COUNT_POSTS));
+        assertEquals(tagCount, this.db.count(COUNT_TAGS));
+    }
+
+    @Test
+    void testUpdateToAnotherPostsSlugIsAValidationError() throws Exception {
+        Post post = service().getBySlug("599503").get();
+        post.setSlug("228603");
+
+        assertThrows(ValidationException.class, () -> service().update(post));
+        assertTrue(service().getBySlug("599503").isPresent());
     }
 
 }

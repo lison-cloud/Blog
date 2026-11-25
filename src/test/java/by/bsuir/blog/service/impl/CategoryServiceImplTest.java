@@ -50,7 +50,8 @@ class CategoryServiceImplTest {
         Category java = this.categories.insert(category("Java", "java"));
 
         assertEquals(java.getId(), this.service.getBySlug("java").get().getId());
-        assertFalse(this.service.getBySlug("Java").isPresent());
+        // MySQL compares slugs without case
+        assertEquals(java.getId(), this.service.getBySlug("Java").get().getId());
         assertFalse(this.service.getBySlug("cobol").isPresent());
     }
 
@@ -85,6 +86,20 @@ class CategoryServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.getBySlug(null));
         assertThrows(ValidationException.class, () -> this.service.delete(-1));
         assertTrue(this.categories.rows().isEmpty());
+    }
+
+    @Test
+    void testTakenSlugIsAValidationError() throws Exception {
+        this.service.save(category("Java", "java"));
+        Category life = category("Life", "life");
+        this.service.save(life);
+        Category renamed = category("Life", "JAVA");
+        renamed.setId(life.getId());
+
+        assertThrows(ValidationException.class, () -> this.service.save(category("Java again", "java")));
+        assertThrows(ValidationException.class, () -> this.service.update(renamed));
+        assertEquals(Arrays.asList("java", "life"),
+                this.service.getAll().stream().map(Category::getSlug).collect(Collectors.toList()));
     }
 
 }

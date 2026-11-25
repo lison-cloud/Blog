@@ -17,6 +17,7 @@ import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserInfoRepository;
 import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.UserRoleRepository;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
 import by.bsuir.blog.repository.exception.UserRoleRepositoryException;
@@ -113,6 +114,10 @@ public class UserServiceImpl
                 entity.setId(this.userRepository.add(entity));
                 return null;
             });
+        } catch (DuplicateKeyException e) {
+            // another sign-up took the email or login since the check above: say which
+            this.checkEmailAndLoginFree(email, login, 0);
+            throw new UserServiceException(e);
         } catch (RepositoryException e) {
             throw new UserServiceException(e);
         }
@@ -238,6 +243,9 @@ public class UserServiceImpl
                 }
                 return null;
             });
+        } catch (DuplicateKeyException e) {
+            this.checkEmailAndLoginFree(user.getEmail(), user.getLogin(), user.getId());
+            throw new UserServiceException(e);
         } catch (RepositoryException e) {
             throw new UserServiceException(e);
         }

@@ -17,6 +17,7 @@ import by.bsuir.blog.repository.impl.TagRepositoryImpl;
 import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.exception.TagServiceException;
+import by.bsuir.blog.service.exception.ValidationException;
 
 /** {@link TagServiceImpl} on the real repository and MySQL */
 class TagServiceImplIT {
@@ -74,6 +75,15 @@ class TagServiceImplIT {
 
         assertFalse(this.tags.find(java).isPresent());
         assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_t_id = ?", java));
+    }
+
+    @Test
+    void testCreatingATakenTitleIsAValidationError() throws Exception {
+        long tags = this.db.count(COUNT_TAGS);
+
+        assertThrows(ValidationException.class, () -> service(this.tags).save("java"));
+
+        assertEquals(tags, this.db.count(COUNT_TAGS));
     }
 
 }
