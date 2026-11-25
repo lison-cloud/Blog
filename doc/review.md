@@ -1,6 +1,6 @@
 # Architecture review: Blog (`by.bsuir:blog`)
 
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. Phase 3 (commits 983dcac..30a1ede, finished on 2026-11-25) added a line **After phase 3** to each finding it changed and a second table. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. Phase 3 (commits 983dcac..30a1ede, finished on 2026-11-25) added a line **After phase 3** to each finding it changed and a second table; phase 4 part 1 (4d448c5..0b77620, the same day) did the same with **After phase 4 part 1** and a third table. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
 
 **Path conventions.**
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
@@ -81,6 +81,14 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 | Unchanged, with new subclasses | E6 |
 | New in phase 3 | H8 (weakness, accepted) |
 
+**Changed by phase 4, part 1** (4d448c5..0b77620, 2026-11-25; each finding's own line gives the commits and what was observed at runtime):
+
+| Status after phase 4 part 1 | Findings |
+|---|---|
+| Fixed | A3 (in full), A4, A5, B11, F6 |
+| Fixed by deletion | A10 |
+| Unchanged, used more | B5 (the new actions also return `/blog…` views; the controller's own log-in redirect uses the context path) |
+
 ### A. Authentication, identity, security
 
 **A1. A failed sign-up still logs you in as the requested login, which allows account impersonation.** *Defect, high.*
@@ -112,6 +120,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Treat `IllegalArgumentException` from `checkpw` as a failed login.
 
 **A3. A GET sign-up plus one unescaped expression gives reflected XSS.** *Defect, medium.*
+- **After phase 4 part 1: fixed in full** (26bfc0b, fa91da7). Sign-up and log-in act only on POST and every POST needs the session's CSRF token, so a link can no longer sign a victim up or in. **Observed (2026-11-25, curl against Tomcat 9.0.123 and MySQL 8.4.13):** a GET sign-up with email, login and password parameters shows the form and creates no account.
 - **After phase 1: fixed.** The navbar prints the login with `c:out` (fc0ee72), and every other view already escaped it. What made it reachable remains under A5: sign-up still accepts GET, and a login may contain markup (b3d0db3 rejects only control characters and surrounding whitespace).
 - **On develop: unchanged in substance; the parameter and the limits changed.**
 - **Evidence:**
@@ -131,6 +140,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Validate the characters allowed in a login.
 
 **A4. There is no authorization; roles are stored but never checked.** *Weakness; a defect now that `sendPost` writes.*
+- **After phase 4 part 1: fixed** (4d448c5, 26bfc0b, 28c2c5e). Every action is registered in `CompositionRoot` with an `AccessRule` (who: `ANYONE`, `MEMBER`, `WRITER` for writers and admins, `ADMIN`; which HTTP methods), and the controller checks it before `execute` through `security.AccessControl`: anonymous → log-in page, wrong role → 403, wrong method → 405. Only writers and admins reach the editor, `sendPost`, `editPost`, `updatePost` and `deletePost`; `sendComment` and `deleteComment` need a log-in. Ownership is checked in the actions on the stored row against the session user (`SessionUser.isAuthor`, `mayDelete`). The session keeps id, login and role (`SessionUser`); a role change takes effect at the next log-in. **Observed (2026-11-25, curl against Tomcat 9.0.123 and MySQL 8.4.13):** anonymous requests to the editor and to every POST action are sent to the log-in page and change nothing; the `user` Andrey2008 gets 403 for the editor, `sendPost`, `editPost`, `updatePost` and `deletePost`, and for a forged `deleteComment` of another member's comment; a writer gets 403 for editing or deleting another writer's post, by GET and by forged POST.
 - **On develop: partly fixed** (authentication checks in two actions; still no authorization).
 - `SendPostAction.java:57-61` now redirects to `/blog` when there is no session login, and `UserPostAction.java:66-69` shows unpublished posts only to their author.
 - Nothing outside `UserServiceImpl` reads a role, so **any logged-in account can publish posts** (`SendPostAction.java:94`).
@@ -140,6 +150,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** declare a required role per action and check it in the controller or a filter (see A10).
 
 **A5. State-changing GETs, no CSRF tokens, no session-id rotation.** *Weakness.*
+- **After phase 4 part 1: fixed** (26bfc0b, fa91da7). Log-in, sign-up, log-out, sending, updating and deleting posts, and sending and deleting comments act only on POST (log-out is a navbar button). Every POST must carry the session's CSRF token (`security.CsrfToken`: 32 bytes from `SecureRandom`, compared with `MessageDigest.isEqual`), which changes with the session id at log-in and sign-up; a missing or wrong token is 403. **Observed (2026-11-25, curl against Tomcat 9.0.123 and MySQL 8.4.13):** log-out by GET is 405 and by POST logs out; a POST without a token or with a wrong one is 403 for anonymous and logged-in users alike; the session id and the token both change at log-in.
 - **After phase 1: partly fixed.** The session id is rotated on log-in (4868ab0) and on sign-up (f291ff4). State-changing GETs and the missing CSRF tokens remain (plan phase 4).
 - **On develop: partly fixed** (a logout action exists).
 - `Controller.java:33` handles every HTTP method.
@@ -180,6 +191,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - Validation only checks for non-empty values (`ValidationUtil.java:23-34`).
 
 **A10. `AuthenticationFilter` is an empty class that is not declared.** *New on develop. Gap; a defect if it is mapped as written.*
+- **After phase 4 part 1: fixed by deletion** (26bfc0b). The class is gone: the controller already knows which action a request names, so it checks the action's rule itself (A4).
 - `filter/AuthenticationFilter.java:18-21`: `doFilter` has an empty body, and `init`/`destroy` do nothing.
 - `web.xml:42-50` declares only `localeFilter`, so the class is never instantiated and protects nothing.
 - **Inferred:** if it were mapped as written, every request through it would get an empty response, because it never calls `chain.doFilter`.
@@ -290,6 +302,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** return `Optional.empty()` for "not found" in the services, initialise nothing to null in the actions, and let the controller's catch-all (B1) handle real errors.
 
 **B11. The new write screens give no usable feedback and land on the wrong page.** *New on develop. Weakness.*
+- **After phase 4 part 1: fixed** (d674fb4, da2a687, 4d448c5). The editor shows a taken title (`blog.titletaken`) and any other invalid input (`blog.postinvalid`) above the form and keeps what was typed; `write_faqilure` is gone. A published post goes to its page after saving, a draft to the author's own list. The author link above the editor names the logged-in user. Sending a comment returns to the post; an empty comment shows the post again with `blog.commentinvalid` and the typed text; the text box has a placeholder. **Observed (2026-11-25, curl against Tomcat 9.0.123 and MySQL 8.4.13).**
 - **After phase 1: changed in form.** Service failures reach the 500 page as `ActionException`s instead of `RuntimeException`s (fb0266c); the rest is unchanged, including the misspelt `write_faqilure` (`SendPostAction.java:79`).
 - **Post editor:**
   - `SendPostAction` sets `write_failure` (`:97`) or the misspelt `write_faqilure` (`:82`) and `failure_message`, but `postWrite.jsp` displays neither, so a rejected post just shows the form again, emptied.
@@ -535,6 +548,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Observed (2026-11-16):** MySQL 8.4.13 answers `create.sql` with deprecation warnings 3719 (`utf8` is an alias of `utf8mb3`), 3778 (the `utf8mb3` collation) and 1681 (integer display width, from `TINYINT(1)`).
 
 **F6. Saving a post depends on a hand-typed, unique slug, and duplicates end in HTTP 500.** *New on develop. Defect.*
+- **After phase 4 part 1: fixed** (430d9cd, 23eb6fa, d674fb4). The slug field is gone: `PostService.save` makes the slug from the title (`SlugUtil`: Cyrillic transliterated, lower-case ASCII and hyphens, at most 80 characters) and appends `-2`, `-3`, … while it is taken. A taken title is `TitleTakenException`, shown as its own message; a blank title or one over 75 characters is a validation error. **Observed (2026-11-25, curl against Tomcat 9.0.123 and MySQL 8.4.13):** "Пулы соединений: как это работает?" got the slug `puly-soedineniy-kak-eto-rabotaet`, the same title again came back with "A post with this title already exists." and the typed fields, and "Пулы соединений - как это работает" got `…-rabotaet-2`.
 - **After phase 3: partly fixed** (61abac1, f65a3e9). A taken title or slug, an empty title or slug and a missing category are `ValidationException`s, so the editor shows its form again (with the generic "invalid data") instead of a 500. **Observed (2026-11-25):** a second post with a taken slug came back to the form with nothing stored. Still open: slug generation and a specific message (plan phase 4).
 - The editor asks the author for a slug in an optional field (`postWrite.jsp:50-52`), and nothing generates one.
 - `p_slug` is `NOT NULL UNIQUE` and `p_title` is `UNIQUE` (`create.sql:45-46`). No code checks either before inserting; `PostRepository.getByTitle` exists but is unused.
@@ -666,7 +680,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 
 *Why here:* write features need transactions and correct updates, and the tests protect this refactor.
 
-**Stage 4: authorization and write features.**
+**Stage 4: authorization and write features.** *Authorization, POST and CSRF, slugs and feedback, comments, editing and deleting were done in plan phase 4 part 1 (4d448c5..0b77620), with the check in the controller rather than in A10's filter; pagination and the rest follow.*
 - Declare a required role per action and check it centrally (A10's filter is the natural place), reading roles from the database (replace D7's hardcoded map).
 - Accept POST only for actions that change state, add CSRF tokens, and store the user id in the session.
 - Implement `sendPost` — **saving is done on develop**; slug generation, uniqueness checks and feedback remain (F6, B11). Comments — **form done on develop**; profile settings remain.
