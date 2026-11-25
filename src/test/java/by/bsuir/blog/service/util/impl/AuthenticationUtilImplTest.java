@@ -18,7 +18,7 @@ class AuthenticationUtilImplTest {
     private static UserEntity userWithHash(String hash) {
         UserEntity entity = new UserEntity();
         entity.setLogin("someone");
-        entity.setHashPassword(hash);
+        entity.setPasswordHash(hash);
         return entity;
     }
 

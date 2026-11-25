@@ -28,7 +28,7 @@ public class AuthenticationUtilImpl
 
     @Override
     public boolean authenticate(UserEntity entity, String passwd) {
-        String hash = entity.getHashPassword();
+        String hash = entity.getPasswordHash();
         if (passwd == null || hash == null) {
             return false;
         }

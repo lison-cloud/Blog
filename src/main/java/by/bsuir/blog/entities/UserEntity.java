@@ -8,7 +8,7 @@ public class UserEntity
     private long id;
     private String email;
     private String login;
-    private String hashPassword;
+    private String passwordHash;
     
     /** {@code u_ui_id}: may be NULL, when the user has no user_info row */
     private Long userInfoId;
@@ -17,12 +17,12 @@ public class UserEntity
     public UserEntity() {
     }
 
-    public String getHashPassword() {
-        return hashPassword;
+    public String getPasswordHash() {
+        return passwordHash;
     }
 
-    public void setHashPassword(String hashPassword) {
-        this.hashPassword = hashPassword;
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     public long getId() {

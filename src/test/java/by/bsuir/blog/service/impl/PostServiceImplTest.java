@@ -48,7 +48,7 @@ class PostServiceImplTest {
         UserEntity user = new UserEntity();
         user.setLogin(login);
         user.setEmail(login + "@example.com");
-        user.setHashPassword("x");
+        user.setPasswordHash("x");
         return this.users.insert(user);
     }
 

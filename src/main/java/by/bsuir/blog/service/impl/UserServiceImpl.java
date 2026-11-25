@@ -85,7 +85,7 @@ public class UserServiceImpl
         UserEntity entity = new UserEntity();
         entity.setEmail(email);
         entity.setLogin(login);
-        entity.setHashPassword(
+        entity.setPasswordHash(
                 this.authenticationUtil.createNewPassword(passwd));
         entity.setUserRoleId(this.roleId(NEW_USER_ROLE));
 
@@ -236,7 +236,7 @@ public class UserServiceImpl
         ValidationUtil.isValidPassword(newPasswd);
 
         UserEntity entity = this.loadEntity(user);
-        entity.setHashPassword(
+        entity.setPasswordHash(
                 this.authenticationUtil.createNewPassword(newPasswd));
         try {
             this.userRepository.update(entity);

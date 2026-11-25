@@ -55,7 +55,7 @@ class UserServiceImplTest {
         UserEntity entity = new UserEntity();
         entity.setEmail(email);
         entity.setLogin(login);
-        entity.setHashPassword(hash);
+        entity.setPasswordHash(hash);
         entity.setUserRoleId(roleId);
         entity.setUserInfoId(userInfoId);
         return entity;
@@ -82,7 +82,7 @@ class UserServiceImplTest {
     void testRegisterStoresBcryptHashNotThePassword() throws Exception {
         User user = this.service.register("boris@example.com", "boris", "boris-dev");
 
-        String hash = this.users.find(user.getId()).get().getHashPassword();
+        String hash = this.users.find(user.getId()).get().getPasswordHash();
         assertTrue(hash.startsWith("$2a$10$"), hash);
         assertFalse(hash.contains("boris-dev"));
     }
@@ -210,7 +210,7 @@ class UserServiceImplTest {
             assertFalse(name.contains("hash") || name.contains("password"), field.getName());
         }
 
-        String hash = this.anna.getHashPassword();
+        String hash = this.anna.getPasswordHash();
         assertFalse(this.service.getByLogin("anna").get().toString().contains(hash));
         assertFalse(this.service.authenticate("anna@example.com", "anna-dev").get().toString().contains(hash));
         assertFalse(this.anna.toString().contains(hash));
