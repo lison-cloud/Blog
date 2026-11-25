@@ -153,4 +153,46 @@ class PostCommentServiceImplTest {
         assertFalse(saved.after(after));
     }
 
+    @Test
+    void testUpdateChangesTheTextOnlyAndKeepsPostAuthorAndDate() throws Exception {
+        this.service.save(comment("anna", "Nice post"), "pools");
+        PostCommentEntity stored = this.comments.rows().get(0);
+        Timestamp date = stored.getPublishedAt();
+        // as an edit form sends it: id and text, nothing else
+        PostComment edited = new PostComment();
+        edited.setId(stored.getId());
+        edited.setText("Very nice post");
+
+        this.service.update(edited);
+
+        PostCommentEntity updated = this.comments.find(stored.getId()).get();
+        assertEquals("Very nice post", updated.getText());
+        // review D1: the post id used to be written as 0
+        assertEquals(this.pools.getId(), updated.getPostId());
+        assertEquals("anna", updated.getUserLogin());
+        assertEquals(date, updated.getPublishedAt());
+        assertEquals(1, this.comments.rows().size());
+    }
+
+    @Test
+    void testUpdateOfUnknownCommentFails() {
+        PostComment edited = comment("anna", "text");
+        edited.setId(999);
+
+        assertThrows(PostCommentServiceException.class, () -> this.service.update(edited));
+    }
+
+    @Test
+    void testUpdateRejectsInvalidInput() throws Exception {
+        this.service.save(comment("anna", "Nice post"), "pools");
+        PostComment noId = comment("anna", "text");
+        PostComment noText = comment("anna", "");
+        noText.setId(this.comments.rows().get(0).getId());
+
+        assertThrows(ValidationException.class, () -> this.service.update(null));
+        assertThrows(ValidationException.class, () -> this.service.update(noId));
+        assertThrows(ValidationException.class, () -> this.service.update(noText));
+        assertEquals("Nice post", this.comments.rows().get(0).getText());
+    }
+
 }

@@ -107,14 +107,23 @@ public class PostCommentServiceImpl
         }
     }
 
+    /**
+     * Changes the text of the stored comment with the id of {@code comment}; its post, author and
+     * date are kept, whatever {@code comment} carries
+     *
+     * @throws PostCommentServiceException if no comment has that id
+     */
     @Override
     public void update(PostComment comment) throws ValidationException, PostCommentServiceException {
         ValidationUtil.isPresented(comment);
-
-        PostCommentEntity entity = this.convertPostCommentEntity(comment);
-        entity.setPublishedAt(comment.getPublishedAt());
+        ValidationUtil.isZeroOrLess(comment.getId());
+        ValidationUtil.isZeroLength(comment.getText());
 
         try {
+            // load, modify, save: the columns not changed here keep the values just read
+            PostCommentEntity entity = this.postCommentRepository.find(comment.getId()).orElseThrow(
+                    () -> new PostCommentServiceException("no comment with id " + comment.getId()));
+            entity.setText(comment.getText());
             this.postCommentRepository.update(entity);
         } catch (RepositoryException e) {
             throw new PostCommentServiceException(e);
