@@ -17,7 +17,8 @@ This document looks at the application as a product: what visitors and members c
 - **Observed after phase 1/2 (2026-11-16):** seen in a run that phase 1 or phase 2 recorded in its commit messages or in `doc/review.md` (Tomcat 9.0.123 via Cargo; MySQL 8.4.13 by hand and in Docker Compose; Connector/J 8.0.16 in phase 1 and 26.10.0 in phase 2).
 - **Judgement:** product opinion.
 - **On develop:** says what develop changed compared with main, where that matters.
-- **Phase 1** / **Phase 2:** says what those phases changed, with the commit.
+- **Phase 1** / **Phase 2** / **Phase 3:** says what those phases changed, with the commit.
+- **Tested on MySQL (phase 3):** shown by an integration test (`./mvnw clean verify -Pit`) on MySQL 8.4.13; **Observed after phase 3 (2026-11-25):** seen in the run of the application that phase 3 recorded in `doc/plan.md`.
 
 **Status words used in the capability tables.**
 
@@ -32,18 +33,19 @@ This document looks at the application as a product: what visitors and members c
 
 ## 1. Summary
 
-**Current state (after phase 2).** The app is a multi-author reading site with a working account system and a basic write side.
+**Current state (after phase 3).** The app is a multi-author reading site with a working account system and a basic write side.
 - **Reading works.** A visitor can list published posts newest first, filter them by category or tag, read a post with its comments, and open an author's page with that author's posts and comments. Since 20fdb02 every list is newest first, not only the feed.
 - **Accounts work (phase 1).** The sign-up form registers a new account and logs it in (033e0f1, cf9aa7d, f291ff4, b3d0db3), log-in works for new and seeded accounts (cf9aa7d, 4868ab0, e28a6a4), and log-out exists (develop).
 - **Writing works, with rough edges.**
   - Develop added a post editor that really saves posts (as drafts or published) and a comment form. Since e28a6a4 a user can comment more than once.
   - A slug must still be typed by hand and be unique (review F6), errors are not shown on the forms (review B11), and any logged-in user can publish (review A4).
   - Nothing on screen can edit a profile, edit or delete content, or use the admin and writer roles.
-- **A fresh install has content.** Since e28a6a4 the seed script loads completely: four posts, three comments, 22 tags and six accounts with documented development passwords (2.0).
+- **A fresh install has content.** Since e28a6a4 the seed script loads completely: four posts, three comments, 22 tags (21 since phase 3 removed a duplicate, 61abac1) and six accounts with documented development passwords (2.0).
 - **Errors are honest (phase 1).** An unknown page, post, user, category or tag answers 404 with a "Page not found" page (04bddb2, 845b994), any failure answers a friendly 500 page without a stack trace (fb0266c), and an empty list says "No posts here yet." (845b994).
 - **Phase 2 is mostly invisible to users.** The app now deploys while the database is down, shows the 500 page until the database answers, and recovers after a database restart without a redeploy (review C1, C2, C5; observed after phase 2).
+- **Phase 3 made the write side correct, mostly below the screens.** Saving a post with its tags is atomic and no longer drops failing tags; a taken title or slug brings the editor back instead of a 500 page; a comment to a post that does not exist is a 404 (observed after phase 3). Since 61abac1 category slugs and tag titles are unique, and the seed has 21 tags.
 
-The service layer is still further along than the UI. Comment deletion, category and tag CRUD, and post deletion exist without any screen, and several of those methods fail when called (review D1, F3).
+The service layer is still further along than the UI. Since phase 3 every backend method in 2.4 works when called and is tested against MySQL (editing and deleting posts and comments, profile changes, password change, deleting tags and users), but no screen calls them yet (plan phase 4 and 5).
 
 **UI.**
 - **Judgement:** the templated pages share one simple, coherent reading layout: dark header, sticky navbar, a single column of white cards, and a footer.
@@ -71,7 +73,7 @@ Section 6 gives the order.
 
 ### 2.0 What a fresh install contains
 
-- `create.sql` creates the application's database account `blog` (`create.sql:38-39`, 561d1c0), the three roles (`:123-125`), six accounts with a `user_info` row each (`:128-153`), three categories (`:156-158`), four published posts (`:162-183`), three comments (`:188-193`), 22 tags (`:197-220`) and 8 post-tag links (`:223-230`).
+- `create.sql` creates the application's database account `blog` (`create.sql:38-39`, 561d1c0), the three roles (`:123-125`), six accounts with a `user_info` row each (`:128-153`), three categories (`:156-158`), four published posts (`:162-183`), three comments (`:188-193`), 21 tags and 8 post-tag links (22 tags until phase 3 removed the duplicate "C", 61abac1).
   - **Phase 1:** fixed in e28a6a4 (review F1). Before, the script stopped at the first post insert, so there were no posts, comments or tag links.
 - **The six accounts** log in with the development password `<login>-dev`, listed at the top of the script (`create.sql:9-17`):
   - `admin`, role admin;
@@ -110,19 +112,19 @@ Since phase 1 a session comes from the log-in or sign-up form (2.1). On develop 
 |---|---|---|---|
 | See that you are logged in | Working | `navbar.jspf:25-52` | The navbar shows your login, "Log out" and "Write Post" instead of "Log in" / "Sign up". **Phase 1:** the login is escaped (fc0ee72, review A3), the log-out label exists (6197baa, review B9), and "Profile settings" is hidden (60910d8). |
 | My page | Partly working | `UserHomeAction.java:38-60`, `pages/userHome.jsp:1-2` | The same card as the public profile, with nothing personal on it: no settings, no drafts list, no email. **Phase 1:** without a session it redirects to the log-in page (`UserHomeAction.java:41-44`, 845b994). |
-| Write a post | Partly working | `pages/postWrite.jsp`, `SendPostAction.java:49-102`, `PostServiceImpl.java:188-206` | **On develop:** saves the post with title, body, category (three fixed slugs), space-separated tags and a draft/publish choice, then redirects to the home page (observed: a published post with two new tags was saved and linked). Gaps: the slug must be typed by hand and be unique, and a taken title or slug ends on the 500 page (review F6; since fb0266c the friendly page, not a stack trace); errors are never shown (review B11); since 6197baa the labels are translated, but the body still starts as "Text..." (`postWrite.jsp:54`); any logged-in user can publish (review A4); the post and its tags are not saved atomically, and failing tags are dropped silently (review C4). |
-| Edit or delete your own post | Backend only (defective) | `PostServiceImpl.java:175-216` | `update` inserts a new row (`:182`). `delete` fails for any post with comments or tags (review F3). |
-| Comment on a post | Partly working | `postDetail.jsp:47-66`, `SendCommentAction.java:36-62`, `PostCommentServiceImpl.java:99-123` | **On develop:** the form under the post saves the comment and redirects to the home page, not back to the post (review B11). **Phase 1:** a user can comment more than once, because `pc_u_login` is no longer `UNIQUE` (`create.sql:96,99`, e28a6a4, review F2); the button says "Send" (6197baa). The text box still starts with "..." (`postDetail.jsp:59`), and an anonymous POST to `sendComment` ends on the 500 page (review A4). |
-| Edit or delete your own comment | Backend only (edit defective) | `PostCommentServiceImpl.java:125-147` | `update` fails (review D1); `delete` works. |
-| Profile settings (name, surname, password) | Backend only (defective) | `navbar.jspf:38-46` hides the link in a JSP comment; `UserServiceImpl.java:198-209,240-248` | **Phase 1:** the link to the unregistered `changeSettings` crashed with HTTP 500 on develop; 60910d8 hid it until U7 exists. `update` and `changePassword` always fail (review D1). |
+| Write a post | Partly working | `pages/postWrite.jsp`, `SendPostAction.java`, `PostServiceImpl.save` | **Phase 3:** the post, its new tags and its links are saved in one transaction, failing tags are reported instead of dropped (f65a3e9, 49d1b2f), and a taken title or slug, an empty title or slug, or a tag over 100 characters brings the form back with nothing stored instead of a 500 page (61abac1; observed after phase 3). The rest of this row describes the state before. **On develop:** saves the post with title, body, category (three fixed slugs), space-separated tags and a draft/publish choice, then redirects to the home page (observed: a published post with two new tags was saved and linked). Gaps: the slug must be typed by hand and be unique, and a taken title or slug ends on the 500 page (review F6; since fb0266c the friendly page, not a stack trace); errors are never shown (review B11); since 6197baa the labels are translated, but the body still starts as "Text..." (`postWrite.jsp:54`); any logged-in user can publish (review A4); the post and its tags are not saved atomically, and failing tags are dropped silently (review C4). |
+| Edit or delete your own post | Backend only | `PostServiceImpl.update`, `delete` | **Phase 3:** `update` changes the post in place, its tags included, and sets `updatedAt` (e02aec7); `delete` removes its comments and tag links first, in one transaction (343fcfa). Tested on MySQL. No screen yet (plan phase 4). |
+| Comment on a post | Partly working | `postDetail.jsp:47-66`, `SendCommentAction.java:36-62`, `PostCommentServiceImpl.java:99-123` | **On develop:** the form under the post saves the comment and redirects to the home page, not back to the post (review B11). **Phase 1:** a user can comment more than once, because `pc_u_login` is no longer `UNIQUE` (`create.sql:96,99`, e28a6a4, review F2); the button says "Send" (6197baa). The text box still starts with "..." (`postDetail.jsp:59`), and an anonymous POST to `sendComment` ends on the 500 page (review A4). **Phase 3:** a comment to a slug no post has is answered with the 404 page (30a1ede; observed after phase 3). |
+| Edit or delete your own comment | Backend only | `PostCommentServiceImpl.update`, `delete` | **Phase 3:** `update` changes the text only and keeps post, author and date (ec4b0ba, review D1); `delete` works. No screen yet. |
+| Profile settings (name, surname, password) | Backend only (defective) | `navbar.jspf:38-46` hides the link in a JSP comment; `UserServiceImpl.java:198-209,240-248` | **Phase 1:** the link to the unregistered `changeSettings` crashed with HTTP 500 on develop; 60910d8 hid it until U7 exists. **Phase 3:** `update` (email, login, name, surname; a taken email or login is reported) and `changePassword` work and are tested on MySQL (ef513b4). |
 | Log out | Working | `LogoutAction.java:28-35`, `navbar.jspf:32-37` | **On develop:** new. It invalidates the session and redirects home (observed). It is a GET link (review A5), labelled "Log out" since 6197baa. |
-| Delete your account | Backend only (defective) | `UserServiceImpl.java:211-223` | Fails for a user who has posts (review F3). |
-| Drafts, publish later | Partly working | `postWrite.jsp:19-29`, `SendPostAction.java:87-89`, `PostServiceImpl.java:192-198`, `UserPostAction.java:62-65` | **On develop:** the editor saves a post as a draft (`p_published = 0`, no `p_publishedAt`). Drafts are hidden from the feed, category and tag lists and from other users' post lists, and shown in their author's "Posts" tab with no draft marker and a blank date. **Phase 1:** that tab is newest first, drafts by creation date (`PostRepositoryImpl.java:55-57`, 20fdb02). There is no way to publish a draft later (`update` is defective), and anyone with the slug can read it (review F4). |
+| Delete your account | Backend only | `UserServiceImpl.delete` | **Phase 3:** deletes a user without posts or comments with their profile row, atomically; a user who has content is refused with `UserHasContentException` (ef513b4, `doc/plan.md` phase 3). |
+| Drafts, publish later | Partly working | `postWrite.jsp:19-29`, `SendPostAction.java:87-89`, `PostServiceImpl.java:192-198`, `UserPostAction.java:62-65` | **On develop:** the editor saves a post as a draft (`p_published = 0`, no `p_publishedAt`). Drafts are hidden from the feed, category and tag lists and from other users' post lists, and shown in their author's "Posts" tab with no draft marker and a blank date. **Phase 1:** that tab is newest first, drafts by creation date (`PostRepositoryImpl.java:55-57`, 20fdb02). There is no way to publish a draft later from a screen (since e02aec7 `PostService.update` can: it dates the post when it is published), and anyone with the slug can read it (review F4). |
 
 ### 2.3 The roles in the schema: `user`, `writer`, `admin`
 
-- **What exists.** The `user_role` table defines `admin`, `writer` and `user` (`create.sql:123-125`). The code duplicates them in a hardcoded map (`UserRoleRepositoryImpl.java:15-21`, review D7).
-- **`user`.** Every registration gets this role (`UserServiceImpl.java:99`). The seeded `Andrey2008` has it too. No screen changes a user's role. The only code that could, `UserService.update`, is defective (review D1).
+- **What exists.** The `user_role` table defines `admin`, `writer` and `user` (`create.sql:123-125`). Until phase 3 the code duplicated them in a hardcoded map; since 420ee1e it reads the table (review D7).
+- **`user`.** Every registration gets this role (`UserServiceImpl.java:99`). The seeded `Andrey2008` has it too. No screen changes a user's role. `UserService.update` can since phase 3 (ef513b4).
 - **`writer`.** Since e28a6a4 four seeded accounts have this role (`create.sql:144-151`), but there is no way to become a writer, and no capability is attached to the role.
   - **Judgement:** the name suggests "may publish posts".
 - **`admin`.** One seeded account exists, and since phase 1 it can log in (e28a6a4, cf9aa7d). There is no admin page, action or link.
@@ -139,25 +141,25 @@ This table matters for effort estimates. "Works as written" means the method wou
 
 | Method | Works as written? | What a screen would still need |
 |---|---|---|
-| `PostService.save` (`PostServiceImpl.java:188-206`) | **Used on develop** by `sendPost`. Yes: `createdAt` is now set (review F3). Not atomic with its tags (review C4) | Slug generation and uniqueness checks (review F6) |
-| `PostService.update` (`:175-186`) | No. It inserts a new row (`:182`) | Call `repository.update`; the D1 fix |
-| `PostService.delete` (`:208-216`) | Only for posts without comments or tags (review F3) | Cascades or ordered deletes |
+| `PostService.save` | **Used on develop** by `sendPost`. Yes: `createdAt` is set (review F3), and since phase 3 it is atomic with its tags (f65a3e9) and reports a taken title or slug as a validation error (61abac1) | Slug generation and a specific message (review F6) |
+| `PostService.update` | **Phase 3:** yes (e02aec7): title, slug, content, category, published, tags; `updatedAt` set | An editor and an ownership check |
+| `PostService.delete` | **Phase 3:** yes, with the post's comments and tag links (343fcfa) | An ownership or admin check |
 | `PostService.getAll` (`:63-78`) | Yes, but unordered and including drafts. **Unused on develop**: the feed uses `getLatestPost` | Nothing; delete it or use it for an admin list |
 | `PostRepository.getLatestPost` (`PostRepositoryImpl.java:122-135`) | **Used on develop** by the feed: published only, newest first (it replaced `getAllOrderByPublishedDate`) | — |
 | `PostRepository.getByTitle` (`:37-49`) | Yes | Useful for "title already taken" (`p_title` is UNIQUE, `create.sql:78`) |
 | `PostCommentService.save` (`PostCommentServiceImpl.java:89-113`) | **Used on develop** by `sendComment`. Yes; since e28a6a4 for any number of comments per user (review F2) | A trustworthy author (review A4, A5) |
-| `PostCommentService.update` (`:125-137`) | No (review D1) | The D1 fix |
+| `PostCommentService.update` | **Phase 3:** yes, the text only (ec4b0ba) | An editor and an ownership check |
 | `PostCommentService.delete` (`:139-147`) | Yes | An ownership or admin check |
 | `PostCommentRepository.getByUserLogin` (`PostCommentRepositoryImpl.java:37-48`) | Yes | A simpler basis for the user's comments page (U11) |
 | `TagService.getAll` (`TagServiceImpl.java:39-46`) | Yes | A tag index page |
-| `TagService.addPostTag` (`:88-108`) | **Used on develop** by `PostService.save`. It now looks a tag up before creating it (review F2), but it is not atomic (review C4) and swallows every error | Report failures |
-| `TagService.save` / `update` / `delete` (`:58-86`) | `save` and `update` yes; `delete` fails while any post uses the tag (`create.sql:114-116`) | Admin screens |
+| `TagService.addPostTag` | Yes. It looks a tag up before creating it (review F2) and, since phase 3, runs in one transaction and reports failures (49d1b2f). `PostService.save` now links tags itself through the same helper | — |
+| `TagService.save` / `update` / `delete` | Yes. Since phase 3 a taken title is a validation error (61abac1) and `delete` removes the tag's links first (49d1b2f) | Admin screens |
 | `TagRepository.removePostTag` (`TagRepositoryImpl.java:80-88`) | Yes | The post editor |
-| `CategoryService`, six methods (`CategoryServiceImpl.java:37-94`) | Yes, except `delete` while posts use the category (`create.sql:88-90`). **On develop** the service is instantiated and `getBySlug` is used by `sendPost`; **since 845b994** `relatedPost` also calls it (and `TagService.getByTitle`) to answer 404 for an unknown category (or tag). The other five are unused | Admin screens; a dynamic navbar and editor select (U10) |
+| `CategoryService`, six methods (`CategoryServiceImpl.java:37-94`) | Yes, except `delete` while posts use the category (`create.sql:88-90`), which the database refuses (a 500 once a screen calls it). Since phase 3 a taken slug is a validation error (61abac1). **On develop** the service is instantiated and `getBySlug` is used by `sendPost`; **since 845b994** `relatedPost` also calls it (and `TagService.getByTitle`) to answer 404 for an unknown category (or tag). The other five are unused | Admin screens; a dynamic navbar and editor select (U10) |
 | `UserService.getByEmail` (`UserServiceImpl.java:225-238`) | Yes. **Phase 1:** an unknown email returns an empty `Optional` (845b994; review B10). No screen calls it | Nothing; password reset (N7) would use it |
-| `UserService.update` / `changePassword` (`:198-209`, `:240-248`) | No (review D1). `changePassword` now hashes the password (cf9aa7d, review A2) | The D1 fix |
-| `UserService.delete` (`:211-223`) | Only for users without posts (review F3) | A decision on what happens to their posts |
-| `UserInfoService.update` (`UserInfoServiceImpl.java:58-66`) | Yes, if the object was loaded first | A settings form |
+| `UserService.update` / `changePassword` | **Phase 3:** yes (ef513b4); `changePassword` hashes the password (cf9aa7d, review A2) | A settings form (U7) |
+| `UserService.delete` | **Phase 3:** yes for users without posts or comments; others are refused (ef513b4) | An admin screen, and removing content first |
+| `UserInfoService.update` (`UserInfoServiceImpl.java:58-66`) | Yes, if the object was loaded first. Since phase 3 no production class uses `UserInfoService`; `UserService.update` changes the profile row | Nothing; delete it (plan phase 7) |
 
 ## 3. The application as written (UI review)
 
