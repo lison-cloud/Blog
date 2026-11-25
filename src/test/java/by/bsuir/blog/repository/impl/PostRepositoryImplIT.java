@@ -266,7 +266,9 @@ class PostRepositoryImplIT {
         assertEquals(Arrays.asList(percent), page(PostFilter.published(NOW).withText("100%")));
         assertEquals(Arrays.asList(underscore), page(PostFilter.published(NOW).withText("snake_case")));
         assertEquals(Arrays.asList(backslash), page(PostFilter.published(NOW).withText("C:\\temp")));
-        assertEquals(Arrays.asList(backslash), page(PostFilter.published(NOW).withText("\\")));
+        assertEquals(Arrays.asList(backslash), page(PostFilter.published(NOW).withText("\\new")));
+        // the first seed post holds a backslash too (an escaped Markdown asterisk)
+        assertEquals(Arrays.asList(backslash, 1L), page(PostFilter.published(NOW).withText("\\")));
         assertEquals(Arrays.asList(quotes), page(PostFilter.published(NOW).withText("it's \"quoted\"")));
         // a lone wildcard matches only itself
         assertEquals(Arrays.asList(percent), page(PostFilter.published(NOW).withText("%")));
