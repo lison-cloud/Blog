@@ -67,7 +67,8 @@ public class UserEntity
 
     @Override
     public String toString() {
-        return "UserEntity [hashPassword=" + hashPassword + ", id=" + id + ", login=" + login + ", userInfoId="
+        // the password hash is left out on purpose
+        return "UserEntity [id=" + id + ", login=" + login + ", userInfoId="
                 + userInfoId + ", userRoleId=" + userRoleId + "]";
     }
 

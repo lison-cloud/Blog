@@ -26,10 +26,16 @@ import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.util.AuthenticationUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
 
+/**
+ * The password hash stays inside this class: it is read and written on {@link UserEntity} only,
+ * and the {@link User} objects handed to the actions and views do not carry it.
+ */
 public class UserServiceImpl
         implements UserService {
 
     private static final Logger LOGGER = LogManager.getLogger(UserServiceImpl.class);
+
+    private static final String NEW_USER_ROLE = "user";
 
     private final AuthenticationUtil authenticationUtil;
 
@@ -73,19 +79,32 @@ public class UserServiceImpl
         ValidationUtil.isValidLogin(login);
         ValidationUtil.isValidPassword(passwd);
 
-        User user = new User();
+        this.checkEmailAndLoginFree(email, login);
 
-        user.setEmail(email);
-        user.setLogin(login);
-        user.setHashPassword(
+        UserEntity entity = new UserEntity();
+        entity.setEmail(email);
+        entity.setLogin(login);
+        entity.setHashPassword(
                 this.authenticationUtil.createNewPassword(passwd));
-        user.setUserRole("user");
+        entity.setUserRoleId(this.roleId(NEW_USER_ROLE));
 
         UserInfo userInfo = new UserInfo();
         userInfo.setRegisteredAt(new Timestamp(Instant.now().toEpochMilli()));
 
+        try {
+            userInfo.setId(this.userInfoService.save(userInfo));
+            entity.setUserInfoId(userInfo.getId());
+            entity.setId(this.userRepository.add(entity));
+        } catch (UserInfoServiceException | RepositoryException e) {
+            throw new UserServiceException(e);
+        }
+
+        User user = new User();
+        user.setId(entity.getId());
+        user.setEmail(email);
+        user.setLogin(login);
         user.setUserInfo(userInfo);
-        this.save(user);
+        user.setUserRole(NEW_USER_ROLE);
         return user;
     }
 
@@ -104,12 +123,12 @@ public class UserServiceImpl
         return Optional.of(this.convertToUser(entity.get()));
     }
 
+    /** The view of a user: everything but the password hash */
     private User convertToUser(UserEntity entity) throws UserServiceException {
         User user = new User();
         user.setId(entity.getId());
         user.setEmail(entity.getEmail());
         user.setLogin(entity.getLogin());
-        user.setHashPassword(entity.getHashPassword());
 
         // u_ui_id is nullable: a user without a user_info row has no name and no registration date
         UserInfo userInfo = null;
@@ -134,55 +153,45 @@ public class UserServiceImpl
         return user;
     }
 
-    private UserEntity convertToUserEntity(User user) throws UserServiceException {
-        UserEntity entity = new UserEntity();
-        entity.setId(user.getId());
-        entity.setEmail(user.getEmail());
-        entity.setLogin(user.getLogin());
-        entity.setHashPassword(user.getHashPassword());
+    private long roleId(String role) throws UserServiceException {
         try {
-            entity.setUserRoleId(
-                    this.userRoleRepository.getByRole(
-                            user.getUserRole()).orElseThrow(UserServiceException::new).getId());
+            return this.userRoleRepository.getByRole(role).orElseThrow(UserServiceException::new).getId();
         } catch (UserRoleRepositoryException e) {
             throw new UserServiceException(e);
         }
-        return entity;
     }
 
-    @Override
-    public void save(User user) throws ValidationException, UserServiceException {
-        ValidationUtil.isPresented(user);
-
-        this.checkEmailAndLoginFree(user);
-
-        UserEntity entity = this.convertToUserEntity(user);
+    /** The stored row of an existing user, password hash included */
+    private UserEntity loadEntity(User user) throws UserServiceException {
         try {
-            entity.setUserInfoId(
-                    this.userInfoService.save(user.getUserInfo()));
-            this.userRepository.add(entity);
-        } catch (UserInfoServiceException | RepositoryException e) {
+            return this.userRepository.find(user.getId())
+                    .orElseThrow(() -> new UserServiceException("no user with id " + user.getId()));
+        } catch (RepositoryException e) {
             throw new UserServiceException(e);
         }
     }
 
-    private void checkEmailAndLoginFree(User user)
+    private void checkEmailAndLoginFree(String email, String login)
             throws EmailTakenException, LoginTakenException, UserServiceException {
         try {
-            if (this.userRepository.getByEmail(user.getEmail()).isPresent())
+            if (this.userRepository.getByEmail(email).isPresent())
                 throw new EmailTakenException("email is taken");
-            if (this.userRepository.getByLogin(user.getLogin()).isPresent())
+            if (this.userRepository.getByLogin(login).isPresent())
                 throw new LoginTakenException("login is taken");
         } catch (UserRepositoryException e) {
             throw new UserServiceException(e);
         }
     }
 
+    /** Changes the user's email, login, role and user_info row; the password hash is kept */
     @Override
     public void update(User user) throws ValidationException, UserServiceException {
         ValidationUtil.isPresented(user);
 
-        UserEntity entity = this.convertToUserEntity(user);
+        UserEntity entity = this.loadEntity(user);
+        entity.setEmail(user.getEmail());
+        entity.setLogin(user.getLogin());
+        entity.setUserRoleId(this.roleId(user.getUserRole()));
         try {
             this.userInfoService.update(user.getUserInfo());
             this.userRepository.update(entity);
@@ -225,9 +234,14 @@ public class UserServiceImpl
         ValidationUtil.isPresented(user);
         ValidationUtil.isValidPassword(newPasswd);
 
-        user.setHashPassword(
+        UserEntity entity = this.loadEntity(user);
+        entity.setHashPassword(
                 this.authenticationUtil.createNewPassword(newPasswd));
-        this.update(user);
+        try {
+            this.userRepository.update(entity);
+        } catch (RepositoryException e) {
+            throw new UserServiceException(e);
+        }
     }
 
 }

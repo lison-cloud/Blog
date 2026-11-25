@@ -17,15 +17,8 @@ public interface UserService {
     Optional<User> getByLogin(String userLogin) throws ValidationException, UserServiceException;
 
     /**
-     * @throws EmailTakenException
-     *             if another account uses the user's email
-     * @throws LoginTakenException
-     *             if another account uses the user's login
-     */
-    void save(User user) throws ValidationException, UserServiceException;
-
-    /**
-     * Creates an account with the role "user".
+     * Creates an account with the role "user". The returned user, like every {@link User}, does not
+     * carry the password hash.
      *
      * @throws EmailTakenException
      *             if another account uses the email
