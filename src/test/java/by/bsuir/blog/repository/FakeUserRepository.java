@@ -48,6 +48,12 @@ public final class FakeUserRepository
         return this;
     }
 
+    /** The fake has no locks: tests run on one thread */
+    @Override
+    public long countByRoleForUpdate(long roleId) throws UserRepositoryException {
+        return where(u -> u.getUserRoleId() == roleId).size();
+    }
+
     @Override
     public long count() throws UserRepositoryException {
         return rows().size();

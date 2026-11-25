@@ -8,6 +8,7 @@ import by.bsuir.blog.dto.User;
 import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
+import by.bsuir.blog.service.exception.RoleChangeRefusedException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.exception.WrongPasswordException;
@@ -89,6 +90,21 @@ public interface UserService {
      */
     void changePassword(long userId, String currentPasswd, String newPasswd)
             throws ValidationException, UserServiceException;
+
+    /**
+     * Gives the user another role ("user", "writer" or "admin"), as the admin with id {@code adminId}
+     * asks. Two safeguards: an admin cannot take their own admin role away, and the last admin cannot
+     * lose theirs. The check and the change run in one transaction that locks the admins' rows, so two
+     * admins demoting each other at the same moment cannot both succeed. The user's sessions see the
+     * new role on their next request.
+     *
+     * @return the user's login; empty, and nothing changed, if there is no user with the id
+     * @throws RoleChangeRefusedException
+     *             if a safeguard refuses the change
+     * @throws ValidationException
+     *             if the role is not one of the roles
+     */
+    Optional<String> changeRole(long adminId, long userId, String role) throws ValidationException, UserServiceException;
 
     /**
      * Changes the stored user with the id of {@code user}: email, login, role, and the name and surname

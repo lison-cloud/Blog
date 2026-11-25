@@ -36,6 +36,18 @@ public class UserRepositoryImpl
         }
 
         @Override
+        public long countByRoleForUpdate(long roleId) throws UserRepositoryException {
+                try {
+                        CountRow count = this.entityManager.<CountRow>createQuery(
+                                        "SELECT COUNT(*) AS total FROM user WHERE u_ur_id = ? FOR UPDATE;", roleId,
+                                        this.countTable).getSingleResult();
+                        return count == null ? 0 : count.getTotal();
+                } catch (MapperException e) {
+                        throw new UserRepositoryException(e);
+                }
+        }
+
+        @Override
         public long count() throws UserRepositoryException {
                 try {
                         CountRow count = this.entityManager.<CountRow>createQuery("SELECT COUNT(*) AS total FROM user;",

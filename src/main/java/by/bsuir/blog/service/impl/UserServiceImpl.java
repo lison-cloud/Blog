@@ -31,6 +31,7 @@ import by.bsuir.blog.repository.exception.UserRoleRepositoryException;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
+import by.bsuir.blog.service.exception.RoleChangeRefusedException;
 import by.bsuir.blog.service.exception.UserHasContentException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -51,6 +52,7 @@ public class UserServiceImpl
     private static final Logger LOGGER = LogManager.getLogger(UserServiceImpl.class);
 
     private static final String NEW_USER_ROLE = "user";
+    private static final String ADMIN_ROLE = "admin";
 
     private final AuthenticationUtil authenticationUtil;
 
@@ -178,6 +180,60 @@ public class UserServiceImpl
         } catch (UserRepositoryException e) {
             throw new UserServiceException(e);
         }
+    }
+
+    @Override
+    public Optional<String> changeRole(long adminId, long userId, String role)
+            throws ValidationException, UserServiceException {
+        ValidationUtil.isZeroOrLess(userId);
+        ValidationUtil.isPresented(role);
+        long newRoleId;
+        long adminRoleId;
+        try {
+            Optional<UserRole> found = this.userRoleRepository.getByRole(role);
+            if (!found.isPresent()) {
+                throw new ValidationException("no role " + role);
+            }
+            newRoleId = found.get().getId();
+            adminRoleId = this.roleId(ADMIN_ROLE);
+        } catch (UserRoleRepositoryException e) {
+            throw new UserServiceException(e);
+        }
+        if (adminId == userId && newRoleId != adminRoleId) {
+            throw new RoleChangeRefusedException(RoleChangeRefusedException.Reason.OWN_ROLE);
+        }
+
+        // what the transaction found: the user's login, if there is such a user
+        String[] login = new String[1];
+        RoleChange outcome;
+        try {
+            outcome = this.transactions.inTransaction(() -> {
+                // lock the admins first: a concurrent demotion waits here, and then counts what this one left
+                long admins = this.userRepository.countByRoleForUpdate(adminRoleId);
+                Optional<UserEntity> user = this.userRepository.find(userId);
+                if (!user.isPresent()) {
+                    return RoleChange.NO_USER;
+                }
+                login[0] = user.get().getLogin();
+                if (user.get().getUserRoleId() == adminRoleId && newRoleId != adminRoleId && admins <= 1) {
+                    return RoleChange.LAST_ADMIN;
+                }
+                user.get().setUserRoleId(newRoleId);
+                this.userRepository.update(user.get());
+                return RoleChange.CHANGED;
+            });
+        } catch (RepositoryException e) {
+            throw new UserServiceException(e);
+        }
+        if (outcome == RoleChange.LAST_ADMIN) {
+            throw new RoleChangeRefusedException(RoleChangeRefusedException.Reason.LAST_ADMIN);
+        }
+        return Optional.ofNullable(login[0]);
+    }
+
+    /** What the transaction of {@link #changeRole} did */
+    private enum RoleChange {
+        CHANGED, NO_USER, LAST_ADMIN
     }
 
     /**

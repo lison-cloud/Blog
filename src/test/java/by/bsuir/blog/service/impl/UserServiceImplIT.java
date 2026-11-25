@@ -7,6 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
+import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +35,7 @@ import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.LoginTakenException;
 import by.bsuir.blog.service.exception.UserHasContentException;
+import by.bsuir.blog.service.exception.RoleChangeRefusedException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.WrongPasswordException;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
@@ -205,6 +213,58 @@ class UserServiceImplIT {
 
         assertTrue(service().getByLogin("boris").isPresent());
         assertEquals(7, this.db.count(COUNT_INFOS));
+    }
+
+    @Test
+    void testRoleChangesAndTheLastAdminSafeguardOnMySql() throws Exception {
+        long admin = 1;
+        long writer = service().getByLogin("writer").get().getId();
+
+        service().changeRole(admin, writer, "admin");
+        assertEquals("admin", service().getAccount(writer).get().getRole());
+        service().changeRole(writer, admin, "user");
+        assertEquals("user", service().getAccount(admin).get().getRole());
+
+        RoleChangeRefusedException refused = assertThrows(RoleChangeRefusedException.class,
+                () -> service().changeRole(admin, writer, "writer"));
+        assertEquals(RoleChangeRefusedException.Reason.LAST_ADMIN, refused.getReason());
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.user WHERE u_ur_id = 1"));
+    }
+
+    @Test
+    void testTwoAdminsDemotingEachOtherAtOnceLeaveOneAdmin() throws Exception {
+        long writer = service().getByLogin("writer").get().getId();
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 5; round++) {
+                // admin (1) and writer are both admins; each demotes the other at the same moment
+                service().changeRole(1, writer, "admin");
+                service().changeRole(writer, 1, "admin");
+                CountDownLatch start = new CountDownLatch(1);
+                Future<?> first = threads.submit(() -> demote(start, 1, writer));
+                Future<?> second = threads.submit(() -> demote(start, writer, 1));
+                start.countDown();
+                int refused = 0;
+                for (Future<?> demotion : Arrays.asList(first, second)) {
+                    try {
+                        demotion.get(30, TimeUnit.SECONDS);
+                    } catch (ExecutionException e) {
+                        assertTrue(e.getCause() instanceof RoleChangeRefusedException, e.getCause().toString());
+                        refused++;
+                    }
+                }
+                assertEquals(1, refused, "round " + round);
+                assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.user WHERE u_ur_id = 1"), "round " + round);
+            }
+        } finally {
+            threads.shutdownNow();
+        }
+    }
+
+    private Void demote(CountDownLatch start, long adminId, long userId) throws Exception {
+        start.await();
+        service().changeRole(adminId, userId, "writer");
+        return null;
     }
 
 }

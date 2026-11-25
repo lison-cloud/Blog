@@ -18,6 +18,13 @@ public interface UserRepository
     /** The user's id, login, password hash and role name in one query; empty if there is no such user */
     Optional<AccountRow> getAccount(long id) throws UserRepositoryException;
 
+    /**
+     * How many users have the role, locking their rows until the end of the transaction (SELECT ...
+     * FOR UPDATE): a concurrent transaction that counts them the same way waits until this one ends,
+     * and then sees what it changed. Outside a transaction the lock ends with the statement.
+     */
+    long countByRoleForUpdate(long roleId) throws UserRepositoryException;
+
     /** How many users there are */
     long count() throws UserRepositoryException;
 

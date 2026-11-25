@@ -26,7 +26,25 @@
                                 <c:param name='userLogin' value='${listed.login}' />
                                 </c:url>" class="user-login-link"><c:out value="${listed.login}" /></a></td>
                         <td><c:out value="${listed.email}" /></td>
-                        <td><fmt:message key="blog.role.${listed.role}" /></td>
+                        <td>
+                            <c:choose>
+                                <%-- one's own role cannot be changed here (the service refuses it too) --%>
+                                <c:when test="${listed.id == account.id}"><fmt:message key="blog.role.${listed.role}" /></c:when>
+                                <c:otherwise>
+                                    <form action="<c:url value=''><c:param name='action' value='changeRole' /></c:url>" method="post">
+                                        <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                                        <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
+                                        <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
+                                        <select name="role" aria-label="<fmt:message key='blog.admin.role' />">
+                                            <option value="user" ${listed.role == 'user' ? 'selected' : ''}><fmt:message key="blog.role.user" /></option>
+                                            <option value="writer" ${listed.role == 'writer' ? 'selected' : ''}><fmt:message key="blog.role.writer" /></option>
+                                            <option value="admin" ${listed.role == 'admin' ? 'selected' : ''}><fmt:message key="blog.role.admin" /></option>
+                                        </select>
+                                        <input type="submit" value="<fmt:message key='blog.admin.changerole' />">
+                                    </form>
+                                </c:otherwise>
+                            </c:choose>
+                        </td>
                         <td><c:if test="${not empty listed.registeredAt}"><format:date value="${listed.registeredAt}" /></c:if></td>
                         <td><c:out value="${listed.posts}" /></td>
                         <td><c:out value="${listed.comments}" /></td>

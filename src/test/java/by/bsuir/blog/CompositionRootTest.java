@@ -40,7 +40,7 @@ class CompositionRootTest {
     private static final String[] VIEW_ACTIONS = { "latestPost", "login", "logout", "signUp", "postDetail",
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
             "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
-            "updateAccount", "changePassword", "tags", "adminUsers" };
+            "updateAccount", "changePassword", "tags", "adminUsers", "changeRole" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -75,10 +75,11 @@ class CompositionRootTest {
         expect("updatepost", WRITER, POST);
         expect("deletepost", WRITER, GET, POST);
         expect("adminusers", ADMIN, GET);
+        expect("changerole", ADMIN, POST);
     }
 
     /** The admin area: every action in it is for admins only */
-    private static final List<String> ADMIN_ACTIONS = Arrays.asList("adminusers");
+    private static final List<String> ADMIN_ACTIONS = Arrays.asList("adminusers", "changerole");
 
     private static final class Expected {
         final Access access;
@@ -214,7 +215,7 @@ class CompositionRootTest {
     @Test
     void testEveryActionThatChangesStateAcceptsOnlyPost() {
         for (String name : Arrays.asList("logout", "sendcomment", "sendpost", "deletecomment", "updatepost",
-                "updateprofile", "updateaccount", "changepassword")) {
+                "updateprofile", "updateaccount", "changepassword", "changerole")) {
             assertEquals(new HashSet<>(Arrays.asList(POST)), TABLE.get(name.toLowerCase(Locale.ROOT)).methods, name);
         }
     }

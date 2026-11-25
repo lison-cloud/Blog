@@ -34,6 +34,7 @@ import by.bsuir.blog.repository.FakeUserRoleRepository;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
+import by.bsuir.blog.service.exception.RoleChangeRefusedException;
 import by.bsuir.blog.service.exception.UserHasContentException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.exception.WrongPasswordException;
@@ -578,6 +579,76 @@ class UserServiceImplTest {
         assertEquals(1, this.service.getPage(2).get().getItems().size());
         assertFalse(this.service.getPage(3).isPresent());
         assertFalse(this.service.getPage(0).isPresent());
+    }
+
+    // roles (U9)
+
+    private UserEntity admin(String login) {
+        return this.users.insert(entity(login + "@example.com", login, "x", FakeUserRoleRepository.ADMIN, null));
+    }
+
+    @Test
+    void testChangeRolePromotesAndDemotesAndGivesTheLogin() throws Exception {
+        UserEntity root = admin("root");
+        UserEntity carl = this.users.insert(entity("carl@example.com", "carl", "x", FakeUserRoleRepository.USER, null));
+
+        assertEquals(Optional.of("carl"), this.service.changeRole(root.getId(), carl.getId(), "writer"));
+        assertEquals(FakeUserRoleRepository.WRITER, carl.getUserRoleId());
+        this.service.changeRole(root.getId(), carl.getId(), "admin");
+        assertEquals(FakeUserRoleRepository.ADMIN, carl.getUserRoleId());
+        this.service.changeRole(root.getId(), carl.getId(), "user");
+        assertEquals(FakeUserRoleRepository.USER, carl.getUserRoleId());
+        assertEquals("carl", this.service.getAccount(carl.getId()).get().getLogin());
+    }
+
+    @Test
+    void testAnAdminCannotDemoteThemselvesEvenWithAnotherAdmin() throws Exception {
+        UserEntity root = admin("root");
+        admin("second");
+
+        RoleChangeRefusedException refused = assertThrows(RoleChangeRefusedException.class,
+                () -> this.service.changeRole(root.getId(), root.getId(), "writer"));
+
+        assertEquals(RoleChangeRefusedException.Reason.OWN_ROLE, refused.getReason());
+        assertEquals(FakeUserRoleRepository.ADMIN, root.getUserRoleId());
+        // keeping one's own role is no change
+        assertEquals(Optional.of("root"), this.service.changeRole(root.getId(), root.getId(), "admin"));
+    }
+
+    @Test
+    void testTheLastAdminCannotBeDemoted() throws Exception {
+        UserEntity root = admin("root");
+        UserEntity second = admin("second");
+        this.service.changeRole(root.getId(), second.getId(), "writer");
+
+        // second, no longer an admin, is not counted; root alone is left. The access rule keeps
+        // non-admins out of changeRole, so only a stale request could try this; it is refused anyway.
+        RoleChangeRefusedException refused = assertThrows(RoleChangeRefusedException.class,
+                () -> this.service.changeRole(second.getId(), root.getId(), "user"));
+
+        assertEquals(RoleChangeRefusedException.Reason.LAST_ADMIN, refused.getReason());
+        assertEquals(FakeUserRoleRepository.ADMIN, root.getUserRoleId());
+    }
+
+    @Test
+    void testAnotherAdminCanBeDemotedWhileOneIsLeft() throws Exception {
+        UserEntity root = admin("root");
+        UserEntity second = admin("second");
+
+        this.service.changeRole(root.getId(), second.getId(), "user");
+
+        assertEquals(FakeUserRoleRepository.USER, second.getUserRoleId());
+    }
+
+    @Test
+    void testChangeRoleOfAnUnknownUserOrToAnUnknownRole() throws Exception {
+        UserEntity root = admin("root");
+
+        assertFalse(this.service.changeRole(root.getId(), 999, "writer").isPresent());
+        assertThrows(ValidationException.class, () -> this.service.changeRole(root.getId(), this.anna.getId(), "owner"));
+        assertThrows(ValidationException.class, () -> this.service.changeRole(root.getId(), this.anna.getId(), null));
+        assertThrows(ValidationException.class, () -> this.service.changeRole(root.getId(), 0, "user"));
+        assertEquals(FakeUserRoleRepository.WRITER, this.anna.getUserRoleId());
     }
 
 }
