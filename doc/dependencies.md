@@ -48,6 +48,7 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 | 10 | `org.apache.logging.log4j:log4j-api` | 2.16.0 (2021) | compile (default) | Yes: 13 loggers (develop). | **Upgrade** to 2.26.1 (§10). | 2.26.1 |
 | 11 | `org.apache.logging.log4j:log4j-core` | 2.16.0 (2021) | compile (default) | Yes, at runtime: the implementation behind #10, configured by `log4j2.xml`. | **Upgrade** to 2.26.1, scope `runtime`, and add `log4j-web` (§10). | 2.26.1 `runtime`, plus `log4j-web` 2.26.1 `runtime` |
 | 12 | `org.commonmark:commonmark` (phase 5 part 1, 7b76ba7) | 0.21.0 (2022-11-17) | compile | Yes: `view.Markdown` renders post bodies. | **Keep** at 0.21.0 while the build targets Java 8; move to the current release with phase 6 (§11). | — |
+| 13 | Roboto Slab web font (phase 5 part 3, a87f81d; not a Maven artifact) | 2.002 (upstream files of 2023-10-12) | static files in the WAR, `fonts/roboto-slab/` | Yes: headings and controls, weights 400 and 600 (`css/main.css`). | **Keep** self-hosted (plan decision 6), replacing the Google Fonts request (§12). | — |
 | P1 | `org.apache.tomcat.maven:tomcat7-maven-plugin` | 2.2 (2013) | build plugin | `deploy` and `redeploy` (per `CLAUDE.md`). | **Keep for deploy only.** Take the credentials out of the POM, and never use `tomcat7:run`. | Credentials removed; `tomcat7:redeploy` observed to work against Tomcat 9.0.123 |
 | P2 | Lifecycle plugins (compiler, resources, surefire, war) | not declared | build | Bound implicitly. | **Pin** compiler 3.16.0, resources 3.5.0, surefire 3.6.1 and war 3.5.1, and use `maven.compiler.release` 8. | Pinned as proposed, plus clean 3.5.0, install 3.2.0, deploy 3.2.0 and dependency 3.11.0; `release` 8. Cargo 1.10.30 added. Phase 2 moved `create.sql` out of `src/main/resources`, so the WAR no longer carries it (30f3756). Phase 3 pinned `maven-failsafe-plugin` 3.6.1 (the Surefire release) and `exec-maven-plugin` 3.6.4 and binds them only in the profile `it` for the integration tests (22c00cb); no dependency was added, and the WAR is unchanged |
 
@@ -400,6 +401,16 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 - **Alternative considered:** a hand-written renderer for a documented subset, escaping first. Rejected because a maintained CommonMark implementation with raw HTML escaped handles nesting, code spans and link syntax correctly, and a Java-8-compatible release exists; the hand-written parts that matter for safety (the scheme check) are small and tested.
 - **Verdict:** keep 0.21.0 while the build targets Java 8; it receives no fixes on that line. Phase 6 (Java 17) should move to the current release, whose API for this use is the same.
 
+### §12 Roboto Slab 2.002, web font (static files, added in phase 5 part 3, a87f81d)
+
+- **What it is:** the Roboto Slab typeface by Christian Robertson, the font every page had loaded from Google Fonts (`https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@200;300;400;600`) until phase 5. Apache License 2.0 ("Copyright 2018 The Roboto Slab Project Authors"); Google Fonts' own metadata (`google/fonts`, `apache/robotoslab/METADATA.pb`) says `license: "APACHE2"` and names the same repository as the source.
+- **Source:** the official repository `https://github.com/googlefonts/robotoslab`, `fonts/webfonts/RobotoSlab-Regular.woff2` (65,864 bytes, SHA-256 `32a53f81…e9ef5b`) and `RobotoSlab-SemiBold.woff2` (69,048 bytes, `4dd0670c…53ec507a0`), last changed in commit 1be6141 (2023-10-12); `LICENSE.txt` of the same repository. The fonts' name table says "Version 2.002; ttfautohint (v1.8.4)".
+- **What is shipped:** `src/main/webapp/fonts/roboto-slab/` with `roboto-slab-400.woff2` (33,068 bytes) and `roboto-slab-600.woff2` (34,668 bytes), `LICENSE.txt` and `NOTICE.txt` (origin and the change, as the licence's §4(b) asks of modified files). Only the two weights the stylesheets use (the Google request also asked for 200 and 300, which no rule used). Declared by two `@font-face` rules at the top of `css/main.css` with `font-display: swap` and the fallback stack `Rockwell, 'DejaVu Serif', Georgia, serif`. Tomcat's default `web.xml` serves `.woff2` as `font/woff2`.
+- **The change:** each file was subset to the Latin and Cyrillic ranges that Google Fonts uses for its `latin` and `cyrillic` subsets (U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116): 343 code points instead of 901, glyph outlines and every OpenType layout feature kept. Command, run in `python:3.13.18-slim` with fontTools 4.69.1 and Brotli 1.2.1 from PyPI: `python -m fontTools.subset RobotoSlab-<Weight>.woff2 --unicodes="<the ranges>" --layout-features='*' --flavor=woff2 --output-file=roboto-slab-<weight>.woff2`. To update, repeat it on the new upstream files and update `NOTICE.txt`.
+- **Why not unchanged upstream files:** they cover Greek and Vietnamese too and are twice the size (66 and 69 KB); one subset per weight with both languages needs no `unicode-range` split. A variable font (`RobotoSlab[wght].woff2`, 118 KB) would cover every weight but costs more than the two that are used.
+- **Vulnerabilities:** not applicable (no code); browsers sanitise web fonts (OTS in Chromium and Firefox).
+- **Verdict:** keep. No page makes a third-party request any more (**observed** in the network log of the phase 5 part 3 browser run); `ViewStructureTest` fails on a Google Fonts or other remote reference in a view or stylesheet. The WAR holds 79,763 more bytes uncompressed (the two fonts and the two text files).
+
 ## 3. Plugins and build configuration
 
 ### P1 `org.apache.tomcat.maven:tomcat7-maven-plugin` 2.2 (`pom.xml:81-92`)
@@ -577,6 +588,10 @@ The driver upgrade of phase 2 would replace the first two rows with `mysql-conne
 ### WAR after phase 5 part 1
 
 **Observed** (`target/blog.war` built from c08eea2): 9,082,127 bytes, with 9 jars: the eight above and `commonmark-0.21.0.jar` (170,750 bytes, §11).
+
+### WAR after phase 5
+
+**Observed** (`target/blog.war` built from 73269a3): 9,227,033 bytes, the same 9 jars as after phase 5 part 1, plus `fonts/roboto-slab/` (§12).
 
 ## 5. Claims in `doc/review.md` section H, checked (applied)
 
@@ -793,6 +808,8 @@ All were checked on 2026-11-16.
 - **[S16] GitHub repository metadata:** `https://api.github.com/repos/djmdjm/jBCrypt`, `https://api.github.com/repos/patrickfav/bcrypt` and `https://api.github.com/repos/apache/tomcat-maven-plugin`.
 - **[S17] Apache Log4j** (develop reconciliation): the security page `https://logging.apache.org/security.html`, the Jakarta EE integration page `https://logging.apache.org/log4j/2.x/jakarta.html`, and the Maven Central metadata and POMs for `org.apache.logging.log4j:log4j-core`, `log4j-api` and `log4j-web`.
 
+- **[S18] Roboto Slab** (phase 5 part 3, 2026-11-25): `https://github.com/googlefonts/robotoslab` (files read through `https://raw.githubusercontent.com/googlefonts/robotoslab/main/...` and `https://api.github.com/repos/googlefonts/robotoslab/...`), and `https://github.com/google/fonts/tree/main/apache/robotoslab` (`METADATA.pb`, `LICENSE.txt`); fontTools and Brotli from `https://pypi.org/`.
+
 ### Not verified
 
 - **The build.** This audit built nothing; there is no Maven CLI on this machine. The phase 0 work then built the develop WAR and its own through the Maven wrapper (Maven 3.9.16), and both `WEB-INF/lib` listings match section 4 (**Observed**); so does the WAR built after phase 2. `./mvnw dependency:tree` is available for further checks.
@@ -811,6 +828,6 @@ All were checked on 2026-11-16.
 - **Exclusions.** Excluding `protobuf-java` from the driver is now verified: `jdeps` on the 26.10.0 jar, and a phase 2 run without it (§2). The alternative `<exclusions>` fix for the JSTL API was not tested.
 - **Shaded BCEL.** The version of the BCEL shaded into JSTL 1.2.6 was not identified.
 - **Maven 4.** Its default bindings were not checked. 4.0 is still at release-candidate stage on Central.
-- **Licences** are taken from the artifacts' POMs; there was no legal review.
+- **Licences** are taken from the artifacts' POMs; there was no legal review. The font's licence is the repository's `LICENSE.txt` and Google Fonts' metadata.
 - **commons-lang3 3.21.0 and 3.22.0** were not disassembled. `abbreviate(String, int)` was confirmed in 3.20.0.
 - **Log4j 2.26.1:** only the `log4j-api` jar's class-file version was checked; that 2.26.1 works with this configuration rests on the phase 0 run.
