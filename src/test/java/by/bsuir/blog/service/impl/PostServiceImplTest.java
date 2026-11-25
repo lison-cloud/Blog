@@ -441,4 +441,13 @@ class PostServiceImplTest {
         assertEquals(1, this.transactions.calls());
     }
 
+    @Test
+    void testUserPostsOfAnUnknownLoginAreEmpty() throws Exception {
+        seedFeed();
+
+        // these threw NoSuchElementException from Optional.get()
+        assertTrue(this.service.getUserPost("nobody").isEmpty());
+        assertTrue(this.service.getPublishedUserPost("nobody").isEmpty());
+    }
+
 }

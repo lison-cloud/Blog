@@ -117,13 +117,18 @@ public class PostServiceImpl
         return posts;
     }
 
+    /** Every post of the user, drafts included; empty for an unknown login */
     @Override
     public List<Post> getUserPost(String login) throws ValidationException, PostServiceException {
         ValidationUtil.isValidLogin(login);
 
         List<Post> posts = new ArrayList<>();
         try {
-            UserEntity user = this.userRepository.getByLogin(login).get();
+            Optional<UserEntity> found = this.userRepository.getByLogin(login);
+            if (!found.isPresent()) {
+                return posts;
+            }
+            UserEntity user = found.get();
             for (PostEntity p : this.postRepository.getByUserId(user.getId())) {
                 Post post = this.convertToPost(p);
                 post.setUserLogin(user.getLogin());
@@ -135,13 +140,18 @@ public class PostServiceImpl
         return posts;
     }
 
+    /** The user's published posts; empty for an unknown login */
     @Override
     public List<Post> getPublishedUserPost(String login) throws ValidationException, PostServiceException {
         ValidationUtil.isValidLogin(login);
 
         List<Post> posts = new ArrayList<>();
         try {
-            UserEntity user = this.userRepository.getByLogin(login).get();
+            Optional<UserEntity> found = this.userRepository.getByLogin(login);
+            if (!found.isPresent()) {
+                return posts;
+            }
+            UserEntity user = found.get();
             for (PostEntity p : this.postRepository.getPublishedByUserId(user.getId())) {
                 Post post = this.convertToPost(p);
                 post.setUserLogin(user.getLogin());
