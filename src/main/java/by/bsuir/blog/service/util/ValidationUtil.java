@@ -15,7 +15,7 @@ public class ValidationUtil {
 
     public static <T> void isPresented(T t) throws ValidationException {
         if (t == null)
-            throw new ValidationException("null refrence");
+            throw new ValidationException("null reference");
     }
 
     public static void isZeroOrLess(long x) throws ValidationException {
@@ -26,7 +26,7 @@ public class ValidationUtil {
     public static void isZeroLength(String str) throws ValidationException {
         ValidationUtil.isPresented(str);
         if (str.length() == 0)
-            throw new ValidationException("zero legth");
+            throw new ValidationException("zero length");
     }
 
     public static void isValidEmail(String email) throws ValidationException {

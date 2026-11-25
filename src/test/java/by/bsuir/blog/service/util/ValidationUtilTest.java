@@ -1,9 +1,11 @@
 package by.bsuir.blog.service.util;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import by.bsuir.blog.service.exception.ValidationException;
 
@@ -135,5 +137,23 @@ class ValidationUtilTest {
     void testIsValidLoginRejectsControlCharacters() {
         assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin("ad\nmin"));
         assertThrows(ValidationException.class, () -> ValidationUtil.isValidLogin("ad\u0000min"));
+    }
+
+    private static void assertRejected(String message, Executable check) {
+        assertEquals(message, assertThrows(ValidationException.class, check).getMessage());
+    }
+
+    @Test
+    void testMessagesSayWhatIsWrong() {
+        assertRejected("null reference", () -> ValidationUtil.isPresented(null));
+        assertRejected("less or equal zero", () -> ValidationUtil.isZeroOrLess(0));
+        assertRejected("null reference", () -> ValidationUtil.isZeroLength(null));
+        assertRejected("zero length", () -> ValidationUtil.isZeroLength(""));
+        assertRejected("zero length", () -> ValidationUtil.isValidPassword(""));
+        assertRejected("not an email address", () -> ValidationUtil.isValidEmail("reader"));
+        assertRejected("email longer than 50", () -> ValidationUtil.isValidEmail(repeat("a", 39) + "@example.com"));
+        assertRejected("login longer than 50", () -> ValidationUtil.isValidLogin(repeat("a", 51)));
+        assertRejected("login starts or ends with whitespace", () -> ValidationUtil.isValidLogin(" admin"));
+        assertRejected("login contains a control character", () -> ValidationUtil.isValidLogin("ad\nmin"));
     }
 }
