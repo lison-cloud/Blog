@@ -1,0 +1,3 @@
+<%-- The session's CSRF token, which the controller checks on every POST; include it in every
+     form with method="post" --%>
+<input type="hidden" name="csrf" value="<c:out value='${blog:csrfToken(pageContext.session)}' />">

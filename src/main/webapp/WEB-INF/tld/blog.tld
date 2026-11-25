@@ -19,5 +19,17 @@
             java.lang.String abbreviate(java.lang.String,int)
         </function-signature>
     </function>
-    
+
+    <function>
+        <description>
+            The CSRF token of the session, made if the session has none yet. Every POST form
+            carries it in a hidden field (fragment/csrfField.jspf).
+        </description>
+        <name>csrfToken</name>
+        <function-class>by.bsuir.blog.security.CsrfToken</function-class>
+        <function-signature>
+            java.lang.String of(javax.servlet.http.HttpSession)
+        </function-signature>
+    </function>
+
 </taglib>

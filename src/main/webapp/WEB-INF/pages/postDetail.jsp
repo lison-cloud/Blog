@@ -55,6 +55,7 @@
                         <c:param name='action' value='sendComment' />
                         <c:param name='postSlug' value='${post.slug}' />
                         </c:url>" method="post">
+                        <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                         <div class="comment-write-body" style="width: 100%;">
                             <textarea name="comment-content">...</textarea>
                         </div>

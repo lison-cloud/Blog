@@ -28,6 +28,7 @@ import by.bsuir.blog.security.Access;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessControl.Verdict;
 import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.security.SessionUser;
 
 class CompositionRootTest {
@@ -128,7 +129,10 @@ class CompositionRootTest {
             session.with(SessionUser.ATTRIBUTE, user);
         }
         RegisteredAction action = this.factory.getAction(requestWithAction(name)).get();
-        return AccessControl.check(action.getRule(), new FakeHttpServletRequest(method).session(session).proxy());
+        // with the session's CSRF token, as the application's forms send it
+        FakeHttpServletRequest request = new FakeHttpServletRequest(method).session(session)
+                .param(CsrfToken.PARAMETER, CsrfToken.of(session.proxy()));
+        return AccessControl.check(action.getRule(), request.proxy());
     }
 
     @Test
@@ -154,6 +158,20 @@ class CompositionRootTest {
                     assertEquals(Verdict.WRONG_METHOD, verdict(entry.getKey(), method, ADMIN_USER),
                             entry.getKey() + " " + method);
                 }
+            }
+        }
+    }
+
+    @Test
+    void testEveryPostIsRefusedWithoutTheToken() {
+        for (Map.Entry<String, Expected> entry : TABLE.entrySet()) {
+            if (entry.getValue().methods.contains(POST)) {
+                FakeHttpSession session = new FakeHttpSession().with(SessionUser.ATTRIBUTE, ADMIN_USER);
+                CsrfToken.of(session.proxy());
+                RegisteredAction action = this.factory.getAction(requestWithAction(entry.getKey())).get();
+                assertEquals(Verdict.BAD_TOKEN,
+                        AccessControl.check(action.getRule(), FakeHttpServletRequest.post().session(session).proxy()),
+                        entry.getKey());
             }
         }
     }

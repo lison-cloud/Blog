@@ -14,13 +14,16 @@ class AccessControlTest {
     private static final SessionUser WRITER = new SessionUser(2, "writer", "writer");
     private static final SessionUser USER = new SessionUser(6, "Andrey2008", "user");
 
-    /** A request by this user (null: anonymous, with a session as LocaleFilter creates one) */
+    /**
+     * A request by this user (null: anonymous, with a session as LocaleFilter creates one) that
+     * carries the session's CSRF token, as the application's forms do
+     */
     private static FakeHttpServletRequest request(String method, SessionUser user) {
-        FakeHttpSession session = new FakeHttpSession();
+        FakeHttpSession session = new FakeHttpSession().with(CsrfToken.ATTRIBUTE, "token");
         if (user != null) {
             session.with(SessionUser.ATTRIBUTE, user);
         }
-        return new FakeHttpServletRequest(method).session(session);
+        return new FakeHttpServletRequest(method).session(session).param(CsrfToken.PARAMETER, "token");
     }
 
     private static Verdict check(AccessRule rule, String method, SessionUser user) {
@@ -40,7 +43,6 @@ class AccessControlTest {
     void testMemberActionSendsAnonymousToLogInAndAllowsEveryRole() {
         AccessRule rule = AccessRule.post(Access.MEMBER);
         assertEquals(Verdict.LOG_IN, check(rule, "POST", null));
-        assertEquals(Verdict.LOG_IN, AccessControl.check(rule, FakeHttpServletRequest.post().proxy()));
         assertEquals(Verdict.ALLOW, check(rule, "POST", USER));
         assertEquals(Verdict.ALLOW, check(rule, "POST", WRITER));
         assertEquals(Verdict.ALLOW, check(rule, "POST", ADMIN));
@@ -65,10 +67,44 @@ class AccessControlTest {
     }
 
     @Test
+    void testPostWithoutTheRightTokenIsRefusedForEveryone() {
+        AccessRule rule = AccessRule.post(Access.ANYONE);
+        for (SessionUser user : new SessionUser[] { null, USER, ADMIN }) {
+            FakeHttpServletRequest missing = request("POST", user).param(CsrfToken.PARAMETER, null);
+            FakeHttpServletRequest wrong = request("POST", user).param(CsrfToken.PARAMETER, "tokem");
+            FakeHttpServletRequest longer = request("POST", user).param(CsrfToken.PARAMETER, "token2");
+            assertEquals(Verdict.BAD_TOKEN, AccessControl.check(rule, missing.proxy()));
+            assertEquals(Verdict.BAD_TOKEN, AccessControl.check(rule, wrong.proxy()));
+            assertEquals(Verdict.BAD_TOKEN, AccessControl.check(rule, longer.proxy()));
+            assertEquals(Verdict.ALLOW, AccessControl.check(rule, request("POST", user).proxy()));
+        }
+        // no session, so no token to match: also what a forged POST without the cookie looks like
+        assertEquals(Verdict.BAD_TOKEN,
+                AccessControl.check(rule, FakeHttpServletRequest.post().param(CsrfToken.PARAMETER, "token").proxy()));
+        // the session has no token yet
+        assertEquals(Verdict.BAD_TOKEN, AccessControl.check(rule, FakeHttpServletRequest.post()
+                .session(new FakeHttpSession()).param(CsrfToken.PARAMETER, "token").proxy()));
+    }
+
+    @Test
+    void testTokenIsCheckedBeforeTheUser() {
+        FakeHttpServletRequest anonymous = FakeHttpServletRequest.post().session(new FakeHttpSession());
+        assertEquals(Verdict.BAD_TOKEN, AccessControl.check(AccessRule.post(Access.MEMBER), anonymous.proxy()));
+    }
+
+    @Test
+    void testGetNeedsNoToken() {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().session(new FakeHttpSession());
+        assertEquals(Verdict.ALLOW, AccessControl.check(AccessRule.getAndPost(Access.ANYONE), request.proxy()));
+    }
+
+    @Test
     void testWrongMethodIsRefusedBeforeAnythingElse() {
         assertEquals(Verdict.WRONG_METHOD, check(AccessRule.post(Access.MEMBER), "GET", null));
         assertEquals(Verdict.WRONG_METHOD, check(AccessRule.post(Access.MEMBER), "GET", ADMIN));
         assertEquals(Verdict.WRONG_METHOD, check(AccessRule.get(Access.ANYONE), "POST", null));
+        assertEquals(Verdict.WRONG_METHOD,
+                AccessControl.check(AccessRule.get(Access.ANYONE), FakeHttpServletRequest.post().proxy()));
         assertEquals(Verdict.WRONG_METHOD, check(AccessRule.get(Access.WRITER), "PUT", WRITER));
         assertEquals(Verdict.ALLOW, check(AccessRule.get(Access.ANYONE), "HEAD", null));
     }

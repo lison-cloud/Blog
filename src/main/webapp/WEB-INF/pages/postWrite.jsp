@@ -15,6 +15,7 @@
         <form class="post-write" action="<c:url value=''>
             <c:param name='action' value='sendPost' />
             </c:url>" method="post">
+            <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <div style="padding: 0 0 10px;">
                 <label for="type">
                     <fmt:message key="blog.type" />:

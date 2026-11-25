@@ -47,7 +47,8 @@ public class Controller
 
     /**
      * Finds the action, checks its access rule ({@link AccessControl}) and only then runs it: an
-     * unknown action is 404, a method it does not accept 405, an anonymous request to an action that
+     * unknown action is 404, a method it does not accept 405, a POST without the session's CSRF token
+     * 403, an anonymous request to an action that
      * needs a user is sent to the log-in page (a GET comes back to the page afterwards), and a user
      * whose role does not allow the action gets 403.
      */
@@ -64,6 +65,11 @@ public class Controller
             case WRONG_METHOD:
                 response.setHeader("Allow", rule.allowHeader());
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                return;
+            case BAD_TOKEN:
+                LOGGER.warn("Refused " + request.getMethod() + " action=" + request.getParameter("action")
+                        + " without a valid CSRF token");
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
             case LOG_IN:
                 if (AccessRule.GET.equals(request.getMethod())) {

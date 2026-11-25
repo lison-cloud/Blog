@@ -68,11 +68,12 @@ public final class SessionUser
 
     /**
      * Logs the user in: the session gets a new id first, so an id planted before the log-in is worth
-     * nothing afterwards.
+     * nothing afterwards, and a new CSRF token, so a token read before is worth nothing either.
      */
     public static void logIn(HttpServletRequest request, User user) {
         HttpSession session = request.getSession();
         request.changeSessionId();
+        CsrfToken.rotate(session);
         session.setAttribute(ATTRIBUTE, SessionUser.of(user));
     }
 

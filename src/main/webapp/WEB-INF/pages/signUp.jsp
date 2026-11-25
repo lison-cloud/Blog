@@ -23,6 +23,7 @@
                         </span>
                     </div>
                     <form action="<c:url value='' ><c:param name='action' value='signUp' /></c:url>" method="post">
+                        <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                         <label for="login"><fmt:message key="blog.email" /></label>
                         <input type="text" id="email" name="email" placeholder="Email" required>
                         <label for="login"><fmt:message key="blog.userLogin" /></label>

@@ -18,6 +18,7 @@ import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.security.Access;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.security.SessionUser;
 
 class ControllerTest {
@@ -46,6 +47,12 @@ class ControllerTest {
 
     private static FakeHttpSession loggedIn(String role) {
         return new FakeHttpSession().with(SessionUser.ATTRIBUTE, new SessionUser(3, "someone", role));
+    }
+
+    /** A POST to the action "change" that carries the session's CSRF token */
+    private static FakeHttpServletRequest change(FakeHttpSession session) {
+        return FakeHttpServletRequest.post().param("action", "change").session(session)
+                .param(CsrfToken.PARAMETER, CsrfToken.of(session.proxy()));
     }
 
     @Test
@@ -91,8 +98,7 @@ class ControllerTest {
 
     @Test
     void testAnonymousPostIsSentToLogInAndNotRemembered() throws Exception {
-        FakeHttpServletRequest request = FakeHttpServletRequest.post().param("action", "change")
-                .session(new FakeHttpSession());
+        FakeHttpServletRequest request = change(new FakeHttpSession());
 
         FakeHttpServletResponse response = run(request);
 
@@ -109,6 +115,26 @@ class ControllerTest {
         assertEquals(HttpServletResponse.SC_FORBIDDEN, response.status());
         assertTrue(response.isErrorSent());
         assertEquals(0, this.runs);
+    }
+
+    @Test
+    void testPostWithoutTheTokenIsForbiddenAndDoesNotRun() throws Exception {
+        FakeHttpServletResponse missing = run(
+                FakeHttpServletRequest.post().param("action", "change").session(loggedIn("admin")));
+        FakeHttpServletResponse wrong = run(FakeHttpServletRequest.post().param("action", "change")
+                .session(loggedIn("admin")).param(CsrfToken.PARAMETER, "guess"));
+
+        assertEquals(HttpServletResponse.SC_FORBIDDEN, missing.status());
+        assertEquals(HttpServletResponse.SC_FORBIDDEN, wrong.status());
+        assertTrue(wrong.isErrorSent());
+        assertEquals(0, this.runs);
+    }
+
+    @Test
+    void testPostWithTheTokenRuns() throws Exception {
+        run(change(loggedIn("user")));
+
+        assertEquals(1, this.runs);
     }
 
     @Test
