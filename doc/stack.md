@@ -53,7 +53,7 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
   - The JSPs use JSP 2.1-level features and EL without any 3.0 syntax.
 - **Persistence:** plain JDBC behind a hand-written pool, with the MySQL driver loaded by class name: Connector/J 8.0.16 on develop, 26.10.0 since phase 2 (de8d0db).
   - The schema is MySQL-dialect DDL; its character set was `utf8` (utf8mb3) on develop and is `utf8mb4` since phase 1 (e28a6a4).
-- **Libraries:** jBCrypt (2 methods used on develop, 3 since phase 1 added `hashpw`), commons-lang3 (1 method, called only from a TLD function) and, since develop, Log4j 2 for logging.
+- **Libraries:** jBCrypt (2 methods used on develop, 3 since phase 1 added `hashpw`), commons-lang3 (1 method, called only from a TLD function; since phase 5 from `view.Markdown`) and, since develop, Log4j 2 for logging. Phase 5 part 1 added commonmark-java 0.21.0 for Markdown in posts (`doc/dependencies.md` §11).
 - **Front end:** server-rendered HTML5 and two CSS files, with no JavaScript. Google Fonts is loaded from Google at runtime.
 - **Build and deploy on develop:** Maven with `war` packaging.
   - Only `tomcat7-maven-plugin` 2.2 is declared; it deploys through Tomcat's manager text interface.
@@ -233,7 +233,8 @@ Apart from `changeSessionId`, these predate Servlet 3.0 [I].
 | Library | Declared | What the code uses | Basis |
 |---|---|---|---|
 | jBCrypt | `org.mindrot:jbcrypt` 0.4 (`pom.xml:55-59`) | On develop, 2 of its 5 public static methods: `BCrypt.gensalt(int, SecureRandom)` (`AuthenticationUtilImpl.java:32`) and `BCrypt.checkpw` (`:27`); `hashpw` was never called directly, which is the A2 defect. **Since phase 1**, 3: `BCrypt.hashpw(passwd, BCrypt.gensalt(10, RANDOM))` (`AuthenticationUtilImpl.java:47`) and `BCrypt.checkpw` (`:36`), where a hash jBCrypt cannot parse counts as a failed log-in (cf9aa7d). Cost factor 10 (`:19`); randomness from `SecureRandom.getInstanceStrong()` (`:18,23`; review A9) | [P] (bytecode on develop; sources after phase 1) |
-| Apache Commons Lang | `commons-lang3` 3.3.2 on develop (`pom.xml:60-65`); 3.21.0 since phase 0 | No Java import at all. One method, `StringUtils.abbreviate(String,int)`, is exposed as the EL function `blog:abbreviate` (`blog.tld:16-20`) and called once (`post.jspf:49`). The 3.3.2 jar has 217 class files | [P] |
+| Apache Commons Lang | `commons-lang3` 3.3.2 on develop (`pom.xml:60-65`); 3.21.0 since phase 0 | No Java import at all. One method, `StringUtils.abbreviate(String,int)`, is exposed as the EL function `blog:abbreviate` (`blog.tld:16-20`) and called once (`post.jspf:49`). The 3.3.2 jar has 217 class files. **Phase 5 part 1:** the EL function is gone; `view.Markdown.excerpt` calls the same method from Java | [P] |
+| commonmark-java | `org.commonmark:commonmark` 0.21.0 (phase 5 part 1) | `Parser`, `HtmlRenderer` with raw HTML escaped and a project `UrlSanitizer`, and the node visitor, in `view.Markdown`. 0.21.0 is the last release built for Java 8 (class-file version 51; 0.22.0 and later need Java 11), so phase 6 can move to the current one (`doc/dependencies.md` §11) | [P] |
 | Log4j 2 | `log4j-api` and `log4j-core` 2.16.0, compile scope, on develop (`pom.xml:66-75`). Phase 0: 2.26.1, `log4j-core` in `runtime` scope, plus `log4j-web` | On develop, from the bytecode: `LogManager.getLogger` (13 call sites), `Logger.error` (11) and `Logger.warn` (1). After phase 2, from the sources: `getLogger` in 9 classes, with `error` 4, `warn` 6, `info` 7, `debug` 4 and `fatal` 1 calls; most actions stopped logging when they started to throw `ActionException` (fb0266c). Configured by `src/main/resources/log4j2.xml`, which since phase 1 writes `blog.log` under `${sys:catalina.base}/logs` (review H5, a8cdd0b). Since phase 2 `web.xml` starts and stops Log4j with its own listener and filter (ae07432) | [P] |
 | JDK crypto | — | `java.security.SecureRandom` only | [P] |
 
@@ -595,7 +596,7 @@ The options below concern the platform. The functional fixes in review §3 (Stag
 - **`web.xml`:**
   - Moving to the new namespace and the Servlet 6.0/6.1 schema is recommended; older descriptors remain accepted [I].
   - If the commented `javax.servlet.jsp.jstl.fmt.localizationContext` parameter is ever revived, it needs the `jakarta.` name [I].
-- **`blog.tld` and `base.tag`:** no change needed. The TLD maps to commons-lang3, not to a Java EE class [I].
+- **`blog.tld` and `base.tag`:** no change needed. The TLD maps to commons-lang3, not to a Java EE class [I]. (Since phase 5 it maps only to project classes, two of which take a `javax.servlet` type: `CsrfToken.of(HttpSession)` and `Pagination.url(HttpServletRequest, int)`; their signatures change with the imports.)
 - **Runtime:** Java 11+ for Tomcat 10.1, Java 17+ for Tomcat 11 [E1].
 - **`tomcat7-maven-plugin`:** its remote deploy through the manager text interface keeps working [I], but it should be replaced anyway (section 5.4).
 

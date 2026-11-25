@@ -28,6 +28,8 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 
 For develop's two additions (`log4j-api` and `log4j-core` 2.16.0), the POMs and jars in `~/.m2` (resolved by the IDE on 2026-11-16 at 17:36) were read the same way, and OSV, Maven Central and the Log4j security page were queried. A `log4j-api` 2.26.1 jar was downloaded into a scratch directory to check its class-file version.
 
+**Phase 5 part 1** (2026-11-25) added one dependency, commonmark-java 0.21.0 (§11), checked as described there.
+
 The WAR contents in section 4 were first **derived**. Phase 0 then built both the develop WAR and its own, and their `WEB-INF/lib` listings confirm section 4 (**Observed**). The WAR built after phase 2 is listed there too (**Observed**).
 
 ## 1. Summary
@@ -45,6 +47,7 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 | 9 | `org.apache.commons:commons-lang3` | 3.3.2 (2014) | compile | Yes: one EL function, called from one JSP. | **Upgrade** to 3.22.0, or replace it with a small method of our own. | 3.21.0 |
 | 10 | `org.apache.logging.log4j:log4j-api` | 2.16.0 (2021) | compile (default) | Yes: 13 loggers (develop). | **Upgrade** to 2.26.1 (§10). | 2.26.1 |
 | 11 | `org.apache.logging.log4j:log4j-core` | 2.16.0 (2021) | compile (default) | Yes, at runtime: the implementation behind #10, configured by `log4j2.xml`. | **Upgrade** to 2.26.1, scope `runtime`, and add `log4j-web` (§10). | 2.26.1 `runtime`, plus `log4j-web` 2.26.1 `runtime` |
+| 12 | `org.commonmark:commonmark` (phase 5 part 1, 7b76ba7) | 0.21.0 (2022-11-17) | compile | Yes: `view.Markdown` renders post bodies. | **Keep** at 0.21.0 while the build targets Java 8; move to the current release with phase 6 (§11). | — |
 | P1 | `org.apache.tomcat.maven:tomcat7-maven-plugin` | 2.2 (2013) | build plugin | `deploy` and `redeploy` (per `CLAUDE.md`). | **Keep for deploy only.** Take the credentials out of the POM, and never use `tomcat7:run`. | Credentials removed; `tomcat7:redeploy` observed to work against Tomcat 9.0.123 |
 | P2 | Lifecycle plugins (compiler, resources, surefire, war) | not declared | build | Bound implicitly. | **Pin** compiler 3.16.0, resources 3.5.0, surefire 3.6.1 and war 3.5.1, and use `maven.compiler.release` 8. | Pinned as proposed, plus clean 3.5.0, install 3.2.0, deploy 3.2.0 and dependency 3.11.0; `release` 8. Cargo 1.10.30 added. Phase 2 moved `create.sql` out of `src/main/resources`, so the WAR no longer carries it (30f3756). Phase 3 pinned `maven-failsafe-plugin` 3.6.1 (the Surefire release) and `exec-maven-plugin` 3.6.4 and binds them only in the profile `it` for the integration tests (22c00cb); no dependency was added, and the WAR is unchanged |
 
@@ -359,6 +362,7 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 - **Licence:** Apache-2.0.
 - **Verdict:** upgrade to 3.22.0.
   - **Option:** a five-line `abbreviate` method in the project, with `blog.tld:17` pointed at it. That would remove a 765 KB jar that exists for one call.
+- **Phase 5 part 1:** the EL function `blog:abbreviate` is gone; `view.Markdown.excerpt` calls `StringUtils.abbreviate` from Java instead (on the plain text of the Markdown), so the use is still that one method.
 - **Phase 0** chose 3.21.0 (2026-09-25) rather than 3.22.0. Both are past the CVE fix, both POMs target Java 8 (checked), and OSV lists nothing for 3.21.0. Moving to 3.22.0 is optional.
 
 ### §10 `org.apache.logging.log4j:log4j-api` and `log4j-core` 2.16.0, compile (`pom.xml:66-75`, added on develop)
@@ -384,6 +388,17 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
   - `log4j2.xml:5,11` writes `blog.log` to `${sys:catalina.base}/logs`, falling back to `<java.io.tmpdir>/blog/logs` outside Tomcat, instead of develop's hardcoded Windows path (a8cdd0b, review H5).
   - `web.xml:33-40` disables `log4j-web`'s automatic initialisation (`isLog4jAutoInitializationDisabled`) and declares `Log4jServletContextListener` as the first listener, and `web.xml:73-86` maps `Log4jServletFilter` (ae07432). Otherwise `log4j-web` registers its listener after `PersistenceListener` and stops logging before that listener's shutdown messages are written.
   - The last `System.out` call went to a Log4j logger (aba1c02). After phase 2, 9 classes declare a logger. Of the actions only `WritePostAction` still does: the others now throw `ActionException`, and the controller logs it (fb0266c).
+
+### §11 `org.commonmark:commonmark` 0.21.0, compile (added in phase 5 part 1, 7b76ba7)
+
+- **What it is:** commonmark-java, a CommonMark (Markdown) parser and HTML renderer. BSD-2-Clause licence.
+- **Use:** `view.Markdown`: `Parser` and `HtmlRenderer` (with `escapeHtml(true)`, `sanitizeUrls(true)`, a project `UrlSanitizer` and `softbreak("<br>\n")`), and the node visitor for plain-text excerpts. No extension modules.
+- **Why 0.21.0:** it is the last release built for Java 8. **Verified in the jar:** all 156 classes of 0.21.0 are class-file version 51 (Java 7) and its manifest says `Build-Jdk-Spec: 1.8`; 0.22.0 (2024-03-15) is version 55 (Java 11), and so are the releases after it (0.33.0 is the latest listed in Maven Central's metadata on 2026-11-25). 0.21.0 was published on 2022-11-17 (Maven Central's `Last-Modified`), far more than two weeks ago.
+- **Transitive dependencies:** none (its POM has test dependencies only). The WAR gains one jar of 170,750 bytes.
+- **Vulnerabilities:** none listed. **Ext:** OSV, queried on 2026-11-25 for `org.commonmark:commonmark` (all versions and 0.21.0), returned no advisories.
+- **Safety configuration:** raw HTML blocks and inline HTML are escaped, not passed through; link and image addresses go through `Markdown.SchemeSanitizer` (only http, https, mailto; images only http, https; addresses without a scheme allowed), which removes whitespace and control characters before reading the scheme; the renderer escapes text and attributes and adds `rel="nofollow"` to links. `MarkdownTest` covers script elements, HTML blocks, event handlers, `javascript:`/`data:`/`vbscript:` links (also entity-encoded, with a tab, upper case, as autolinks and as reference definitions), attribute break-outs and entities.
+- **Alternative considered:** a hand-written renderer for a documented subset, escaping first. Rejected because a maintained CommonMark implementation with raw HTML escaped handles nesting, code spans and link syntax correctly, and a Java-8-compatible release exists; the hand-written parts that matter for safety (the scheme check) are small and tested.
+- **Verdict:** keep 0.21.0 while the build targets Java 8; it receives no fixes on that line. Phase 6 (Java 17) should move to the current release, whose API for this use is the same.
 
 ## 3. Plugins and build configuration
 
@@ -558,6 +573,10 @@ The driver upgrade of phase 2 would replace the first two rows with `mysql-conne
 | `log4j-web-2.26.1.jar` | 37,913 |
 
 `WEB-INF/classes` holds `log4j2.xml`, `db.properties`, `Blog-messages_en.properties` and `Blog-messages_ru.properties`, and no `create.sql` (30f3756; see P2).
+
+### WAR after phase 5 part 1
+
+**Observed** (`target/blog.war` built from c08eea2): 9,082,127 bytes, with 9 jars: the eight above and `commonmark-0.21.0.jar` (170,750 bytes, §11).
 
 ## 5. Claims in `doc/review.md` section H, checked (applied)
 
