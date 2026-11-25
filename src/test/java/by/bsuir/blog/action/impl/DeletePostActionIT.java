@@ -21,7 +21,7 @@ import by.bsuir.blog.security.SessionUser;
  */
 class DeletePostActionIT {
 
-    /** Seeded post 3, "The most interesting C# / .NET blogs and websites" by alexey, with a comment */
+    /** Seeded post 3, "Windows and Linux (Fedora KDE)" by fushiguro, with a comment by Andrey2008 and tags */
     private static final long POST_ID = 3;
 
     private IntegrationDatabase db;
