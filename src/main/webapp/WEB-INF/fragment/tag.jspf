@@ -1,6 +1,6 @@
 <c:choose>
                                                     <c:when test="${fn:length(post.tags)==0}">
-                                                        <b><fmt:message key="blog.notags" /></b>>
+                                                        <b><fmt:message key="blog.notags" /></b>
                                                     </c:when>
                                                     <c:otherwise>
                                                         <b><fmt:message key="blog.tags" />:</b>

@@ -42,6 +42,14 @@
                         </c:if>
                         <input type="submit" value="<fmt:message key='blog.signup' />">
                     </form>
+                    <%-- not a dead end: back to log-in or to the blog --%>
+                    <div class="form-container-bottom">
+                        <fmt:message key="blog.haveaccount" />
+                        <a href="<c:url value='' ><c:param name='action' value='login' /></c:url>">
+                            <fmt:message key="blog.login" />
+                        </a>
+                        <p><a href="<c:url value='/' />"><fmt:message key="blog.tohome" /></a></p>
+                    </div>
                 </div>
             </div>
         </div>

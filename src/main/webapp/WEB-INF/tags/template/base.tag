@@ -21,7 +21,7 @@
         </div>
         <div class="footer">
             <div class="footer-title base-content-width">
-                <h1><a href="<c:url value='' />" class="title-link"><fmt:message key="blog.name" /></a></h1>
+                <h1><a href="<c:url value='/' />" class="title-link"><fmt:message key="blog.name" /></a></h1>
             </div>
         </div>
     </body>

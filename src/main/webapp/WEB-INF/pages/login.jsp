@@ -44,6 +44,7 @@
                         <a href="<c:url value='' ><c:param name='action' value='signUp' /></c:url>">
                             <fmt:message key="blog.accountcreate" />
                         </a>
+                        <p><a href="<c:url value='/' />"><fmt:message key="blog.tohome" /></a></p>
                     </div>
                 </div>
             </div>
