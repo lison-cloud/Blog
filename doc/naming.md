@@ -4,7 +4,7 @@
 
 This document records how things are named in the code today, so that new code can be named the same way. It covers Java, the web tier, resources, the database and the build. Where the code disagrees with itself, both patterns and their counts are given. The dominant pattern is the default for new code. Recommendations appear only where the code gives no clear answer, and they are labelled **Recommendation**. Section 8 lists every inconsistency in one place, and section 9 records the corrections this document asked for in `CLAUDE.md` and the other docs.
 
-**Path conventions.* **Phase 5 part 1** (8424e22..71bc8e5, 2026-11-25) changed the names listed in section 3.3 and the new web names in sections 4 and 5; its notes are marked so, and the counts elsewhere are those of phase 2 unless a note says otherwise.*
+**Path conventions.* **Phase 5 part 1** (8424e22..71bc8e5, 2026-11-25) changed the names listed in section 3.3 and the new web names in sections 4 and 5, and **phase 5 part 2** (a760438..d220661) added the actions, parameters, attributes, pages and keys of the settings page and the admin area in section 4 and 5.1; their notes are marked so, and the counts elsewhere are those of phase 2 unless a note says otherwise.*
 - Java files are cited by file name only. All 148 Java file names are unique; they live under `src/main/java/by/bsuir/blog/`.
 - `pages/`, `fragment/`, `tags/` and `tld/` mean `src/main/webapp/WEB-INF/pages/`, `.../fragment/`, `.../tags/template/` and `.../tld/`. `web.xml` is `src/main/webapp/WEB-INF/web.xml`.
 - `css/` and `index.jsp` are under `src/main/webapp/`.
@@ -390,7 +390,15 @@ Each layer is consistent within itself, but the verbs differ between layers:
 | `editPost` | `editpost` | `EditPostAction` | writer, GET | `postWrite.jsp` |
 | `updatePost` | `updatepost` | `UpdatePostAction` | writer, POST | as `sendPost` |
 | `deletePost` | `deletepost` | `DeletePostAction` | writer, GET and POST | `postDelete.jsp`, then a redirect |
-| `changeSettings` | — | — | — | — (inside a JSP comment since 60910d8, so not rendered) |
+| `tags` | `tags` | `TagIndexAction` | anyone, GET | `tagIndex.jsp` (phase 5 part 2) |
+| `settings` | `settings` | `SettingsAction` | member, GET | `settings.jsp` (phase 5 part 2) |
+| `updateProfile`, `updateAccount`, `changePassword` | lower-cased | `UpdateProfileAction`, `UpdateAccountAction`, `ChangePasswordAction` | member, POST | redirect to `settings` (or `settings.jsp` with an error) |
+| `adminUsers`, `adminCategories`, `adminTags` | lower-cased | `AdminUsersAction`, `AdminCategoriesAction`, `AdminTagsAction` | admin, GET | `adminUsers.jsp`, `adminCategories.jsp`, `adminTags.jsp` |
+| `changeRole`, `deleteUser` | lower-cased | `ChangeRoleAction`, `DeleteUserAction` | admin, POST | redirect to `adminUsers` |
+| `resetPassword` | `resetpassword` | `ResetPasswordAction` | admin, POST | `adminPassword.jsp` (no redirect: the password is shown once) |
+| `createCategory`, `renameCategory`, `deleteCategory` | lower-cased | `CreateCategoryAction`, `RenameCategoryAction`, `DeleteCategoryAction` | admin, POST | redirect to `adminCategories` |
+| `renameTag`, `deleteTag`, `mergeTag` | lower-cased | `RenameTagAction`, `DeleteTagAction`, `MergeTagAction` | admin, POST | redirect to `adminTags` |
+| `changeSettings` | — | — | — | — (never registered; phase 5 part 2 named the page `settings`) |
 
 Every action that looks something up also returns `notFound.jsp` (through `Action.notFound`, section 4.4) when it does not exist, and the actions that change a post or comment return `forbidden.jsp` (`Action.forbidden`, phase 4) when it is not the user's.
 
@@ -398,6 +406,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 - **Deviations.**
   - Resolved in 7cd9bab: develop wrote `signin` as one word for `SignInAction`; the action is now `SignUpAction` and the JSPs write `signUp`.
   - `latestPost` is an alias key for `DefaultAction`, not the stem of a class.
+  - Phase 5 part 2: the admin pages are `admin` + plural noun (`adminUsers`), their changes verb + noun like phase 4's (`changeRole`, `renameTag`); the tag index is the bare plural `tags` and the settings page `settings`, nouns because they only show something.
   - `changeSettings` has no class. On develop it was a live navbar link; since 60910d8 it is inside a JSP comment until profile settings exist. On main the link was `changeProfileSettings`; main's unregistered `JoinAction` is gone.
 
 ### 4.2 Request parameters
@@ -421,6 +430,11 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | `page` | Number of a page of a post list, from 1; page 1 has none (phase 5) | `blog:pageUrl` in `pagination.jspf` | `PAGE_PARAM` with `Action.pageParameter` (1 if missing, 0 if not a positive number): the list actions |
 | `q` | The searched text (phase 5); a one-letter name, as search boxes conventionally use | the navbar's search form | `SEARCH_TEXT`: `SearchAction` |
 | `publishedAt` | The editor's publication date and time in UTC (phase 5), named after the property | `postWrite.jsp` | `POST_PUBLISHED_AT`: `PostEditor.read` |
+| `passwordRepeat` | The second copy of a new password (phase 5 part 2) | `signUp.jsp`, `settings.jsp` | `PASSWD_REPEAT_PARAM`: `SignUpAction`, `ChangePasswordAction` |
+| `newPassword` | The new password on the settings page (phase 5 part 2); there `password` is the current one | `settings.jsp` | `ChangePasswordAction.NEW_PASSWD_PARAM` |
+| `name`, `surname` | Profile fields (phase 5 part 2) | `settings.jsp` | `NAME_PARAM`, `SURNAME_PARAM`: `UpdateProfileAction` |
+| `userId`, `role` | The user and the role of an admin action (phase 5 part 2) | `adminUsers.jsp` | `USER_ID`, `ROLE_PARAM` |
+| `id`, `title`, `into` | The category or tag of an admin action, its new title, and the tag a merge keeps (phase 5 part 2); `id` is bare because the page says what it is | `adminCategories.jsp`, `adminTags.jsp` | `ITEM_ID`, `TITLE_PARAM`, `MergeTagAction.INTO_PARAM` |
 | `comment-content` | Comment text (develop) | `postDetail.jsp:59` | `COMMENT_CONTENT`: `SendCommentAction.java:44` |
 
 - **Rule.** Parameter names are lowerCamel. A bare field name is used when the owner is obvious (`email`, `login`, `password`). Otherwise the owner noun is prefixed (`postSlug`, `userLogin`).
@@ -446,12 +460,19 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   | `write_failure` | Error flag of the editor, read by `postWrite.jsp` since phase 4 | `PostEditor.show` |
   | `comment_failure` | Error flag of the comment form (phase 4), with the typed text in `commentText` | `SendCommentAction` |
   | `categories`, `postTags` | The editor's category list and the tags as one line (phase 4) | `PostEditor.show` |
+  | `profile_failure`, `account_failure`, `password_failure` | Error flags of the three settings forms (phase 5 part 2), named after the form | `SettingsAction.failure` |
+  | `users`, `listPage` | The admin's page of `UserSummary`s and its `dto.Page` (phase 5 part 2); `listPage` is what `pagination.jspf` reads for lists other than posts | `AdminUsersAction` |
+  | `tags` | `TagCount`s of the tag index or the admin's tag page (phase 5 part 2) | `TagIndexAction`, `AdminTagsAction` |
+  | `notice` | The one-time `view.Notice` of the last change (phase 5 part 2) | `Notice.take` |
+  | `navCategories` | The navbar's categories (phase 5 part 2), on every request | `NavigationMenu.CATEGORIES` |
+  | `resetLogin`, `temporaryPassword`, `backPage` | The page of a password reset (phase 5 part 2) | `ResetPasswordAction` |
   | `failure_message` | A message key since phase 1 in the log-in and sign-up actions (4868ab0, f291ff4); English text in the two write actions (develop) | `LoginAction.java:68`, `SignUpAction.java:78`, `SendPostAction.java:80,95`, `SendCommentAction.java:55` |
 
   - Rule: a model attribute is named with the lowerCamel DTO name, singular for one object and plural for a list. JSP loop variables use the singular of the collection: `post` over `posts`, `comment` over `post.comments`, `tag` over `post.tags` (`post.jspf:6`, `postDetail.jsp:77`, `tag.jspf:7`).
   - Error flags are snake_case `<action>_failure`, and their message travels in the snake_case `failure_message`. `write_failure` is named after the editor page, not after either action that sets it. Since phase 1 `login_failure` and `signup_failure` are each set in one place (`LoginAction.java:67`; `SignUpAction.java:77`, inside the private helper `failure(request, messageKey)`).
 - **Session attributes** are single lowercase words. `LocaleFilter` sets them with literals; the phase 4 ones are constants: `SessionUser.ATTRIBUTE`, `CsrfToken.ATTRIBUTE`, `AccessControl.TARGET_ATTRIBUTE`.
-  - `account` (phase 4, replacing `login`) holds a `SessionUser` (id, login, role), set by `SessionUser.logIn` after `changeSessionId()`.
+  - `account` (phase 4, replacing `login`) holds a `SessionUser` (id, login, role; since phase 5 part 2 also the password stamp), set by `SessionUser.logIn` after `changeSessionId()` and kept current by `AccountCheck`.
+  - `notice` (phase 5 part 2) holds a `view.Notice` between a redirect and the next page (`Notice.ATTRIBUTE`).
   - `csrf` (phase 4) holds the CSRF token; `target` (phase 4) the page to return to after logging in.
   - `lang` holds the locale and is set at `LocaleFilter.java:33,48`.
   - `latest` holds the last URL and is set at `LocaleFilter.java:44`.
@@ -514,6 +535,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - Every key is `blog.<word>`; the prefix is the application name. 42 of the 43 keys are lowercase after the prefix. Multi-word keys are run together without separators (`blog.notregistered`, `blog.accountcreate`, added on develop; phase 1's `blog.cantwritecomment`, `blog.notfoundtext`, `blog.servererror`, `blog.loginfailed`, `blog.signupinvalid` and others).
   - Both files have the same 43 keys in the same order, and every key is used in a JSP or as a `failure_message` value in an action. `MessageBundlesTest` (6197baa) checks the first half and that every `blog.*` key the code uses exists.
   - Phase 1 added 23 keys: the 13 that develop's pages used without defining (6197baa), and `blog.notfound`, `blog.notfoundtext`, `blog.tohome` (04bddb2), `blog.servererror`, `blog.servererrortext` (fb0266c), `blog.noposts` (845b994), `blog.loginfailed` (4868ab0), `blog.emailtaken`, `blog.logintaken`, `blog.signupinvalid` (f291ff4). Message keys for errors name the situation (`notfound`, `emailtaken`), not the page or action.
+  - **Phase 5 part 2:** 138 keys each. The admin area's keys form a group with a second dot, `blog.admin.<word>` (`blog.admin.users`, `blog.admin.rolechanged`, `blog.admin.categoryinuse`, …), and the role names are looked up from data as `blog.role.<role>` like the categories; the settings page's keys follow the run-together rule (`blog.currentpasswd`, `blog.passwordmismatch`, `blog.profilesaved`), except `blog.name.first` and `blog.name.last`, grouped because `blog.name` is the blog's name. `blog.profsettings` now labels the `settings` action.
   - **Phase 5 part 1:** 76 keys each. The new keys follow the run-together rule: `blog.newer`, `blog.older`, `blog.pageof`, `blog.publishat`, `blog.publishathint`, `blog.scheduled`, `blog.baddate`, `blog.search`, `blog.searchplaceholder`, `blog.searchhint`, `blog.searchresults`, `blog.markdownhint`, `blog.rss`, `blog.rssdescription`. `blog.rssdescription` and `blog.name` are also read in Java (`RssAction`, through `ResourceBundle`).
   - **Phase 4 part 2:** the bundles have 62 keys each. The category keys became `blog.category.<slug>` (`blog.category.develop`, `.admin`, `.design`), the first keys with a second dot: they are looked up from data (`format:category`), and the group keeps a category slug from colliding with another key. `MessageBundlesTest` checks dotted keys too.
   - Nav and category keys reuse the action value or category slug: `blog.login`, `blog.signup` (`blog.signin` until 7cd9bab), `blog.logout` (develop), and `blog.develop`/`blog.admin`/`blog.design`, which match the `c_slug` values (`create.sql:156-158`).
