@@ -8,10 +8,16 @@ import javax.servlet.http.HttpServletResponse;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.security.PostVisibility;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
+/**
+ * Shows a post with its comments. A post that does not exist, and a draft the user may not see
+ * ({@link PostVisibility}), is 404.
+ */
 public class PostDetailAction
         implements Action {
 
@@ -35,7 +41,8 @@ public class PostDetailAction
             throw new ActionException(e);
         }
 
-        if (!post.isPresent())
+        // a draft is 404 for everyone but its author and admins, like a post that does not exist
+        if (!post.isPresent() || !PostVisibility.isVisible(post.get(), SessionUser.of(request)))
             return Action.notFound(response);
 
         request.setAttribute("post", post.get());

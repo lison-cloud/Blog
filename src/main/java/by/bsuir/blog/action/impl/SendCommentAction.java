@@ -9,6 +9,7 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
@@ -18,7 +19,7 @@ import by.bsuir.blog.service.exception.ValidationException;
 /**
  * Stores a comment by the logged-in user and goes back to the post (post/redirect/get, so reloading
  * the page does not send it again). An empty comment shows the post again with a message and what
- * was typed; a post that does not exist is 404.
+ * was typed; a post that does not exist, and a draft the user may not see, is 404.
  */
 public class SendCommentAction
         implements Action {
@@ -34,22 +35,28 @@ public class SendCommentAction
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        String login = SessionUser.current(request).getLogin();
+        SessionUser user = SessionUser.current(request);
 
         String postSlug = (String) request.getParameter(SLUG_PARAM);
         String commentContent = (String) request.getParameter(COMMENT_CONTENT);
 
         try {
-            PostComment postComment = new PostComment();
-            postComment.setText(commentContent);
-            postComment.setUserLogin(login);
-
-            if (!this.postCommentService.save(postComment, postSlug)) {
+            Optional<Post> post = this.postService.getBySlug(postSlug);
+            // a draft the user may not see is 404, as on its page
+            if (!post.isPresent() || !PostVisibility.isVisible(post.get(), Optional.of(user))) {
                 return Action.notFound(response);
             }
 
+            PostComment postComment = new PostComment();
+            postComment.setText(commentContent);
+            postComment.setUserLogin(user.getLogin());
+            try {
+                this.postCommentService.save(postComment, post.get().getId());
+            } catch (ValidationException e) {
+                return this.showPostWithFailure(request, post.get(), commentContent);
+            }
         } catch (ValidationException e) {
-            return this.showPostWithFailure(request, response, postSlug, commentContent);
+            return Action.notFound(response);
         } catch (ServiceException e) {
             throw new ActionException(e);
         }
@@ -57,20 +64,8 @@ public class SendCommentAction
         return "/blog/controller?action=postDetail&" + SLUG_PARAM + "=" + PostEditor.encode(postSlug);
     }
 
-    private String showPostWithFailure(HttpServletRequest request, HttpServletResponse response, String postSlug,
-            String commentContent) throws ActionException {
-        Optional<Post> post;
-        try {
-            post = this.postService.getBySlug(postSlug);
-        } catch (ValidationException e) {
-            return Action.notFound(response);
-        } catch (ServiceException e) {
-            throw new ActionException(e);
-        }
-        if (!post.isPresent()) {
-            return Action.notFound(response);
-        }
-        request.setAttribute("post", post.get());
+    private String showPostWithFailure(HttpServletRequest request, Post post, String commentContent) {
+        request.setAttribute("post", post);
         request.setAttribute("comment_failure", true);
         request.setAttribute("failure_message", "blog.commentinvalid");
         request.setAttribute("commentText", commentContent);

@@ -78,6 +78,19 @@ final class ActionFixture {
         return this.posts.insert(post);
     }
 
+    /** A stored draft by this author in the category java */
+    PostEntity draft(String slug, SessionUser author) {
+        PostEntity post = new PostEntity();
+        post.setTitle("Draft " + slug);
+        post.setSlug(slug);
+        post.setContent("Content of " + slug);
+        post.setUserId(author.getId());
+        post.setCategoryId(this.java.getId());
+        post.setCreatedAt(Timestamp.valueOf("2026-02-01 10:00:00"));
+        post.setPublished(false);
+        return this.posts.insert(post);
+    }
+
     /** A stored comment by this user on the post */
     PostCommentEntity comment(PostEntity post, SessionUser author, String text) {
         PostCommentEntity comment = new PostCommentEntity();

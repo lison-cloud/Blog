@@ -49,6 +49,29 @@ class SendCommentActionTest {
     }
 
     @Test
+    void testCommentOnSomeoneElsesDraftIsNotFound() throws Exception {
+        this.blog.draft("secret", this.blog.anna);
+
+        String view = this.action.execute(comment("secret", "Nice post").proxy(), this.response.proxy());
+
+        assertEquals("/WEB-INF/pages/notFound.jsp", view);
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
+        assertTrue(this.blog.comments.rows().isEmpty());
+    }
+
+    @Test
+    void testAuthorMayCommentOnTheirDraft() throws Exception {
+        this.blog.draft("secret", this.blog.anna);
+        FakeHttpServletRequest request = ActionFixture.request("POST", this.blog.anna)
+                .param(Action.SLUG_PARAM, "secret").param(Action.COMMENT_CONTENT, "Note to self");
+
+        String view = this.action.execute(request.proxy(), this.response.proxy());
+
+        assertEquals("/blog/controller?action=postDetail&postSlug=secret", view);
+        assertEquals("anna", this.blog.comments.rows().get(0).getUserLogin());
+    }
+
+    @Test
     void testBlankCommentShowsThePostWithTheMessageAndTheTypedText() throws Exception {
         FakeHttpServletRequest request = comment("pools", "  \n ");
 
