@@ -17,6 +17,7 @@ import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.repository.Failing;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.UserInfoRepository;
+import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostRepositoryImpl;
@@ -28,6 +29,7 @@ import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.LoginTakenException;
 import by.bsuir.blog.service.exception.UserHasContentException;
 import by.bsuir.blog.service.exception.UserServiceException;
+import by.bsuir.blog.service.exception.WrongPasswordException;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 
 /** {@link UserServiceImpl} on the real repositories and MySQL: sign-up, profile changes and deletion */
@@ -118,6 +120,40 @@ class UserServiceImplIT {
 
         UserInfo info = service().getByLogin("Andrey2008").get().getUserInfo();
         assertNull(info.getSurname());
+        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey2008'"));
+    }
+
+    @Test
+    void testSettingsChangeNameLoginAndPasswordOnMySql() throws Exception {
+        long id = service().getByLogin("Andrey2008").get().getId();
+
+        service().updateProfile(id, "Андрей", "Петров");
+        service().changeAccount(id, "Andrey2008-dev", "andrey@example.com", "Андрей");
+        service().changePassword(id, "Andrey2008-dev", "новый пароль");
+
+        User stored = service().getByLogin("андрей").get();
+        assertEquals("Петров", stored.getUserInfo().getSurname());
+        assertEquals("user", stored.getUserRole());
+        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Андрей'"));
+        assertTrue(service().authenticate("andrey@example.com", "новый пароль").isPresent());
+        assertThrows(WrongPasswordException.class, () -> service().changePassword(id, "Andrey2008-dev", "x"));
+    }
+
+    @Test
+    void testChangeAccountThatFailsAtTheCommentsLeavesTheLoginUnchanged() throws Exception {
+        UserService failing = new UserServiceImpl(users(),
+                new UserRoleRepositoryImpl(this.db.entityManager(), this.db.metadata()),
+                new UserInfoRepositoryImpl(this.db.entityManager(), this.db.metadata()),
+                new PostRepositoryImpl(this.db.entityManager(), this.db.metadata()),
+                Failing.on(PostCommentRepository.class,
+                        new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata()), "updateUserLogin", 1),
+                new AuthenticationUtilImpl(), new TransactionsImpl(this.db.entityManagerFactory().transactionManager()));
+        long id = service().getByLogin("Andrey2008").get().getId();
+
+        assertThrows(UserServiceException.class,
+                () -> failing.changeAccount(id, "Andrey2008-dev", "andrey@example.com", "Andrey"));
+
+        assertTrue(service().getByLogin("Andrey2008").isPresent());
         assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey2008'"));
     }
 

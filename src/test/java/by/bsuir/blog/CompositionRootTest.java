@@ -36,7 +36,8 @@ class CompositionRootTest {
     /** Every action name the views link to or post to, as they spell it */
     private static final String[] VIEW_ACTIONS = { "latestPost", "login", "logout", "signUp", "postDetail",
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
-            "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost" };
+            "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
+            "updateAccount", "changePassword" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -58,6 +59,10 @@ class CompositionRootTest {
         expect("signup", ANYONE, GET, POST);
         expect("logout", MEMBER, POST);
         expect("userhome", MEMBER, GET);
+        expect("settings", MEMBER, GET);
+        expect("updateprofile", MEMBER, POST);
+        expect("updateaccount", MEMBER, POST);
+        expect("changepassword", MEMBER, POST);
         expect("sendcomment", MEMBER, POST);
         expect("deletecomment", MEMBER, POST);
         expect("writepost", WRITER, GET);
@@ -115,7 +120,7 @@ class CompositionRootTest {
         for (String action : VIEW_ACTIONS) {
             assertTrue(this.factory.getAction(requestWithAction(action)).isPresent(), action);
         }
-        // hidden until phase 5
+        // the old name of the settings page, never registered
         assertFalse(this.factory.getAction(requestWithAction("changeSettings")).isPresent());
     }
 
@@ -184,7 +189,8 @@ class CompositionRootTest {
 
     @Test
     void testEveryActionThatChangesStateAcceptsOnlyPost() {
-        for (String name : Arrays.asList("logout", "sendcomment", "sendpost", "deletecomment", "updatepost")) {
+        for (String name : Arrays.asList("logout", "sendcomment", "sendpost", "deletecomment", "updatepost",
+                "updateprofile", "updateaccount", "changepassword")) {
             assertEquals(new HashSet<>(Arrays.asList(POST)), TABLE.get(name.toLowerCase(Locale.ROOT)).methods, name);
         }
     }

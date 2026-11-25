@@ -34,6 +34,7 @@ import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
 import by.bsuir.blog.service.exception.UserHasContentException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.service.exception.WrongPasswordException;
 import by.bsuir.blog.service.util.AuthenticationUtil;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 
@@ -425,6 +426,113 @@ class UserServiceImplTest {
 
         assertThrows(UserHasContentException.class, () -> this.service.delete(annaView()));
         assertTrue(this.users.find(this.anna.getId()).isPresent());
+    }
+
+    // profile settings (U7)
+
+    @Test
+    void testUpdateProfileSetsNameAndSurnameAndNothingElse() throws Exception {
+        String hash = this.anna.getPasswordHash();
+
+        this.service.updateProfile(this.anna.getId(), "  Анна ", "Каренина");
+
+        UserInfo info = this.userInfos.find(this.anna.getUserInfoId()).get();
+        assertEquals("Анна", info.getName());
+        assertEquals("Каренина", info.getSurname());
+        assertEquals(Timestamp.valueOf("2026-01-02 03:04:05"), info.getRegisteredAt());
+        assertEquals("anna", this.anna.getLogin());
+        assertEquals(hash, this.anna.getPasswordHash());
+        assertEquals(FakeUserRoleRepository.WRITER, this.anna.getUserRoleId());
+    }
+
+    @Test
+    void testUpdateProfileStoresBlankValuesAsNone() throws Exception {
+        this.service.updateProfile(this.anna.getId(), " ", null);
+
+        UserInfo info = this.userInfos.find(this.anna.getUserInfoId()).get();
+        assertNull(info.getName());
+        assertNull(info.getSurname());
+    }
+
+    @Test
+    void testUpdateProfileCreatesAnInfoRowForAUserWithoutOne() throws Exception {
+        UserEntity boris = this.users.insert(entity("boris@example.com", "boris", "x", FakeUserRoleRepository.USER, null));
+
+        this.service.updateProfile(boris.getId(), "Boris", "Godunov");
+
+        assertNotNull(boris.getUserInfoId());
+        assertEquals("Godunov", this.userInfos.find(boris.getUserInfoId()).get().getSurname());
+        assertNotNull(this.userInfos.find(boris.getUserInfoId()).get().getRegisteredAt());
+    }
+
+    @Test
+    void testUpdateProfileRejectsTooLongOrControlCharactersAndChangesNothing() {
+        String fiftyOne = new String(new char[51]).replace('\0', 'x');
+        assertThrows(ValidationException.class, () -> this.service.updateProfile(this.anna.getId(), fiftyOne, null));
+        assertThrows(ValidationException.class, () -> this.service.updateProfile(this.anna.getId(), "An\nna", null));
+        assertThrows(ValidationException.class, () -> this.service.updateProfile(0, "Anna", null));
+        assertEquals("Anna", this.userInfos.rows().get(0).getName());
+    }
+
+    @Test
+    void testChangeAccountNeedsTheCurrentPassword() throws Exception {
+        assertThrows(WrongPasswordException.class,
+                () -> this.service.changeAccount(this.anna.getId(), "wrong", "new@example.com", "annak"));
+        assertThrows(WrongPasswordException.class,
+                () -> this.service.changeAccount(this.anna.getId(), null, "new@example.com", "annak"));
+        assertEquals("anna@example.com", this.anna.getEmail());
+        assertEquals("anna", this.anna.getLogin());
+    }
+
+    @Test
+    void testChangeAccountChangesEmailAndLoginAndRenamesTheComments() throws Exception {
+        PostCommentEntity comment = new PostCommentEntity();
+        comment.setUserLogin("anna");
+        comment.setText("mine");
+        this.comments.insert(comment);
+
+        this.service.changeAccount(this.anna.getId(), "anna-dev", "anna.k@example.com", "annak");
+
+        assertEquals("anna.k@example.com", this.anna.getEmail());
+        assertEquals("annak", this.anna.getLogin());
+        assertEquals("annak", comment.getUserLogin());
+        assertEquals(FakeUserRoleRepository.WRITER, this.anna.getUserRoleId());
+        assertTrue(this.service.authenticate("anna.k@example.com", "anna-dev").isPresent());
+    }
+
+    @Test
+    void testChangeAccountRefusesTakenOrInvalidValues() throws Exception {
+        this.users.insert(entity("boris@example.com", "boris", "x", FakeUserRoleRepository.USER, null));
+
+        assertThrows(EmailTakenException.class,
+                () -> this.service.changeAccount(this.anna.getId(), "anna-dev", "boris@example.com", "anna"));
+        assertThrows(LoginTakenException.class,
+                () -> this.service.changeAccount(this.anna.getId(), "anna-dev", "anna@example.com", "boris"));
+        assertThrows(ValidationException.class,
+                () -> this.service.changeAccount(this.anna.getId(), "anna-dev", "not an email", "anna"));
+        assertThrows(ValidationException.class,
+                () -> this.service.changeAccount(this.anna.getId(), "anna-dev", "anna@example.com", " anna"));
+        assertEquals("anna", this.anna.getLogin());
+    }
+
+    @Test
+    void testChangePasswordWithTheCurrentOneSetsTheNewOne() throws Exception {
+        this.service.changePassword(this.anna.getId(), "anna-dev", "новый пароль");
+
+        assertFalse(this.service.authenticate("anna@example.com", "anna-dev").isPresent());
+        assertTrue(this.service.authenticate("anna@example.com", "новый пароль").isPresent());
+    }
+
+    @Test
+    void testChangePasswordRefusesAWrongCurrentPasswordOrAnEmptyNewOne() throws Exception {
+        String hash = this.anna.getPasswordHash();
+
+        assertThrows(WrongPasswordException.class,
+                () -> this.service.changePassword(this.anna.getId(), "anna-de", "secret"));
+        assertThrows(ValidationException.class, () -> this.service.changePassword(this.anna.getId(), "anna-dev", ""));
+        assertThrows(ValidationException.class, () -> this.service.changePassword(this.anna.getId(), "anna-dev", null));
+
+        assertEquals(hash, this.anna.getPasswordHash());
     }
 
 }

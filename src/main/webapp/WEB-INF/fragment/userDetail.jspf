@@ -6,6 +6,9 @@
                                 <span class="user-card-login">
                                     @<c:out value="${user.login}" />
                                 </span>
+                                <c:if test="${not empty user.userInfo.registeredAt}">
+                                    <span class="user-card-joined"><fmt:message key="blog.joined" />${' '}<format:date value="${user.userInfo.registeredAt}" /></span>
+                                </c:if>
                             </div>
                             <div class="user-card-tabs">
                                 <a href="<c:url value=''>

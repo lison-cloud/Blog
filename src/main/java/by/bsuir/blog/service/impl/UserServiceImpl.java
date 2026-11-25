@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.apache.logging.log4j.LogManager;
@@ -31,6 +32,7 @@ import by.bsuir.blog.service.exception.LoginTakenException;
 import by.bsuir.blog.service.exception.UserHasContentException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.service.exception.WrongPasswordException;
 import by.bsuir.blog.service.util.AuthenticationUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
 
@@ -222,9 +224,14 @@ public class UserServiceImpl
 
     /** The stored row of an existing user, password hash included */
     private UserEntity loadEntity(User user) throws UserServiceException {
+        return this.loadEntity(user.getId());
+    }
+
+    /** The stored row of an existing user, password hash included */
+    private UserEntity loadEntity(long userId) throws UserServiceException {
         try {
-            return this.userRepository.find(user.getId())
-                    .orElseThrow(() -> new UserServiceException("no user with id " + user.getId()));
+            return this.userRepository.find(userId)
+                    .orElseThrow(() -> new UserServiceException("no user with id " + userId));
         } catch (RepositoryException e) {
             throw new UserServiceException(e);
         }
@@ -281,6 +288,92 @@ public class UserServiceImpl
             throw new UserServiceException(e);
         } catch (RepositoryException e) {
             throw new UserServiceException(e);
+        }
+    }
+
+    @Override
+    public void updateProfile(long userId, String name, String surname)
+            throws ValidationException, UserServiceException {
+        ValidationUtil.isZeroOrLess(userId);
+        UserInfo given = new UserInfo();
+        given.setName(blankToNull(name));
+        given.setSurname(blankToNull(surname));
+        ValidationUtil.isValidName(given.getName());
+        ValidationUtil.isValidName(given.getSurname());
+
+        UserEntity entity = this.loadEntity(userId);
+        Long infoId = entity.getUserInfoId();
+        try {
+            this.transactions.inTransaction(() -> {
+                this.saveInfo(entity, given);
+                if (!Objects.equals(entity.getUserInfoId(), infoId)) {
+                    // a new user_info row: the user row must point to it
+                    this.userRepository.update(entity);
+                }
+                return null;
+            });
+        } catch (RepositoryException e) {
+            throw new UserServiceException(e);
+        }
+    }
+
+    /** The text trimmed, or null if it is null or blank */
+    private static String blankToNull(String text) {
+        return text == null || text.trim().isEmpty() ? null : text.trim();
+    }
+
+    @Override
+    public void changeAccount(long userId, String currentPasswd, String email, String login)
+            throws ValidationException, UserServiceException {
+        ValidationUtil.isZeroOrLess(userId);
+        ValidationUtil.isValidEmail(email);
+        ValidationUtil.isValidLogin(login);
+        UserEntity entity = this.loadEntity(userId);
+        this.checkPassword(entity, currentPasswd);
+        this.checkEmailAndLoginFree(email, login, userId);
+
+        String oldLogin = entity.getLogin();
+        entity.setEmail(email);
+        entity.setLogin(login);
+        try {
+            this.transactions.inTransaction(() -> {
+                this.userRepository.update(entity);
+                if (!oldLogin.equals(login)) {
+                    // comments name their author by login
+                    this.postCommentRepository.updateUserLogin(oldLogin, login);
+                }
+                return null;
+            });
+        } catch (DuplicateKeyException e) {
+            this.checkEmailAndLoginFree(email, login, userId);
+            throw new UserServiceException(e);
+        } catch (RepositoryException e) {
+            throw new UserServiceException(e);
+        }
+    }
+
+    @Override
+    public void changePassword(long userId, String currentPasswd, String newPasswd)
+            throws ValidationException, UserServiceException {
+        ValidationUtil.isZeroOrLess(userId);
+        ValidationUtil.isValidPassword(newPasswd);
+        UserEntity entity = this.loadEntity(userId);
+        this.checkPassword(entity, currentPasswd);
+
+        entity.setPasswordHash(this.authenticationUtil.createNewPassword(newPasswd));
+        try {
+            this.userRepository.update(entity);
+        } catch (RepositoryException e) {
+            throw new UserServiceException(e);
+        }
+    }
+
+    /** Throws unless {@code passwd} is the stored user's password */
+    private void checkPassword(UserEntity entity, String passwd) throws WrongPasswordException {
+        if (passwd == null || passwd.isEmpty() || !this.authenticationUtil.authenticate(entity, passwd)) {
+            // the id only: a login or email would identify a person
+            LOGGER.warn("Wrong current password given to change the account of user id {}", entity.getId());
+            throw new WrongPasswordException("wrong current password");
         }
     }
 

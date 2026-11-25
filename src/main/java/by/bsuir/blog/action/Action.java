@@ -14,6 +14,9 @@ public interface Action {
     /** The login field of the sign-up form (the logged-in user is {@code SessionUser} in the session) */
     String LOGIN_PARAM = "login";
     String USER_LOGIN = "userLogin";
+    /** The name and surname fields of the settings page */
+    String NAME_PARAM = "name";
+    String SURNAME_PARAM = "surname";
     String CATEGORY_SLUG = "category";
     String TAG_TITLE = "tag";
     String COMMENT_CONTENT = "comment-content";

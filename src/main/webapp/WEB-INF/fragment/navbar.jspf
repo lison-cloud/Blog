@@ -47,15 +47,11 @@
                                     <button type="submit" class="nav-link"><fmt:message key="blog.logout" /></button>
                                 </form>
                             </li>
-                            <%-- Hidden until profile settings exist (doc/plan.md, phase 5); there is no
-                                 changeSettings action yet, so the link only led to an error page.
                             <li style="float:right;" >
                                 <a href="<c:url value=''>
-                                            <c:param name='action' value='changeSettings' />
-                                        </c:url>" class="nav-link"><fmt:message key="blog.profsettings" />
-                                        </a>
+                                            <c:param name='action' value='settings' />
+                                        </c:url>" class="nav-link"><fmt:message key="blog.profsettings" /></a>
                             </li>
-                            --%>
                             <%-- only writers and admins may write posts (the access rule of writePost) --%>
                             <c:if test="${account.writer}">
                             <li style="float:right;" >

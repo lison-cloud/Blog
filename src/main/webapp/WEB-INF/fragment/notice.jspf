@@ -1,0 +1,11 @@
+<%-- The one-time notice of the last action (view.Notice, request attribute notice): its message in
+     the reader's language, with its arguments escaped. Nothing when there is none. --%>
+<c:if test="${not empty notice}">
+    <div class="${notice.failure ? 'form-failure-content' : 'form-success-content'}" role="status">
+        <fmt:message key="${notice.key}">
+            <c:forEach items="${notice.args}" var="noticeArg">
+                <fmt:param><c:out value="${noticeArg}" /></fmt:param>
+            </c:forEach>
+        </fmt:message>
+    </div>
+</c:if>

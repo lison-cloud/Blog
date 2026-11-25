@@ -317,6 +317,16 @@ div.form-failure-content {
     color: red;
 }
 
+div.form-success-content {
+    padding: 5px 0 10px;
+    color: green;
+}
+
+span.user-card-joined {
+    display: block;
+    color: #777;
+}
+
 /* a form that is only a button, such as "Delete" under a comment */
 form.inline-form {
     display: inline;

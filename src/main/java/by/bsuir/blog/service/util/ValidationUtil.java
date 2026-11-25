@@ -9,6 +9,8 @@ public class ValidationUtil {
     /** u_email and u_login are VARCHAR(50); MySQL counts characters (code points), not bytes */
     private static final int MAX_EMAIL_LENGTH = 50;
     private static final int MAX_LOGIN_LENGTH = 50;
+    /** ui_name and ui_surname are VARCHAR(50) */
+    private static final int MAX_NAME_LENGTH = 50;
     /** p_title is VARCHAR(75) */
     private static final int MAX_POST_TITLE_LENGTH = 75;
 
@@ -55,6 +57,19 @@ public class ValidationUtil {
             throw new ValidationException("login starts or ends with whitespace");
         if (login.codePoints().anyMatch(Character::isISOControl))
             throw new ValidationException("login contains a control character");
+    }
+
+    /**
+     * A first name or surname: null (none), or at most 50 characters without control characters;
+     * views escape it
+     */
+    public static void isValidName(String name) throws ValidationException {
+        if (name == null)
+            return;
+        if (name.codePointCount(0, name.length()) > MAX_NAME_LENGTH)
+            throw new ValidationException("name longer than " + MAX_NAME_LENGTH);
+        if (name.codePoints().anyMatch(Character::isISOControl))
+            throw new ValidationException("name contains a control character");
     }
 
     /** At least one character that is not whitespace, and at most 75 characters */
