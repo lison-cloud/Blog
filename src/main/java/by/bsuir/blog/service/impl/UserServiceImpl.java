@@ -65,7 +65,8 @@ public class UserServiceImpl
         }
 
         if (!entity.isPresent() || !this.authenticationUtil.authenticate(entity.get(), passwd)) {
-            LOGGER.warn("log failed for " + email);
+            // no email or login: the log must not record who tried, or which addresses have accounts
+            LOGGER.warn("Failed log-in: unknown email or wrong password");
             return Optional.empty();
         }
 
@@ -136,7 +137,7 @@ public class UserServiceImpl
             try {
                 userInfo = this.userInfoService.get(entity.getUserInfoId()).orElseThrow(UserServiceException::new);
             } catch (UserInfoServiceException | ValidationException e) {
-                throw new UserServiceException("userinfo for: " + user.getEmail(), e);
+                throw new UserServiceException("No user_info row for user id " + user.getId(), e);
             }
         }
 
@@ -146,7 +147,7 @@ public class UserServiceImpl
         try {
             role = this.userRoleRepository.find(entity.getUserRoleId()).orElseThrow(UserServiceException::new);
         } catch (RepositoryException e) {
-            throw new UserServiceException("user role for: " + user.getEmail(), e);
+            throw new UserServiceException("No role for user id " + user.getId(), e);
         }
 
         user.setUserRole(role.getRole());

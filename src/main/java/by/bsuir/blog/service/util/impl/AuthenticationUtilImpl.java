@@ -37,7 +37,8 @@ public class AuthenticationUtilImpl
         } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
             // jBCrypt 0.4 throws these for anything that is not a $2a$ hash it can parse:
             // plain text, a bare salt, a truncated hash, or a $2b$/$2y$ hash
-            LOGGER.warn("Stored password hash of user " + entity.getLogin() + " is not a valid bcrypt hash");
+            // the id lets an operator find the row; a login or email would identify a person
+            LOGGER.warn("Stored password hash of user id {} is not a valid bcrypt hash", entity.getId());
             return false;
         }
     }
