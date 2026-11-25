@@ -83,6 +83,24 @@ class TagRepositoryImplIT {
     }
 
     @Test
+    void testRemovePostTagByPostIdAndByTagIdRemoveEveryLinkOfThatSide() throws Exception {
+        this.tags.removePostTagByPostId(3);
+        assertTrue(this.tags.getByPostId(3).isEmpty());
+        assertEquals(Arrays.asList("Java"), titles(this.tags.getByPostId(1)));
+
+        this.tags.addPostTag(id("Java"), 2);
+        this.tags.removePostTagByTagId(id("Java"));
+        assertTrue(this.tags.getByPostId(1).isEmpty());
+        assertEquals(Arrays.asList(".NET", "C#"), titles(this.tags.getByPostId(2)));
+    }
+
+    @Test
+    void testRemoveOfLinkedTagIsRefusedByTheForeignKey() throws Exception {
+        long java = id("Java");
+        assertThrows(RepositoryException.class, () -> this.tags.removeById(java));
+    }
+
+    @Test
     void testUpdateRenamesTag() throws Exception {
         Tag tag = this.tags.getByTitle("Big Data").get();
         tag.setTitle("Big data");

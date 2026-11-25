@@ -64,6 +64,18 @@ public final class FakeTagRepository
         this.postTags.remove(Arrays.asList(((Number) tagId).longValue(), ((Number) postId).longValue()));
     }
 
+    @Override
+    public void removePostTagByPostId(Object postId) throws TagRepositoryException {
+        long post = ((Number) postId).longValue();
+        this.postTags.removeIf(pt -> pt.get(1) == post);
+    }
+
+    @Override
+    public void removePostTagByTagId(Object tagId) throws TagRepositoryException {
+        long tag = ((Number) tagId).longValue();
+        this.postTags.removeIf(pt -> pt.get(0) == tag);
+    }
+
     /** The ids of the posts linked to the tag with this title */
     List<Long> postIdsTagged(String title) {
         Set<Long> tagIds = where(t -> t.getTitle().equals(title)).stream().map(Tag::getId)

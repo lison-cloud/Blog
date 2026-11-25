@@ -19,4 +19,10 @@ public interface TagRepository
 
     void removePostTag(Object tagId, Object postId) throws TagRepositoryException;
 
+    /** Removes every post_tag link of the post */
+    void removePostTagByPostId(Object postId) throws TagRepositoryException;
+
+    /** Removes every post_tag link of the tag */
+    void removePostTagByTagId(Object tagId) throws TagRepositoryException;
+
 }

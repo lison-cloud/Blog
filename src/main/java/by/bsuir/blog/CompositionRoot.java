@@ -92,7 +92,7 @@ public final class CompositionRoot {
         // services; some use other services, which must therefore be built first
         UserService userService = new UserServiceImpl(userRepository, userRoleRepository, userInfoRepository,
                 postRepository, postCommentRepository, new AuthenticationUtilImpl(), transactions);
-        TagService tagService = new TagServiceImpl(tagRepository);
+        TagService tagService = new TagServiceImpl(tagRepository, transactions);
         CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
         PostCommentService postCommentService = new PostCommentServiceImpl(postRepository, postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,

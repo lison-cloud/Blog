@@ -76,4 +76,22 @@ public class TagRepositoryImpl
         }
     }
 
+    @Override
+    public void removePostTagByPostId(Object postId) throws TagRepositoryException {
+        try {
+            this.entityManager.createQuery("DELETE FROM post_tag WHERE pt_p_id=?", postId);
+        } catch (MapperException e) {
+            throw new TagRepositoryException(e);
+        }
+    }
+
+    @Override
+    public void removePostTagByTagId(Object tagId) throws TagRepositoryException {
+        try {
+            this.entityManager.createQuery("DELETE FROM post_tag WHERE pt_t_id=?", tagId);
+        } catch (MapperException e) {
+            throw new TagRepositoryException(e);
+        }
+    }
+
 }

@@ -24,6 +24,7 @@ import by.bsuir.blog.repository.FakeCategoryRepository;
 import by.bsuir.blog.repository.FakePostCommentRepository;
 import by.bsuir.blog.repository.FakePostRepository;
 import by.bsuir.blog.repository.FakeTagRepository;
+import by.bsuir.blog.repository.FakeTransactions;
 import by.bsuir.blog.repository.FakeUserRepository;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -37,7 +38,7 @@ class PostServiceImplTest {
     private final FakeUserRepository users = new FakeUserRepository();
 
     private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories,
-            new PostCommentServiceImpl(this.posts, this.comments), new TagServiceImpl(this.tags));
+            new PostCommentServiceImpl(this.posts, this.comments), new TagServiceImpl(this.tags, new FakeTransactions()));
 
     private final UserEntity anna = user("anna");
     private final UserEntity boris = user("boris");

@@ -1,11 +1,14 @@
 package by.bsuir.blog.service.impl;
 
-import java.util.LinkedList;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.TagRepositoryException;
 import by.bsuir.blog.service.TagService;
@@ -16,10 +19,15 @@ import by.bsuir.blog.service.util.ValidationUtil;
 public class TagServiceImpl
         implements TagService {
 
-    private final TagRepository tagRepository;
+    /** t_title is VARCHAR(100); MySQL counts characters (code points) */
+    private static final int MAX_TITLE_LENGTH = 100;
 
-    public TagServiceImpl(TagRepository tagRepository) {
+    private final TagRepository tagRepository;
+    private final Transactions transactions;
+
+    public TagServiceImpl(TagRepository tagRepository, Transactions transactions) {
         this.tagRepository = tagRepository;
+        this.transactions = transactions;
     }
 
     @Override
@@ -61,36 +69,84 @@ public class TagServiceImpl
         }
     }
 
+    /** Removes the tag's links to posts and then the tag, in one transaction */
     @Override
     public void delete(long tagId) throws ValidationException, TagServiceException {
         ValidationUtil.isZeroOrLess(tagId);
         try {
-            this.tagRepository.removeById(tagId);
+            this.transactions.inTransaction(() -> {
+                this.tagRepository.removePostTagByTagId(tagId);
+                this.tagRepository.removeById(tagId);
+                return null;
+            });
         } catch (RepositoryException e) {
             throw new TagServiceException(e);
         }
     }
 
+    /**
+     * Links the post to a tag of each title, creating the tags that do not exist yet, in one
+     * transaction: if anything fails, no tag is created and no link is added.
+     */
     @Override
-    public List<Tag> addPostTag(long postId, List<String> tag) throws ValidationException, TagServiceException {
+    public List<Tag> addPostTag(long postId, List<String> titles) throws ValidationException, TagServiceException {
         ValidationUtil.isZeroOrLess(postId);
-        ValidationUtil.isPresented(tag);
+        List<String> valid = validTitles(titles);
+        try {
+            return this.transactions.inTransaction(() -> linkTags(this.tagRepository, postId, valid));
+        } catch (RepositoryException e) {
+            throw new TagServiceException(e);
+        }
+    }
 
-        List<Tag> tags = new LinkedList<>();
-        for (String t : tag) {
-            try {
-                Optional<Tag> oTag = this.tagRepository.getByTitle(t);
-                if (!oTag.isPresent())
-                    oTag = this.save(t);
-                if (oTag.isPresent()) {
-                    this.tagRepository.addPostTag(oTag.get().getId(), postId);
-                    tags.add(oTag.get());
-                }
-            } catch (Exception e) {
+    /**
+     * The titles to tag a post with: empty and blank entries (from splitting a form field on
+     * whitespace) are left out, the others are trimmed
+     *
+     * @throws ValidationException if the list is null or a title is longer than t_title allows
+     */
+    static List<String> validTitles(List<String> titles) throws ValidationException {
+        ValidationUtil.isPresented(titles);
+        List<String> valid = new ArrayList<>();
+        for (String title : titles) {
+            if (title == null || title.trim().isEmpty()) {
                 continue;
             }
+            String trimmed = title.trim();
+            if (trimmed.codePointCount(0, trimmed.length()) > MAX_TITLE_LENGTH) {
+                throw new ValidationException("tag longer than " + MAX_TITLE_LENGTH);
+            }
+            valid.add(trimmed);
         }
-        return tags;
+        return valid;
+    }
+
+    /**
+     * Links the post to a tag of each title, creating the missing tags, and returns the linked tags.
+     * Two titles that MySQL treats as the same tag (they differ only in case) are linked once. Any
+     * failure propagates, so the caller's transaction rolls back; package-private because
+     * {@code PostServiceImpl} links the tags of a new or edited post inside its own transaction.
+     */
+    static List<Tag> linkTags(TagRepository tagRepository, long postId, List<String> titles)
+            throws RepositoryException {
+        List<Tag> linked = new ArrayList<>();
+        Set<Long> linkedIds = new HashSet<>();
+        for (String title : titles) {
+            Optional<Tag> found = tagRepository.getByTitle(title);
+            Tag tag;
+            if (found.isPresent()) {
+                tag = found.get();
+            } else {
+                tag = new Tag();
+                tag.setTitle(title);
+                tag.setId(tagRepository.add(tag));
+            }
+            if (linkedIds.add(tag.getId())) {
+                tagRepository.addPostTag(tag.getId(), postId);
+                linked.add(tag);
+            }
+        }
+        return linked;
     }
 
     @Override
