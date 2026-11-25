@@ -1,6 +1,6 @@
 # Plan for finishing the Blog application
 
-*Drafted on 2026-11-16 from the six documents in `doc/`, originally written against `main` (aec5da2) and reconciled with `develop` (28e5c76) the same day. Phase 0 was then carried out (commits 6ecc9c0 to 2f8a349 on `finish-blog`), and phases 1 and 2 the same day (e28a6a4..52b1bc8 and 503a917..2b11202); this version records their results. It is a draft for the owner to adjust: section 2 lists the decisions that change it. Ids refer to the source documents: A–H are findings in `review.md`, U/N/S are features in `features.md`, §n and P1–P2 are entries in `dependencies.md`.*
+*Drafted on 2026-11-16 from the six documents in `doc/`, originally written against `main` (aec5da2) and reconciled with `develop` (28e5c76) the same day. Phase 0 was then carried out (commits 6ecc9c0 to 2f8a349 on `finish-blog`), and phases 1 and 2 the same day (e28a6a4..52b1bc8 and 503a917..2b11202); phase 3 followed (983dcac..30a1ede, finished on 2026-11-25). This version records their results. It is a draft for the owner to adjust: section 2 lists the decisions that change it. Ids refer to the source documents: A–H are findings in `review.md`, U/N/S are features in `features.md`, §n and P1–P2 are entries in `dependencies.md`.*
 
 ## 1. Where things stand
 
@@ -9,7 +9,8 @@
 - **Phase 0 is done.** The project builds with one command (`./mvnw clean verify`: Maven wrapper, pinned plugins, `--release` 8, 32 JUnit 5 tests), runs locally with `./mvnw verify cargo:run` on Tomcat 9.0.123, and its WAR is down from 14 jars to 9 with no API jars (`dependencies.md` §4).
 - **Phase 1 is done: the core loop works.** A fresh install has posts and six accounts that can log in; members register (in Cyrillic too), log in and out with the session id rotated; unknown pages get a 404 page and unexpected errors a friendly 500 page; no message key is missing; every list is newest first.
 - **Phase 2 is done: persistence is safe.** The hand-written pool and executor were fixed in place and survive database restarts, server-side kills, exhaustion and a frozen server without leaking connections or hanging requests; the application starts and stops cleanly, connects as a least-privilege account on Connector/J 26.10.0, and takes its database settings from the environment. 110 JUnit 5 tests run without a database.
-- **It has been run after every phase.** Phase 0 ran the app on Tomcat 9.0.123 (Cargo), JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16 and confirmed almost every predicted failure; phases 1 and 2 observed their fixes (`review.md` §2). Not yet observed: the failures of the update and delete methods (D1, F3), which no screen calls.
+- **Phase 3 is done: the write path is correct and tested.** Objects are wired through constructors in one composition root; sign-up, saving, updating and deleting posts, linking tags and changing or deleting users each run in one transaction; updating a post or a comment changes it in place; deletes remove dependent rows first; roles come from the database; category slugs and tag titles are unique, and a taken one is a validation error. 250 unit tests run without a database, and 78 integration tests run the repositories and services against MySQL with `./mvnw clean verify -Pit`.
+- **It has been run after every phase.** Phase 0 ran the app on Tomcat 9.0.123 (Cargo), JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16 and confirmed almost every predicted failure; phases 1 to 3 observed their fixes (`review.md` §2). The update and delete methods (D1, F3), which no screen calls yet, were fixed under integration tests on MySQL; their original failures were read from the code and not reproduced first.
 - **This machine** has Docker Engine 29.10.0 and Docker Compose v5.7.1 (installed during phase 2), but no installed Maven or MySQL; its only JDK is the Temurin 25.0.4.1 bundled in the VS Code Java extension, which is not on `PATH`. The Maven wrapper and Cargo download Maven and Tomcat, and `compose.yaml` provides MySQL 8.4.13 (verified in phase 2).
 - **Two dates constrain the stack.** Tomcat 9.0 support ends 2027-03-31, and MySQL 8.0 has been out of support since 2026-04-21 (`stack.md` §3.5).
 
@@ -97,27 +98,46 @@ Phase 1 also did two items listed for phase 4: the DOCTYPE now comes before the 
 
 **Done when:** the pool tests pass; restarting MySQL while the app runs causes failed requests only until it is back, with no hung threads and no connections lost from the pool; the admin's profile page renders; the WAR contains no credentials. **Met**, with one qualification: the WAR's `db.properties` still holds the local development defaults (`blog` / `blog-dev`, the account `create.sql` creates for local use), so a fresh checkout runs with no extra steps; real credentials are given through the environment and never enter the WAR. Observed: twelve MySQL stop/start cycles with `maxConnections=2` (500 in milliseconds while down, 200 afterwards, one connection left, no stuck threads), recovery after `KILL`, the bounded wait on an exhausted pool, a clean undeploy with no leak warnings, and the admin's profile on Connector/J 26.10.0.
 
-### Phase 3 — Structure, tests and a correct write path (about 3–5 days)
+### Phase 3 — Structure, tests and a correct write path (done on 2026-11-25)
 
 **Goal:** every service method that phase 4 needs works and is covered by a test. This is stage 3 of the review.
 
-1. **Wiring (E1–E3):** build repositories, services and actions in `PersistenceListener` (which since phase 2 builds and closes the pool) and pass them through constructors; remove the `getInstance()` singletons.
-2. **Tests (H4):** service tests against fake repositories; repository tests against a real MySQL, with Testcontainers now that Docker is installed (phase 2), or against the Compose database behind a Maven profile, so that `./mvnw verify` still runs without a database. As each defect is fixed, add the assertions the phase 0 tests leave out on purpose (the id in UPDATE's SET clause, the NPEs for missing values, the lax validation, the typos in `ValidationUtil` messages).
-3. **Transactions (C4):** a small helper that binds one connection to the current thread; use it for sign-up, `PostService.save` with its tags, and deletes. The executor must then use the bound connection instead of borrowing one; the pool lends connections in auto-commit mode and expects them back in it, and a connection that failed must go back with `discard`.
-4. **Mapper write path (D1, D3):** no id in UPDATE's SET clause; update only supplied columns or load-modify-save; mapper validation errors become `MapperException`s.
-5. **Service defects (F3, D7, F2):** `PostService.update` updates; deletes remove dependent comments and tag links first; roles read from the database; the user's commented posts listed once each (`DISTINCT`); `TagService.addPostTag` stops swallowing errors; unique constraints on `c_slug` and `t_title`. (On develop `save` already sets `createdAt`, tags are already looked up before being created, and the comments tab already has working links.)
-6. **Keep the password hash out of the view model (A8).**
+*Done in commits 983dcac..30a1ede on `finish-blog` (`git log 983dcac^..30a1ede`), followed by documentation commits. Every item below was done; the commits are given after each.*
 
-**Done when:** tests cover create, update and delete for users, posts, comments and tags against a real database, and all pass.
+1. **Wiring (E1–E3) — done (78cb56f, d645846, 76f6270).** `by.bsuir.blog.CompositionRoot.buildActionFactory(pool)` builds the entity manager, repositories, services and actions with constructor injection, and `PersistenceListener` stores the action factory in the `ServletContext`; every `getInstance()` singleton outside the mapper is gone. Since ef513b4 the root builds its own `EntityManagerFactoryImpl` instead of the cached static one.
+2. **Tests (H4) — done.**
+   - *Service tests* against public in-memory fakes in `src/test/java/by/bsuir/blog/repository/` (b97259d, 92ed98e), extended with every fix below. The fakes enforce the unique keys of categories and tags and compare their slugs and titles without case, as MySQL does (61abac1).
+   - *Repository and service tests against a real MySQL* (22c00cb, f01f7db and the fixes after them): `./mvnw clean verify -Pit` starts the Compose service `db-it` (MySQL 8.4.13 on port 3307, data in tmpfs), runs the `*IT` classes with Failsafe and removes the server again; a plain `./mvnw clean verify` runs no `*IT` class and needs no Docker. Compose was chosen over Testcontainers because `compose.yaml` already defines this server and the profile adds no dependency (two pinned plugins: `maven-failsafe-plugin` 3.6.1 and `exec-maven-plugin` 3.6.4), and because Testcontainers' Docker API negotiation broke against Docker Engine 29 in releases before 1.21.4 / 2.0.2 (commit 22c00cb). Each test reloads `create.sql` as root (`IntegrationDatabase.fresh()`), so every test starts from the seed.
+   - *Assertions left out in phase 0* are in: the exact SET clause without the id (983dcac), checked exceptions for invalid arguments (601ca5d), the validation messages, whose typos were fixed (9007e2f). The lax validation was tightened in phase 1 (b3d0db3).
+   - Result: 250 unit tests and 78 integration tests (13 classes), all passing on 2026-11-25.
+3. **Transactions (C4) — done (bb959b3, 9c2d094, ef513b4, 49d1b2f, f65a3e9, e02aec7, 343fcfa).** The mapper's `TransactionManager.inTransaction(work)` binds one connection to the thread; the executor uses it, nested calls join, any throw rolls back, and the connection is freed or discarded and the binding cleared in `finally`. Services use it through `repository.Transactions` (implementation `TransactionsImpl`, which turns `MapperException` into `RepositoryException`), so they import no mapper type. Atomic now: sign-up (`user_info` then `user`), user update (with the renaming of the user's comments) and delete, `PostService.save` with its new tags and links, `PostService.update` (row and tag links), `PostService.delete`, `TagService.addPostTag` and `TagService.delete`. The integration tests make a repository call fail half-way and show that no row is left behind.
+4. **Mapper write path (D1, D3) — done (983dcac, fb74465, 601ca5d).** No id in UPDATE's SET clause; `EntityManager.update(table, obj, columns)` writes chosen columns only; invalid arguments raise `InvalidQueryException`, a `MapperException`. The services update by load-modify-save.
+5. **Service defects (F3, D7, F2) — done.**
+   - `PostService.update` changes the post in place (title, slug, content, category, published, tags; `updatedAt` set; publishing a draft dates it) instead of inserting a copy (e02aec7).
+   - Deleting a post removes its comments and tag links first, in one transaction (343fcfa); deleting a tag removes its links first (49d1b2f). **Deleting a user who has posts or comments is refused** with `UserHasContentException` (ef513b4): cascading would delete other users' comments on those posts, and keeping the content would leave it without an author; removing content is an explicit step (phase 4's moderation). A user without content is deleted with their `user_info` row.
+   - `PostCommentService.update` changes the text only and no longer writes `pc_p_id = 0` (ec4b0ba, D1).
+   - Roles are read from `user_role` (420ee1e, D7).
+   - The posts a user commented on are listed once each, newest first (7e0d349).
+   - `TagService.addPostTag` reports failures instead of swallowing them, skips blank titles, links a tag once and rejects titles over 100 characters (49d1b2f).
+   - `c_slug` and `t_title` are `UNIQUE`; the second seeded "C" tag is gone. A taken category slug, tag title, post title or slug is a `ValidationException` (through the new `DuplicateKeyException`), not a 500 (61abac1).
+   - `getUserPost` / `getPublishedUserPost` of an unknown login return an empty list (840aa29); a comment on a missing post slug is answered with the 404 page (30a1ede).
+   - `UserService.update` and `changePassword` work and are tested on the fakes and on MySQL (ef513b4); update validates the email and login, reports one taken by another account, and writes only the user's own `user_info` row.
+   - Already done on develop: `save` sets `createdAt`, tags are looked up before being created, the comments tab has working links.
+6. **Keep the password hash out of the view model (A8) — done (98db038).** Failed log-ins no longer log the email (1e036a7).
+7. **Renames (decision 3) — done:** `updateAt` → `updatedAt` (58cfcf4) and `hashPassword` → `passwordHash` (db019ab).
+
+**Done when:** tests cover create, update and delete for users, posts, comments and tags against a real database, and all pass. **Met:** `./mvnw clean verify -Pit` passes (250 unit and 78 integration tests). The application was then run on Tomcat 9.0.123 against the Compose database: home, a post, a category, a tag (also in lower case), a profile, log-in as `writer`, sign-up with a Cyrillic login, a taken login refused with its message, a comment, saving a post with an existing and a new tag, a post with a taken slug shown back on the form with nothing stored, a comment to a missing post slug (404), log-out; the log showed no error.
+
+**Left for later phases:** an editor for existing posts and a 404 for editing a missing one (phase 4 item 4; `PostService.update` reports an unknown id as a `PostServiceException`); moderation that deletes a user's content before the user (phase 4 item 4, phase 5 item 4); deleting a category that posts use, which the database refuses with a 500 (phase 5 item 4, "manage categories"); `UserInfoService` and `EntityManagerFactoryImpl.newInstance`, unused since this phase, and the user and post fakes, which still compare logins, slugs and titles with case (phase 7 hygiene, D5).
 
 ### Phase 4 — Minimum complete blog (about 1–1.5 weeks)
 
 **Goal:** readers can comment; writers can publish and correct; admins can remove content. This is tier 1 of `features.md` §6, preceded by the access-control work it depends on. Develop already has the editor and the comment form, so this phase finishes them rather than building them.
 
 1. **Access control first (A4, A5, A10, U9 part):** a required role per action checked centrally (implement the empty `AuthenticationFilter` as that check, or delete it); POST-only for state changes, log-out included; a CSRF token on every form; user id in the session; `sendComment` refuses anonymous requests.
-2. **Writing posts (U3, F6, B11):** slug generated from the title with Cyrillic transliteration; title and slug uniqueness checked with a message instead of a 500; failures shown on the form (and the misspelt `write_faqilure` fixed); redirect to the new post; categories in the select from the database.
+2. **Writing posts (U3, F6, B11):** slug generated from the title with Cyrillic transliteration; a specific message for a taken title or slug (since phase 3, 61abac1, the service reports it as a `ValidationException` and the form shows the generic "invalid data" instead of a 500); failures shown on the form (and the misspelt `write_faqilure` fixed); redirect to the new post; categories in the select from the database.
 3. **Comments (U5, B11):** with `pc_u_login` no longer unique (phase 1), redirect back to the post after sending; show errors on the post page rather than the editor; a placeholder instead of "..."; delete your own comment.
-4. **Edit and delete own posts; admin deletes any post or comment (U4, U9 part).**
+4. **Edit and delete own posts; admin deletes any post or comment (U4, U9 part).** The services are ready since phase 3 (`PostService.update` and `delete`, `PostCommentService.update` and `delete`); the actions must answer an unknown post id with 404 (`update` reports it as a `PostServiceException`). Deleting a user is refused while they have posts or comments (`UserHasContentException`), so an admin removes the content first.
 5. **Readable content (N2):** paragraphs preserved, dates formatted for the reader's locale.
 6. **User comments tab (U11) and localisation clean-up (U12):** an empty state; the error messages set in Java, the placeholders and the remaining hardcoded strings into both bundles; `blog.userLogin` translated; `<html lang>`; language menu on the log-in and sign-up pages.
 7. **Small UI defects:** the stray `>` in "No tags>"; the footer link; the editor's empty author link. (The DOCTYPE order (B4) and the dead `css/style.css` link were fixed in phase 1, 0ac36f1.)
@@ -141,7 +161,7 @@ Phase 1 also did two items listed for phase 4: the DOCTYPE now comes before the 
 
 1. Migrate to Jakarta EE: the `javax` imports (recount them; phase 2 added `PersistenceListener`), the POM variant in `dependencies.md` §6 (including `log4j-web` → `log4j-jakarta-web`, and the Log4j listener and filter that `web.xml` now declares), `web.xml` and TLD schema versions (`stack.md` §5.2). The unused import of the JSTL jar's shaded class is already gone (H6, phase 1).
 2. Run on Tomcat 11 with Java 17 or newer, locally through Cargo as well; raise the compiler release to match.
-3. Add CI that builds and runs the tests on every push.
+3. Add CI that builds and runs the tests on every push, the integration tests (`-Pit`, which needs Docker) included.
 
 **Done when:** the full test suite passes on Tomcat 11 and CI is green.
 
@@ -149,7 +169,7 @@ Phase 1 also did two items listed for phase 4: the DOCTYPE now comes before the 
 
 Tier 3 of `features.md` §6, in its order of value for effort: related posts (S3), counts on cards (S5), sidebar (S4), about page (S18), share and meta tags (S12), pinned posts (S11), archive (S6), richer author pages (S7), post language (S9), moderation queue (S10), sitemap and readable URLs (S13), writer requests (S15), likes (S14), image upload (S16), notifications (S17).
 
-Hygiene from review stage 5 fits here or alongside any earlier phase: one generic metadata builder in place of seven classes (D6), dead-code removal (D5, plus the unused `TagRepository.add(String)`, `PostService.getAll` and three never-used exception classes), a result type in place of the `/blog` redirect convention (B5).
+Hygiene from review stage 5 fits here or alongside any earlier phase: one generic metadata builder in place of seven classes (D6), dead-code removal (D5, plus the unused `TagRepository.add(String)`, `PostService.getAll`, three never-used exception classes, and since phase 3 `UserInfoService` and `EntityManagerFactoryImpl.newInstance`), user and post fakes that compare without case as MySQL does, a result type in place of the `/blog` redirect convention (B5).
 
 ## 4. Why this order
 
@@ -172,11 +192,13 @@ Hygiene from review stage 5 fits here or alongside any earlier phase: one generi
 
 ## 6. Risks and open points
 
-- **Not every finding has been observed.** Phases 0–2 confirmed most of them and observed the fixes. The update and delete failures (D1, F3) are still predictions; the phase 3 tests are where they will be seen.
+- **Not every finding has been observed.** Phases 0–2 confirmed most of them and observed the fixes. The update and delete failures (D1, F3) were fixed under tests without being reproduced first; the integration tests now show the fixed behaviour on MySQL.
+- **The integration tests need Docker.** `./mvnw clean verify -Pit` runs the `docker` CLI (Compose v2 or later) and needs ports 3307 free; a plain `./mvnw clean verify` does not run them, so a change can pass the default build and fail them. Phase 6's CI should run the `it` profile.
+- **Fakes are approximations.** The in-memory repositories store the objects they are given and check no foreign keys, and the user and post fakes compare logins, slugs and titles with case while MySQL does not; behaviour that depends on either belongs in an integration test.
 - **Driver and server move together.** Connector/J 26.10.0 supports MySQL 8.4 and later only, so going back to MySQL 8.0 (out of support anyway) would mean going back to an old driver.
 - **Hand-written pool (decision 1).** It is covered by 24 unit tests and was exercised against restarts, kills, exhaustion and a frozen server, but not under production load. Every lent idle connection costs one `isValid` round trip (G1).
 - **`socketTimeout=10000` bounds every query.** No query of the application comes near it today; a deployment that needs longer can raise it through `BLOG_DB_URL`.
 - **`tomcat7-maven-plugin` deploy against Tomcat 9+:** settled; `tomcat7:redeploy` works against a Tomcat 9.0.123 manager. Local runs use Cargo.
-- **Docker:** installed during phase 2 (Engine 29.10.0, Compose v5.7.1); `compose.yaml` is verified, and Testcontainers can run here (phase 3 item 2).
-- **Estimates** come from two reviewers reading main, adjusted for develop and phase 0: develop's log-out, post saving, comment form, feed order, logging and sign-up checks shrink phases 1, 4 and 5 by a few days, and the defects develop introduced add about a day to phase 1. Treat the total (roughly 4–5 weeks of one developer's time for the remaining phases 3–6) as an order of magnitude.
+- **Docker:** installed during phase 2 (Engine 29.10.0, Compose v5.7.1); `compose.yaml` is verified, and its `db-it` service runs the integration tests (phase 3).
+- **Estimates** come from two reviewers reading main, adjusted for develop and phase 0: develop's log-out, post saving, comment form, feed order, logging and sign-up checks shrink phases 1, 4 and 5 by a few days, and the defects develop introduced add about a day to phase 1. Treat the total (roughly 3.5–4.5 weeks of one developer's time for the remaining phases 4–6) as an order of magnitude.
 - **Existing data:** the plan assumes no production database exists, so schema changes are made by editing `create.sql`. If real data exists, each schema change needs a migration script instead.
