@@ -14,4 +14,7 @@ public interface PostCommentRepository
 
     List<PostCommentEntity> getByPostIdAndUserLogin(Object postId, String login) throws PostCommentRepositoryException;
 
+    /** Changes the author login of every comment by {@code oldLogin}, which names its author by login */
+    void updateUserLogin(String oldLogin, String newLogin) throws PostCommentRepositoryException;
+
 }

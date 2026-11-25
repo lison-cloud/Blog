@@ -11,16 +11,19 @@ import by.bsuir.blog.dto.User;
 import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.dto.UserRole;
 import by.bsuir.blog.entities.UserEntity;
+import by.bsuir.blog.repository.PostCommentRepository;
+import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.Transactions;
+import by.bsuir.blog.repository.UserInfoRepository;
 import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.UserRoleRepository;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
 import by.bsuir.blog.repository.exception.UserRoleRepositoryException;
-import by.bsuir.blog.service.UserInfoService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
-import by.bsuir.blog.service.exception.UserInfoServiceException;
+import by.bsuir.blog.service.exception.UserHasContentException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.util.AuthenticationUtil;
@@ -29,6 +32,9 @@ import by.bsuir.blog.service.util.ValidationUtil;
 /**
  * The password hash stays inside this class: it is read and written on {@link UserEntity} only,
  * and the {@link User} objects handed to the actions and views do not carry it.
+ * <p>
+ * A user is two rows, {@code user} and its {@code user_info}; every method that writes both does so
+ * in one transaction.
  */
 public class UserServiceImpl
         implements UserService {
@@ -39,17 +45,24 @@ public class UserServiceImpl
 
     private final AuthenticationUtil authenticationUtil;
 
-    private final UserInfoService userInfoService;
-
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
+    private final UserInfoRepository userInfoRepository;
+    private final PostRepository postRepository;
+    private final PostCommentRepository postCommentRepository;
+    private final Transactions transactions;
 
     public UserServiceImpl(UserRepository userRepository, UserRoleRepository userRoleRepository,
-            UserInfoService userInfoService, AuthenticationUtil authenticationUtil) {
+            UserInfoRepository userInfoRepository, PostRepository postRepository,
+            PostCommentRepository postCommentRepository, AuthenticationUtil authenticationUtil,
+            Transactions transactions) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
-        this.userInfoService = userInfoService;
+        this.userInfoRepository = userInfoRepository;
+        this.postRepository = postRepository;
+        this.postCommentRepository = postCommentRepository;
         this.authenticationUtil = authenticationUtil;
+        this.transactions = transactions;
     }
 
     @Override
@@ -73,6 +86,7 @@ public class UserServiceImpl
         return Optional.of(this.convertToUser(entity.get()));
     }
 
+    /** The user_info row and the user row are written in one transaction: both or neither */
     @Override
     public User register(String email, String login, String passwd)
             throws ValidationException, UserServiceException {
@@ -80,7 +94,7 @@ public class UserServiceImpl
         ValidationUtil.isValidLogin(login);
         ValidationUtil.isValidPassword(passwd);
 
-        this.checkEmailAndLoginFree(email, login);
+        this.checkEmailAndLoginFree(email, login, 0);
 
         UserEntity entity = new UserEntity();
         entity.setEmail(email);
@@ -93,10 +107,13 @@ public class UserServiceImpl
         userInfo.setRegisteredAt(new Timestamp(Instant.now().toEpochMilli()));
 
         try {
-            userInfo.setId(this.userInfoService.save(userInfo));
-            entity.setUserInfoId(userInfo.getId());
-            entity.setId(this.userRepository.add(entity));
-        } catch (UserInfoServiceException | RepositoryException e) {
+            this.transactions.inTransaction(() -> {
+                userInfo.setId(this.userInfoRepository.add(userInfo));
+                entity.setUserInfoId(userInfo.getId());
+                entity.setId(this.userRepository.add(entity));
+                return null;
+            });
+        } catch (RepositoryException e) {
             throw new UserServiceException(e);
         }
 
@@ -135,9 +152,10 @@ public class UserServiceImpl
         UserInfo userInfo = null;
         if (entity.getUserInfoId() != null) {
             try {
-                userInfo = this.userInfoService.get(entity.getUserInfoId()).orElseThrow(UserServiceException::new);
-            } catch (UserInfoServiceException | ValidationException e) {
-                throw new UserServiceException("No user_info row for user id " + user.getId(), e);
+                userInfo = this.userInfoRepository.find(entity.getUserInfoId())
+                        .orElseThrow(() -> new UserServiceException("No user_info row for user id " + user.getId()));
+            } catch (RepositoryException e) {
+                throw new UserServiceException(e);
             }
         }
 
@@ -145,9 +163,10 @@ public class UserServiceImpl
 
         UserRole role = null;
         try {
-            role = this.userRoleRepository.find(entity.getUserRoleId()).orElseThrow(UserServiceException::new);
+            role = this.userRoleRepository.find(entity.getUserRoleId())
+                    .orElseThrow(() -> new UserServiceException("No role for user id " + user.getId()));
         } catch (RepositoryException e) {
-            throw new UserServiceException("No role for user id " + user.getId(), e);
+            throw new UserServiceException(e);
         }
 
         user.setUserRole(role.getRole());
@@ -156,7 +175,8 @@ public class UserServiceImpl
 
     private long roleId(String role) throws UserServiceException {
         try {
-            return this.userRoleRepository.getByRole(role).orElseThrow(UserServiceException::new).getId();
+            return this.userRoleRepository.getByRole(role)
+                    .orElseThrow(() -> new UserServiceException("no role " + role)).getId();
         } catch (UserRoleRepositoryException e) {
             throw new UserServiceException(e);
         }
@@ -172,46 +192,106 @@ public class UserServiceImpl
         }
     }
 
-    private void checkEmailAndLoginFree(String email, String login)
+    /** Throws if another account than {@code ownId} (0 for none) uses the email or the login */
+    private void checkEmailAndLoginFree(String email, String login, long ownId)
             throws EmailTakenException, LoginTakenException, UserServiceException {
         try {
-            if (this.userRepository.getByEmail(email).isPresent())
+            Optional<UserEntity> byEmail = this.userRepository.getByEmail(email);
+            if (byEmail.isPresent() && byEmail.get().getId() != ownId)
                 throw new EmailTakenException("email is taken");
-            if (this.userRepository.getByLogin(login).isPresent())
+            Optional<UserEntity> byLogin = this.userRepository.getByLogin(login);
+            if (byLogin.isPresent() && byLogin.get().getId() != ownId)
                 throw new LoginTakenException("login is taken");
         } catch (UserRepositoryException e) {
             throw new UserServiceException(e);
         }
     }
 
-    /** Changes the user's email, login, role and user_info row; the password hash is kept */
+    /**
+     * Changes the user's email, login and role, and the name and surname of their user_info row
+     * (creating the row if they have none); the password hash and the registration date are kept.
+     * A changed login is also changed on the user's comments, which name their author by login. All
+     * of it in one transaction.
+     */
     @Override
     public void update(User user) throws ValidationException, UserServiceException {
         ValidationUtil.isPresented(user);
+        ValidationUtil.isValidEmail(user.getEmail());
+        ValidationUtil.isValidLogin(user.getLogin());
+        ValidationUtil.isPresented(user.getUserRole());
+        this.checkEmailAndLoginFree(user.getEmail(), user.getLogin(), user.getId());
 
         UserEntity entity = this.loadEntity(user);
+        String oldLogin = entity.getLogin();
         entity.setEmail(user.getEmail());
         entity.setLogin(user.getLogin());
         entity.setUserRoleId(this.roleId(user.getUserRole()));
+        UserInfo given = user.getUserInfo();
         try {
-            this.userInfoService.update(user.getUserInfo());
-            this.userRepository.update(entity);
-        } catch (UserInfoServiceException | RepositoryException e) {
+            this.transactions.inTransaction(() -> {
+                if (given != null) {
+                    this.saveInfo(entity, given);
+                }
+                this.userRepository.update(entity);
+                if (!oldLogin.equals(entity.getLogin())) {
+                    this.postCommentRepository.updateUserLogin(oldLogin, entity.getLogin());
+                }
+                return null;
+            });
+        } catch (RepositoryException e) {
             throw new UserServiceException(e);
         }
     }
 
+    /** Writes the name and surname to the user's own user_info row; the id in {@code given} is ignored */
+    private void saveInfo(UserEntity entity, UserInfo given) throws RepositoryException {
+        Optional<UserInfo> stored = entity.getUserInfoId() == null ? Optional.empty()
+                : this.userInfoRepository.find(entity.getUserInfoId());
+        if (stored.isPresent()) {
+            stored.get().setName(given.getName());
+            stored.get().setSurname(given.getSurname());
+            this.userInfoRepository.update(stored.get());
+        } else {
+            UserInfo info = new UserInfo();
+            info.setName(given.getName());
+            info.setSurname(given.getSurname());
+            info.setRegisteredAt(new Timestamp(Instant.now().toEpochMilli()));
+            entity.setUserInfoId(this.userInfoRepository.add(info));
+        }
+    }
+
+    /**
+     * Deletes the user and their user_info row, in one transaction. A user who has written posts or
+     * comments is not deleted: deleting their posts would also delete other users' comments on them,
+     * and keeping them would leave content without an author. Their content must be deleted (or, once
+     * that exists, moved to another author) first.
+     *
+     * @throws UserHasContentException if the user has posts or comments
+     */
     @Override
     public void delete(User user) throws ValidationException, UserServiceException {
         ValidationUtil.isPresented(user);
 
+        UserEntity entity = this.loadEntity(user);
+        boolean deleted;
         try {
-            this.userRepository.removeById(user.getId());
-            if (user.getUserInfo() != null) {
-                this.userInfoService.delete(user.getUserInfo().getId());
-            }
-        } catch (RepositoryException | UserInfoServiceException e) {
+            deleted = this.transactions.inTransaction(() -> {
+                if (!this.postRepository.getByUserId(entity.getId()).isEmpty()
+                        || !this.postCommentRepository.getByUserLogin(entity.getLogin()).isEmpty()) {
+                    return false;
+                }
+                // user refers to user_info, so the user row goes first
+                this.userRepository.removeById(entity.getId());
+                if (entity.getUserInfoId() != null) {
+                    this.userInfoRepository.removeById(entity.getUserInfoId());
+                }
+                return true;
+            });
+        } catch (RepositoryException e) {
             throw new UserServiceException(e);
+        }
+        if (!deleted) {
+            throw new UserHasContentException("user " + entity.getId() + " has posts or comments");
         }
     }
 
@@ -239,6 +319,7 @@ public class UserServiceImpl
         entity.setPasswordHash(
                 this.authenticationUtil.createNewPassword(newPasswd));
         try {
+            // load, modify, save: every other column keeps the value just read
             this.userRepository.update(entity);
         } catch (RepositoryException e) {
             throw new UserServiceException(e);

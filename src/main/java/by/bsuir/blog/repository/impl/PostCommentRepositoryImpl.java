@@ -65,4 +65,14 @@ public class PostCommentRepositoryImpl
                 }
         }
 
+        @Override
+        public void updateUserLogin(String oldLogin, String newLogin) throws PostCommentRepositoryException {
+                try {
+                        this.entityManager.createQuery("UPDATE post_comment SET pc_u_login=? WHERE pc_u_login=?;",
+                                        Arrays.<Object>asList(newLogin, oldLogin));
+                } catch (MapperException e) {
+                        throw new PostCommentRepositoryException(e);
+                }
+        }
+
 }

@@ -21,6 +21,7 @@ import by.bsuir.blog.action.impl.UserProfileAction;
 import by.bsuir.blog.action.impl.WritePostAction;
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.EntityManager;
+import by.bsuir.blog.mapper.EntityManagerFactory;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.impl.EntityManagerFactoryImpl;
 import by.bsuir.blog.metadata.BlogMetadata;
@@ -28,6 +29,7 @@ import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserInfoRepository;
 import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.UserRoleRepository;
@@ -35,6 +37,7 @@ import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostRepositoryImpl;
 import by.bsuir.blog.repository.impl.TagRepositoryImpl;
+import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
@@ -42,13 +45,11 @@ import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.TagService;
-import by.bsuir.blog.service.UserInfoService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
 import by.bsuir.blog.service.impl.TagServiceImpl;
-import by.bsuir.blog.service.impl.UserInfoServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 
@@ -72,8 +73,11 @@ public final class CompositionRoot {
      * @return the action factory, through which the controller reaches everything built here
      */
     public static ActionFactory buildActionFactory(ConnectionPool pool) {
-        // persistence: the one entity manager of the application, and the tables it maps
-        EntityManager entityManager = EntityManagerFactoryImpl.newInstance(pool).entityManager();
+        // persistence: the one entity manager of the application, the tables it maps, and the
+        // transactions its statements join (both from the same factory)
+        EntityManagerFactory entityManagerFactory = new EntityManagerFactoryImpl(pool);
+        EntityManager entityManager = entityManagerFactory.entityManager();
+        Transactions transactions = new TransactionsImpl(entityManagerFactory.transactionManager());
         Metadata metadata = new BlogMetadata();
 
         // repositories
@@ -86,9 +90,8 @@ public final class CompositionRoot {
         TagRepository tagRepository = new TagRepositoryImpl(entityManager, metadata);
 
         // services; some use other services, which must therefore be built first
-        UserInfoService userInfoService = new UserInfoServiceImpl(userInfoRepository);
-        UserService userService = new UserServiceImpl(userRepository, userRoleRepository, userInfoService,
-                new AuthenticationUtilImpl());
+        UserService userService = new UserServiceImpl(userRepository, userRoleRepository, userInfoRepository,
+                postRepository, postCommentRepository, new AuthenticationUtilImpl(), transactions);
         TagService tagService = new TagServiceImpl(tagRepository);
         CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
         PostCommentService postCommentService = new PostCommentServiceImpl(postRepository, postCommentRepository);
