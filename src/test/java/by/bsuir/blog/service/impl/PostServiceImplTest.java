@@ -139,22 +139,16 @@ class PostServiceImplTest {
     }
 
     @Test
-    void testSaveRejectsPostWithoutTitleSlugOrCategory() {
+    void testSaveRejectsPostWithoutTitleOrCategory() {
         Post noTitle = new Post();
         noTitle.setUserLogin("anna");
         noTitle.setSlug("s");
         noTitle.setCategory(this.java);
-        Post noSlug = new Post();
-        noSlug.setUserLogin("anna");
-        noSlug.setTitle("t");
-        noSlug.setCategory(this.java);
         Post noCategory = new Post();
         noCategory.setUserLogin("anna");
         noCategory.setTitle("t");
-        noCategory.setSlug("s");
 
         assertThrows(ValidationException.class, () -> this.service.save(noTitle));
-        assertThrows(ValidationException.class, () -> this.service.save(noSlug));
         assertThrows(ValidationException.class, () -> this.service.save(noCategory));
         assertTrue(this.posts.rows().isEmpty());
     }
@@ -191,6 +185,42 @@ class PostServiceImplTest {
         assertNotNull(stored.getCreatedAt());
         assertNull(stored.getPublishedAt());
         assertTrue(this.tags.getByPostId(stored.getId()).isEmpty());
+    }
+
+    private Post titled(String title) {
+        Post post = new Post();
+        post.setUserLogin("anna");
+        post.setTitle(title);
+        post.setCategory(this.java);
+        return post;
+    }
+
+    @Test
+    void testSaveMakesTheSlugFromTheTitleAndIgnoresAGivenOne() throws Exception {
+        Post post = titled("Пулы соединений в Java");
+        post.setSlug("my-own");
+
+        this.service.save(post);
+
+        assertEquals("puly-soedineniy-v-java", post.getSlug());
+        assertEquals(post.getId(), this.posts.getBySlug("puly-soedineniy-v-java").get().getId());
+        assertFalse(this.posts.getBySlug("my-own").isPresent());
+    }
+
+    @Test
+    void testSaveNumbersATakenSlug() throws Exception {
+        Post first = titled("Connection pools");
+        Post second = titled("Connection pools!");
+        Post third = titled("Connection: pools");
+
+        this.service.save(first);
+        this.service.save(second);
+        this.service.save(third);
+
+        assertEquals("connection-pools", first.getSlug());
+        assertEquals("connection-pools-2", second.getSlug());
+        assertEquals("connection-pools-3", third.getSlug());
+        assertEquals(3, this.posts.rows().size());
     }
 
     @Test

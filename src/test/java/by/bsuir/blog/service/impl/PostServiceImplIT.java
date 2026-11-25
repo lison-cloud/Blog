@@ -66,12 +66,11 @@ class PostServiceImplIT {
         return service(this.posts, this.tags);
     }
 
-    /** A published post by writer in category develop, as the editor sends it */
+    /** A published post by writer in category develop, as the editor sends it; its title gives this slug */
     private Post post(String slug, String... tags) throws Exception {
         Post post = new Post();
         post.setUserLogin("writer");
-        post.setTitle("Title of " + slug);
-        post.setSlug(slug);
+        post.setTitle(slug);
         post.setContent("Content of " + slug);
         post.setCategory(this.categories.getBySlug("develop").get());
         post.setTags(Arrays.asList(tags));
@@ -168,16 +167,40 @@ class PostServiceImplIT {
     }
 
     @Test
-    void testTakenSlugOrTitleIsAValidationErrorAndStoresNothing() throws Exception {
+    void testTakenTitleIsAValidationErrorAndStoresNothing() throws Exception {
         long tagCount = this.db.count(COUNT_TAGS);
         Post sameTitle = post("new-slug", "Kotlin");
         sameTitle.setTitle("The most interesting C# / .NET blogs and websites");
 
-        assertThrows(ValidationException.class, () -> service().save(post("599503", "Kotlin")));
         assertThrows(ValidationException.class, () -> service().save(sameTitle));
 
         assertEquals(4, this.db.count(COUNT_POSTS));
         assertEquals(tagCount, this.db.count(COUNT_TAGS));
+    }
+
+    @Test
+    void testSlugIsMadeFromTheTitleAndNumberedWhileTaken() throws Exception {
+        Post russian = post("x");
+        russian.setTitle("Пулы соединений: как это работает?");
+        // the seeded post 3 has the slug 599503, so a post titled so gets the next free one
+        Post taken = post("599503");
+        Post first = post("Ёлки и палки");
+        Post second = post("Ёлки, и палки!");
+        Post third = post("ёлки - и - палки");
+
+        service().save(russian);
+        service().save(taken);
+        service().save(first);
+        service().save(second);
+        service().save(third);
+
+        assertEquals("puly-soedineniy-kak-eto-rabotaet", russian.getSlug());
+        assertEquals("599503-2", taken.getSlug());
+        assertEquals("elki-i-palki", first.getSlug());
+        assertEquals("elki-i-palki-2", second.getSlug());
+        assertEquals("elki-i-palki-3", third.getSlug());
+        assertEquals("Ёлки, и палки!", service().getBySlug("elki-i-palki-2").get().getTitle());
+        assertEquals(9, this.db.count(COUNT_POSTS));
     }
 
     @Test

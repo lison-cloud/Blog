@@ -26,6 +26,7 @@ import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.service.util.SlugUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
 
 public class PostServiceImpl
@@ -198,6 +199,7 @@ public class PostServiceImpl
     @Override
     public void update(Post post) throws ValidationException, PostServiceException {
         this.validate(post);
+        ValidationUtil.isZeroLength(post.getSlug());
         ValidationUtil.isZeroOrLess(post.getId());
         List<String> tags = TagServiceImpl.validTitles(tagsOf(post));
 
@@ -243,8 +245,11 @@ public class PostServiceImpl
      * Stores the post, creates the tags it names that do not exist yet and links them, in one
      * transaction: if anything fails, nothing is stored. The author is the user named by
      * {@code userLogin}; the creation date (and the publication date of a published post) is now.
+     * The slug is made from the title ({@link SlugUtil}), whatever {@code post} carries, with "-2",
+     * "-3", ... appended while another post has it; {@code post} gets the id and the slug.
      *
-     * @throws ValidationException also if another post has the title or the slug
+     * @throws ValidationException also if another post has the title, or took the slug between the
+     *             check and the insert
      */
     @Override
     public void save(Post post) throws ValidationException, PostServiceException {
@@ -261,6 +266,7 @@ public class PostServiceImpl
         PostEntity entity = this.convertToPostEntity(post);
         try {
             post.setId(this.transactions.inTransaction(() -> {
+                entity.setSlug(this.freeSlug(SlugUtil.slugOf(post.getTitle())));
                 long id = this.postRepository.add(entity);
                 TagServiceImpl.linkTags(this.tagRepository, id, tags);
                 return id;
@@ -270,13 +276,25 @@ public class PostServiceImpl
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
+        post.setSlug(entity.getSlug());
     }
 
-    /** What every stored post needs; the database would refuse the rest with a less useful error */
+    /** The slug itself if no post has it, else the first of slug-2, slug-3, ... that none has */
+    private String freeSlug(String slug) throws RepositoryException {
+        String candidate = slug;
+        for (int n = 2; this.postRepository.getBySlug(candidate).isPresent(); n++) {
+            candidate = SlugUtil.withSuffix(slug, n);
+        }
+        return candidate;
+    }
+
+    /**
+     * What every stored post needs (an updated one also a slug); the database would refuse the rest
+     * with a less useful error
+     */
     private void validate(Post post) throws ValidationException {
         ValidationUtil.isPresented(post);
         ValidationUtil.isZeroLength(post.getTitle());
-        ValidationUtil.isZeroLength(post.getSlug());
         ValidationUtil.isPresented(post.getCategory());
     }
 

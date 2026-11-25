@@ -25,6 +25,7 @@ public interface PostService {
 
     Optional<Post> getBySlug(String slug) throws ValidationException, PostServiceException;
 
+    /** Stores a new post; its slug is made from the title, and {@code post} gets the id and the slug */
     void save(Post post) throws ValidationException, PostServiceException;
 
     void update(Post post) throws ValidationException, PostServiceException;
