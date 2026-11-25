@@ -27,6 +27,7 @@ import by.bsuir.blog.repository.FakeTagRepository;
 import by.bsuir.blog.repository.FakeTransactions;
 import by.bsuir.blog.repository.FakeUserRepository;
 import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 class PostServiceImplTest {
@@ -316,6 +317,106 @@ class PostServiceImplTest {
         assertEquals(Arrays.asList("by boris on second"),
                 commented.get(1).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
         assertTrue(this.service.getWithUserComment("nobody").isEmpty());
+    }
+
+    /** The post with this slug as an edit form would send it back: a new object, as from a request */
+    private Post edited(String slug) throws Exception {
+        PostEntity stored = this.posts.getBySlug(slug).get();
+        Post post = new Post();
+        post.setId(stored.getId());
+        post.setTitle(stored.getTitle());
+        post.setSlug(stored.getSlug());
+        post.setContent(stored.getContent());
+        post.setPublished(stored.isPublished());
+        post.setCategory(this.categories.find(stored.getCategoryId()).get());
+        post.setTags(this.service.getBySlug(slug).get().getTags());
+        return post;
+    }
+
+    @Test
+    void testUpdateChangesThePostInPlaceInsteadOfInsertingACopy() throws Exception {
+        seedFeed();
+        int rows = this.posts.rows().size();
+        Post post = edited("old");
+        post.setTitle("Renamed");
+        post.setSlug("renamed");
+        post.setContent("New content");
+        post.setCategory(this.life);
+        post.setUserLogin("boris");
+
+        this.service.update(post);
+
+        assertEquals(rows, this.posts.rows().size());
+        PostEntity stored = this.posts.find(post.getId()).get();
+        assertEquals("Renamed", stored.getTitle());
+        assertEquals("renamed", stored.getSlug());
+        assertEquals("New content", stored.getContent());
+        assertEquals(this.life.getId(), stored.getCategoryId());
+        // the author and the dates of creation and publication are kept
+        assertEquals(this.anna.getId(), stored.getUserId());
+        assertEquals(Timestamp.valueOf("2026-01-01 10:00:00"), stored.getCreatedAt());
+        assertEquals(Timestamp.valueOf("2026-01-02 10:00:00"), stored.getPublishedAt());
+        assertNotNull(stored.getUpdatedAt());
+        assertFalse(this.posts.getBySlug("old").isPresent());
+    }
+
+    @Test
+    void testUpdateReplacesTheTags() throws Exception {
+        seedFeed();
+        Post post = edited("newest");
+        post.setTags(Arrays.asList("jdbc", "pools"));
+
+        this.service.update(post);
+
+        assertEquals(Arrays.asList("jdbc", "pools"), this.service.getBySlug("newest").get().getTags());
+        long java = this.tags.getByTitle("java").get().getId();
+        assertEquals(Arrays.asList("old", "anna-draft"), this.posts.rows().stream()
+                .filter(p -> this.tags.isLinked(java, p.getId())).map(PostEntity::getSlug).collect(Collectors.toList()));
+        assertEquals(1, this.transactions.calls());
+    }
+
+    @Test
+    void testPublishingADraftDatesItAndUnpublishingClearsTheDate() throws Exception {
+        seedFeed();
+        Post draft = edited("anna-draft");
+        draft.setPublished(true);
+
+        this.service.update(draft);
+
+        PostEntity published = this.posts.getBySlug("anna-draft").get();
+        assertTrue(published.isPublished());
+        assertNotNull(published.getPublishedAt());
+        assertEquals("anna-draft", slugs(this.service.getLatestPost()).get(0));
+
+        Post back = edited("anna-draft");
+        back.setPublished(false);
+        this.service.update(back);
+
+        assertFalse(this.posts.getBySlug("anna-draft").get().isPublished());
+        assertNull(this.posts.getBySlug("anna-draft").get().getPublishedAt());
+    }
+
+    @Test
+    void testUpdateOfUnknownPostFails() throws Exception {
+        seedFeed();
+        Post post = edited("old");
+        post.setId(999);
+
+        assertThrows(PostServiceException.class, () -> this.service.update(post));
+    }
+
+    @Test
+    void testUpdateRejectsInvalidPost() throws Exception {
+        seedFeed();
+        Post noId = edited("old");
+        noId.setId(0);
+        Post noTitle = edited("old");
+        noTitle.setTitle("");
+
+        assertThrows(ValidationException.class, () -> this.service.update(null));
+        assertThrows(ValidationException.class, () -> this.service.update(noId));
+        assertThrows(ValidationException.class, () -> this.service.update(noTitle));
+        assertEquals("Title of old", this.posts.getBySlug("old").get().getTitle());
     }
 
 }

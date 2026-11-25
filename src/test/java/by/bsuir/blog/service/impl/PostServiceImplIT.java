@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.Timestamp;
 import java.util.Arrays;
 
 import org.junit.jupiter.api.AfterEach;
@@ -103,6 +104,40 @@ class PostServiceImplIT {
         assertEquals(postCount, this.db.count(COUNT_POSTS));
         assertEquals(tagCount, this.db.count(COUNT_TAGS));
         assertEquals(linkCount, this.db.count(COUNT_LINKS));
+    }
+
+    @Test
+    void testUpdateChangesTheStoredPostAndItsTags() throws Exception {
+        Post post = service().getBySlug("599503").get();
+        post.setTitle("C# and .NET reading list");
+        post.setCategory(this.categories.getBySlug("admin").get());
+        post.setTags(Arrays.asList("C#", "Reading"));
+
+        service().update(post);
+
+        assertEquals(4, this.db.count(COUNT_POSTS));
+        Post stored = service().getBySlug("599503").get();
+        assertEquals("C# and .NET reading list", stored.getTitle());
+        assertEquals("admin", stored.getCategory().getSlug());
+        assertEquals("alexey", stored.getUserLogin());
+        assertEquals(Arrays.asList("C#", "Reading"), stored.getTags());
+        assertNotNull(stored.getUpdatedAt());
+        assertEquals(Timestamp.valueOf("2021-01-07 14:00:00"), stored.getPublishedAt());
+    }
+
+    @Test
+    void testUpdateThatFailsWhileLinkingTagsLeavesThePostAsItWas() throws Exception {
+        Post post = service().getBySlug("599503").get();
+        post.setTitle("C# and .NET reading list");
+        post.setTags(Arrays.asList("C#", "Reading"));
+        PostService failing = service(this.posts, Failing.on(TagRepository.class, this.tags, "addPostTag", 2));
+
+        assertThrows(PostServiceException.class, () -> failing.update(post));
+
+        Post stored = service().getBySlug("599503").get();
+        assertEquals("The most interesting C# / .NET blogs and websites", stored.getTitle());
+        assertEquals(Arrays.asList("C#", ".NET"), stored.getTags());
+        assertTrue(stored.getUpdatedAt() == null);
     }
 
 }

@@ -164,17 +164,55 @@ public class PostServiceImpl
         return Optional.of(post);
     }
 
+    /**
+     * Changes the stored post with the id of {@code post}: its title, slug, content, category,
+     * published flag and tags (the links are replaced; missing tags are created). The author and the
+     * creation date are kept. {@code updatedAt} becomes now; publishing a draft sets
+     * {@code publishedAt} to now, a published post keeps its date, and taking a post back to draft
+     * clears it, as drafts have none. Everything in one transaction.
+     *
+     * @throws PostServiceException if no post has that id, or the database fails
+     */
     @Override
     public void update(Post post) throws ValidationException, PostServiceException {
-        ValidationUtil.isPresented(post);
+        this.validate(post);
+        ValidationUtil.isZeroOrLess(post.getId());
+        List<String> tags = TagServiceImpl.validTitles(tagsOf(post));
 
-        PostEntity entity = this.convertToPostEntity(post);
-
+        Timestamp now = new Timestamp(Instant.now().toEpochMilli());
+        boolean found;
         try {
-            this.postRepository.add(entity);
+            found = this.transactions.inTransaction(() -> {
+                Optional<PostEntity> stored = this.postRepository.find(post.getId());
+                if (!stored.isPresent()) {
+                    return false;
+                }
+                // load, modify, save: the columns not named here keep the values just read
+                PostEntity entity = stored.get();
+                entity.setTitle(post.getTitle());
+                entity.setSlug(post.getSlug());
+                entity.setContent(post.getContent());
+                entity.setCategoryId(post.getCategory().getId());
+                if (!post.isPublished()) {
+                    entity.setPublishedAt(null);
+                } else if (!entity.isPublished() || entity.getPublishedAt() == null) {
+                    entity.setPublishedAt(now);
+                }
+                entity.setPublished(post.isPublished());
+                entity.setUpdatedAt(now);
+                this.postRepository.update(entity);
+
+                this.tagRepository.removePostTagByPostId(entity.getId());
+                TagServiceImpl.linkTags(this.tagRepository, entity.getId(), tags);
+                return true;
+            });
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
+        if (!found) {
+            throw new PostServiceException("no post with id " + post.getId());
+        }
+        post.setUpdatedAt(now);
     }
 
     /**
