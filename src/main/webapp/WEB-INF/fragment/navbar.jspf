@@ -1,84 +1,58 @@
-<div class="navbar">
-            <div class="base-content-width">
-                <ul>
-                    <li><a href="<c:url value=''>
-                                    <c:param name='action' value='latestPost' />
-                                </c:url>" class="nav-link" style="padding: 8px 14px 8px 0;"><fmt:message key="blog.feed" /></a></li>
-                    <%-- the categories from the database (NavigationMenu, request attribute navCategories),
-                         each named by its blog.category.<slug> key if the bundles have one, else by
-                         its stored title --%>
-                    <c:forEach items="${navCategories}" var="navCategory">
-                        <li><a href="<c:url value=''>
-                                        <c:param name='action' value='relatedPost' />
-                                        <c:param name='category' value='${navCategory.slug}' />
-                                </c:url>" class="nav-link"><format:category category="${navCategory}" /></a>
+<%-- The navbar of every templated page. On a narrow screen its items are behind the "Menu" disclosure
+     (main.css hides .nav-items while the <details> is closed, with :has(); a browser without :has()
+     shows them wrapped); on a wide screen the disclosure is hidden and the items are one or two rows.
+     The current page's link is marked with aria-current. --%>
+<c:set var="navAction" value="${fn:toLowerCase(param.action)}" />
+<nav class="site-nav" aria-label="<fmt:message key='blog.mainnav' />">
+    <div class="container nav-bar">
+        <details class="nav-toggle">
+            <summary class="nav-toggle-button"><fmt:message key="blog.menu" /></summary>
+        </details>
+        <div class="nav-items">
+            <ul class="nav-list">
+                <li><a href="<c:url value=''><c:param name='action' value='latestPost' /></c:url>" class="nav-link" ${empty navAction or navAction == 'latestpost' ? 'aria-current="page"' : ''}><fmt:message key="blog.feed" /></a></li>
+                <%-- the categories from the database (NavigationMenu, request attribute navCategories),
+                     each named by its blog.category.<slug> key if the bundles have one, else by
+                     its stored title --%>
+                <c:forEach items="${navCategories}" var="navCategory">
+                    <li><a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='category' value='${navCategory.slug}' /></c:url>" class="nav-link" ${navAction == 'relatedpost' and param.category == navCategory.slug ? 'aria-current="page"' : ''}><format:category category="${navCategory}" /></a></li>
+                </c:forEach>
+                <li><a href="<c:url value=''><c:param name='action' value='tags' /></c:url>" class="nav-link" ${navAction == 'tags' ? 'aria-current="page"' : ''}><fmt:message key="blog.tags" /></a></li>
+            </ul>
+            <%-- search (GET, so the results have an address); SearchAction reads q --%>
+            <form class="nav-search" action="<c:url value='/controller' />" method="get" role="search">
+                <input type="hidden" name="action" value="search">
+                <label for="nav-search-text" class="visually-hidden"><fmt:message key="blog.search" /></label>
+                <input type="search" id="nav-search-text" name="q" maxlength="100" value="<c:out value='${navAction == "search" ? param.q : ""}' />"
+                       placeholder="<fmt:message key='blog.searchplaceholder' />">
+                <button type="submit" class="button button-secondary"><fmt:message key="blog.search" /></button>
+            </form>
+            <ul class="nav-list nav-account">
+                <c:choose>
+                    <c:when test="${not empty account}">
+                        <%-- only writers and admins may write posts (the access rule of writePost) --%>
+                        <c:if test="${account.writer}">
+                            <li><a href="<c:url value=''><c:param name='action' value='writePost' /></c:url>" class="nav-link" ${navAction == 'writepost' ? 'aria-current="page"' : ''}><fmt:message key="blog.wpost" /></a></li>
+                        </c:if>
+                        <c:if test="${account.admin}">
+                            <li><a href="<c:url value=''><c:param name='action' value='adminUsers' /></c:url>" class="nav-link" ${fn:startsWith(navAction, 'admin') ? 'aria-current="page"' : ''}><fmt:message key="blog.admin" /></a></li>
+                        </c:if>
+                        <li><a href="<c:url value=''><c:param name='action' value='settings' /></c:url>" class="nav-link" ${navAction == 'settings' ? 'aria-current="page"' : ''}><fmt:message key="blog.profsettings" /></a></li>
+                        <li><a href="<c:url value=''><c:param name='action' value='userHome' /></c:url>" class="nav-link nav-user" ${navAction == 'userhome' ? 'aria-current="page"' : ''}><c:out value="${account.login}" /></a></li>
+                        <li>
+                            <%-- a form, not a link: logging out changes state, so it is a POST --%>
+                            <form class="nav-form" action="<c:url value=''><c:param name='action' value='logout' /></c:url>" method="post">
+                                <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                                <button type="submit" class="nav-link nav-button"><fmt:message key="blog.logout" /></button>
+                            </form>
                         </li>
-                    </c:forEach>
-                    <li><a href="<c:url value=''>
-                                    <c:param name='action' value='tags' />
-                                </c:url>" class="nav-link"><fmt:message key="blog.tags" /></a></li>
-                    <%-- search (GET, so the results have an address); SearchAction reads q --%>
-                    <li class="nav-search">
-                        <form class="nav-search-form" action="<c:url value='/controller' />" method="get" role="search">
-                            <input type="hidden" name="action" value="search">
-                            <input type="search" name="q" maxlength="100" value="<c:out value='${param.action == "search" ? param.q : ""}' />"
-                                   placeholder="<fmt:message key='blog.searchplaceholder' />" aria-label="<fmt:message key='blog.search' />">
-                            <button type="submit" class="nav-link"><fmt:message key="blog.search" /></button>
-                        </form>
-                    </li>
-                    <c:choose>
-                        <c:when test="${not empty account}">
-                            <li style="float: right;" >
-                                <a href="<c:url value=''>
-                                            <c:param name='action' value='userHome' />
-                                        </c:url>" class="nav-link" style="padding-right:0;"><c:out value="${account.login}" /></a>
-                            </li>
-                            <li style="float:right;" >
-                                <%-- a form, not a link: logging out changes state, so it is a POST --%>
-                                <form class="nav-form" action="<c:url value=''>
-                                            <c:param name='action' value='logout' />
-                                        </c:url>" method="post">
-                                    <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
-                                    <button type="submit" class="nav-link"><fmt:message key="blog.logout" /></button>
-                                </form>
-                            </li>
-                            <li style="float:right;" >
-                                <a href="<c:url value=''>
-                                            <c:param name='action' value='settings' />
-                                        </c:url>" class="nav-link"><fmt:message key="blog.profsettings" /></a>
-                            </li>
-                            <c:if test="${account.admin}">
-                            <li style="float:right;" >
-                                <a href="<c:url value=''>
-                                            <c:param name='action' value='adminUsers' />
-                                        </c:url>" class="nav-link"><fmt:message key="blog.admin" /></a>
-                            </li>
-                            </c:if>
-                            <%-- only writers and admins may write posts (the access rule of writePost) --%>
-                            <c:if test="${account.writer}">
-                            <li style="float:right;" >
-                                <a href="<c:url value=''>
-                                            <c:param name='action' value='writePost' />
-                                        </c:url>" class="nav-link"><fmt:message key="blog.wpost" /></a>
-                            </li>
-                            </c:if>
-                        </c:when>
-                        <c:otherwise>
-                            <li style="float: right;" >
-                                <a href="<c:url value=''>
-                                            <c:param name='action' value='login' />
-                                             </c:url>" class="nav-link" style="padding-right:0;">
-                                        <fmt:message key="blog.login" />
-                                </a>
-                            </li>
-                            <li style="float: right;" >
-                                <a href="<c:url value=''>
-                                            <c:param name='action' value='signUp' />
-                                        </c:url>" class="nav-link"><fmt:message key="blog.signup" />
-                                </a>
-                            </li>
-                        </c:otherwise>
-                    </c:choose>
-                </ul>
-            </div>
-</div>
+                    </c:when>
+                    <c:otherwise>
+                        <li><a href="<c:url value=''><c:param name='action' value='signUp' /></c:url>" class="nav-link"><fmt:message key="blog.signup" /></a></li>
+                        <li><a href="<c:url value=''><c:param name='action' value='login' /></c:url>" class="nav-link"><fmt:message key="blog.login" /></a></li>
+                    </c:otherwise>
+                </c:choose>
+            </ul>
+        </div>
+    </div>
+</nav>

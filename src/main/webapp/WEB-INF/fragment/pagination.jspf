@@ -4,7 +4,7 @@
      on one page. --%>
 <c:set var="shownPage" value="${not empty listPage ? listPage : postPage}" />
 <c:if test="${not empty shownPage and shownPage.count > 1}">
-    <nav class="pagination">
+    <nav class="pagination" aria-label="<fmt:message key='blog.pagination' />">
         <c:if test="${shownPage.newer}">
             <a href="<c:out value='${blog:pageUrl(pageContext.request, shownPage.number - 1)}' />" class="pagination-link" rel="prev"><c:choose><c:when test="${not empty listPage}"><fmt:message key="blog.previouspage" /></c:when><c:otherwise><fmt:message key="blog.newer" /></c:otherwise></c:choose></a>
         </c:if>

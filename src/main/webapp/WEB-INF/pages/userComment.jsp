@@ -1,25 +1,27 @@
 <%-- The "Comments" tab of a user page. Request attributes: user, and posts: the posts the user
      commented on (drafts only for a viewer who may open them), each once, with only that user's
      comments in post.comments. --%>
-<template:base htmlTitle="${user.login}">
+<fmt:message key="blog.comments" var="tabName" />
+<fmt:message key="blog.usertab" var="userTitle"><fmt:param value="${user.login}" /><fmt:param value="${tabName}" /></fmt:message>
+<template:base htmlTitle="${userTitle}">
     <%@ include file="/WEB-INF/fragment/userDetail.jspf" %>
-        <div class="content-top">
+        <div class="user-comments">
             <c:if test="${empty posts}">
-                <p><fmt:message key="blog.nousercomments" /></p>
+                <p class="empty-state"><fmt:message key="blog.nousercomments" /></p>
             </c:if>
             <c:forEach items="${posts}" var="post">
                 <c:url var="postUrl" value=''>
                     <c:param name='action' value='postDetail' />
                     <c:param name='postSlug' value='${post.slug}' />
                 </c:url>
-                <div class="comment-post">
+                <article class="comment-post card">
                     <div class="post-content-title">
-                        <h3 class="post-title">
+                        <h2 class="post-title">
                             <a href="<c:out value='${postUrl}' />" class="post-title-link"><c:out value="${post.title}" /></a>
                             <c:if test="${not post.published}">
                                 <span class="post-draft"><fmt:message key="blog.draft" /></span>
                             </c:if>
-                        </h3>
+                        </h2>
                         <div class="meta-info">
                             <fmt:message key="blog.postby" />${' '}
                             <a href="<c:url value=''>
@@ -40,7 +42,7 @@
                             </div>
                         </div>
                     </c:forEach>
-                </div>
+                </article>
             </c:forEach>
         </div>
 </template:base>

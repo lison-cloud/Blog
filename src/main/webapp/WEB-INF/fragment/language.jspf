@@ -1,15 +1,10 @@
-<div class="dropdown-language">
-                                <span class="language">
-                                    <fmt:message key="blog.language" />
-                                </span>
-                                <div class="dropdown-content">
-                                    <a href="<c:url value=''><c:param name='language' value='en' /></c:url>"
-                                        class="dropdown-link">
-                                        <fmt:message key="blog.en" />
-                                    </a>
-                                    <a href="<c:url value=''><c:param name='language' value='ru' /></c:url>"
-                                        class="dropdown-link">
-                                        <fmt:message key="blog.ru" />
-                                    </a>
-                                </div>
-                            </div>
+<%-- The language menu: a disclosure (<details>), so it opens with a click, a tap, Enter or Space and
+     needs no script. Each link switches the session's language (LocaleFilter) and comes back to the
+     last page shown; the current language is marked. --%>
+<details class="language-menu">
+    <summary class="language-toggle"><fmt:message key="blog.language" /></summary>
+    <ul class="language-list">
+        <li><a href="<c:url value=''><c:param name='language' value='en' /></c:url>" class="language-link" ${pageLang == 'en' ? 'aria-current="true"' : ''}><fmt:message key="blog.en" /></a></li>
+        <li><a href="<c:url value=''><c:param name='language' value='ru' /></c:url>" class="language-link" ${pageLang == 'ru' ? 'aria-current="true"' : ''}><fmt:message key="blog.ru" /></a></li>
+    </ul>
+</details>

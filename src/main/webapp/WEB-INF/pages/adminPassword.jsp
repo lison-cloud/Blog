@@ -4,7 +4,7 @@
 <template:base htmlTitle="${resetTitle}">
     <div class="admin">
         <%@ include file="/WEB-INF/fragment/adminNav.jspf" %>
-        <h2 class="post-title"><c:out value="${resetTitle}" /></h2>
+        <h1 class="page-title"><c:out value="${resetTitle}" /></h1>
         <p><fmt:message key="blog.admin.passwordreset"><fmt:param><c:out value="${resetLogin}" /></fmt:param></fmt:message></p>
         <div class="temporary-password"><c:out value="${temporaryPassword}" /></div>
         <p><fmt:message key="blog.admin.passwordonce" /></p>

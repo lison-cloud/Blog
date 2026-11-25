@@ -5,8 +5,9 @@
 <template:base htmlTitle="${adminTitle}">
     <div class="admin">
         <%@ include file="/WEB-INF/fragment/adminNav.jspf" %>
-        <h2 class="post-title"><c:out value="${adminTitle}" /></h2>
+        <h1 class="page-title"><c:out value="${adminTitle}" /></h1>
         <%@ include file="/WEB-INF/fragment/notice.jspf" %>
+        <div class="table-scroll" role="region" aria-label="<c:out value='${adminTitle}' />" tabindex="0">
         <table class="admin-table">
             <thead>
                 <tr>
@@ -16,7 +17,7 @@
                     <th><fmt:message key="blog.admin.registered" /></th>
                     <th><fmt:message key="blog.posts" /></th>
                     <th><fmt:message key="blog.comments" /></th>
-                    <th></th>
+                    <th><span class="visually-hidden"><fmt:message key="blog.admin.actions" /></span></th>
                 </tr>
             </thead>
             <tbody>
@@ -41,7 +42,7 @@
                                             <option value="writer" ${listed.role == 'writer' ? 'selected' : ''}><fmt:message key="blog.role.writer" /></option>
                                             <option value="admin" ${listed.role == 'admin' ? 'selected' : ''}><fmt:message key="blog.role.admin" /></option>
                                         </select>
-                                        <input type="submit" value="<fmt:message key='blog.admin.changerole' />">
+                                        <button type="submit" class="button button-small"><fmt:message key='blog.admin.changerole' /></button>
                                     </form>
                                 </c:otherwise>
                             </c:choose>
@@ -55,14 +56,14 @@
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
                                     <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
-                                    <input type="submit" value="<fmt:message key='blog.admin.resetpassword' />">
+                                    <button type="submit" class="button button-small"><fmt:message key='blog.admin.resetpassword' /></button>
                                 </form>
                                 <%-- offered for everyone: for a user with content the refusal explains what to do --%>
                                 <form action="<c:url value=''><c:param name='action' value='deleteUser' /></c:url>" method="post">
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
                                     <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
-                                    <input type="submit" value="<fmt:message key='blog.delete' />">
+                                    <button type="submit" class="button button-small"><fmt:message key='blog.delete' /></button>
                                 </form>
                             </c:if>
                         </td>
@@ -70,6 +71,7 @@
                 </c:forEach>
             </tbody>
         </table>
+        </div>
         <%@ include file="/WEB-INF/fragment/pagination.jspf" %>
     </div>
 </template:base>
