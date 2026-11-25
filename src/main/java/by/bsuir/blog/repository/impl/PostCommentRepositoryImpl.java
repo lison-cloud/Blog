@@ -75,4 +75,13 @@ public class PostCommentRepositoryImpl
                 }
         }
 
+        @Override
+        public void removeByPostId(Object postId) throws PostCommentRepositoryException {
+                try {
+                        this.entityManager.createQuery("DELETE FROM post_comment WHERE pc_p_id=?;", postId);
+                } catch (MapperException e) {
+                        throw new PostCommentRepositoryException(e);
+                }
+        }
+
 }

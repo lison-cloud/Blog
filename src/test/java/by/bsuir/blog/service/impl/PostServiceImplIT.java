@@ -16,6 +16,7 @@ import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.Failing;
 import by.bsuir.blog.repository.IntegrationDatabase;
+import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
@@ -38,6 +39,7 @@ class PostServiceImplIT {
     private PostRepository posts;
     private TagRepository tags;
     private CategoryRepository categories;
+    private PostCommentRepository comments;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -45,6 +47,7 @@ class PostServiceImplIT {
         this.posts = new PostRepositoryImpl(this.db.entityManager(), this.db.metadata());
         this.tags = new TagRepositoryImpl(this.db.entityManager(), this.db.metadata());
         this.categories = new CategoryRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        this.comments = new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata());
     }
 
     @AfterEach
@@ -54,9 +57,7 @@ class PostServiceImplIT {
 
     private PostService service(PostRepository posts, TagRepository tags) {
         return new PostServiceImpl(posts, new UserRepositoryImpl(this.db.entityManager(), this.db.metadata()),
-                this.categories, tags,
-                new PostCommentServiceImpl(posts,
-                        new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata())),
+                this.categories, tags, this.comments, new PostCommentServiceImpl(posts, this.comments),
                 new TransactionsImpl(this.db.entityManagerFactory().transactionManager()));
     }
 
@@ -138,6 +139,31 @@ class PostServiceImplIT {
         assertEquals("The most interesting C# / .NET blogs and websites", stored.getTitle());
         assertEquals(Arrays.asList("C#", ".NET"), stored.getTags());
         assertTrue(stored.getUpdatedAt() == null);
+    }
+
+    @Test
+    void testDeleteRemovesThePostWithItsCommentsAndTagLinks() throws Exception {
+        long tagCount = this.db.count(COUNT_TAGS);
+
+        service().delete(3);
+
+        assertEquals(3, this.db.count(COUNT_POSTS));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_p_id = 3"));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_p_id = 3"));
+        assertEquals(tagCount, this.db.count(COUNT_TAGS));
+        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment"));
+        assertEquals(5, this.db.count(COUNT_LINKS));
+    }
+
+    @Test
+    void testDeleteThatFailsAtThePostRowKeepsItsCommentsAndTags() throws Exception {
+        PostService failing = service(Failing.on(PostRepository.class, this.posts, "removeById", 1), this.tags);
+
+        assertThrows(PostServiceException.class, () -> failing.delete(3));
+
+        assertEquals(4, this.db.count(COUNT_POSTS));
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_p_id = 3"));
+        assertEquals(3, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_p_id = 3"));
     }
 
 }

@@ -14,6 +14,9 @@ public interface PostCommentRepository
 
     List<PostCommentEntity> getByPostIdAndUserLogin(Object postId, String login) throws PostCommentRepositoryException;
 
+    /** Removes every comment on the post */
+    void removeByPostId(Object postId) throws PostCommentRepositoryException;
+
     /** Changes the author login of every comment by {@code oldLogin}, which names its author by login */
     void updateUserLogin(String oldLogin, String newLogin) throws PostCommentRepositoryException;
 

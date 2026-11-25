@@ -40,6 +40,11 @@ public abstract class FakeBaseRepository<T extends Serializable>
         return row;
     }
 
+    /** Removes the row with this id, if there is one */
+    protected void delete(long id) {
+        this.rows.remove(id);
+    }
+
     /** Every row, in id order */
     public List<T> rows() {
         return new ArrayList<>(this.rows.values());

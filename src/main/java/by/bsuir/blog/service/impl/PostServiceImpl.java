@@ -12,6 +12,7 @@ import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.CategoryRepository;
+import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.Transactions;
@@ -33,6 +34,7 @@ public class PostServiceImpl
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final TagRepository tagRepository;
+    private final PostCommentRepository postCommentRepository;
 
     private final PostCommentService postCommentService;
     private final Transactions transactions;
@@ -43,11 +45,13 @@ public class PostServiceImpl
      */
     public PostServiceImpl(PostRepository postRepository, UserRepository userRepository,
             CategoryRepository categoryRepository, TagRepository tagRepository,
-            PostCommentService postCommentService, Transactions transactions) {
+            PostCommentRepository postCommentRepository, PostCommentService postCommentService,
+            Transactions transactions) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
         this.tagRepository = tagRepository;
+        this.postCommentRepository = postCommentRepository;
         this.postCommentService = postCommentService;
         this.transactions = transactions;
     }
@@ -256,11 +260,21 @@ public class PostServiceImpl
         return post.getTags() == null ? Collections.<String>emptyList() : post.getTags();
     }
 
+    /**
+     * Deletes the post with its comments and its tag links (the tags themselves stay), in one
+     * transaction. Deleting a post that does not exist does nothing.
+     */
     @Override
     public void delete(long postId) throws ValidationException, PostServiceException {
         ValidationUtil.isZeroOrLess(postId);
         try {
-            this.postRepository.removeById(postId);
+            this.transactions.inTransaction(() -> {
+                // post_comment and post_tag refer to the post, so they go first
+                this.postCommentRepository.removeByPostId(postId);
+                this.tagRepository.removePostTagByPostId(postId);
+                this.postRepository.removeById(postId);
+                return null;
+            });
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }

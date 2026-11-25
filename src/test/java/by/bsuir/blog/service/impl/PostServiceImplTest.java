@@ -41,7 +41,7 @@ class PostServiceImplTest {
     private final FakeTransactions transactions = new FakeTransactions();
 
     private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
-            new PostCommentServiceImpl(this.posts, this.comments), this.transactions);
+            this.comments, new PostCommentServiceImpl(this.posts, this.comments), this.transactions);
 
     private final UserEntity anna = user("anna");
     private final UserEntity boris = user("boris");
@@ -417,6 +417,26 @@ class PostServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.update(noId));
         assertThrows(ValidationException.class, () -> this.service.update(noTitle));
         assertEquals("Title of old", this.posts.getBySlug("old").get().getTitle());
+    }
+
+    @Test
+    void testDeleteRemovesThePostItsCommentsAndItsTagLinksButNotTheTags() throws Exception {
+        seedFeed();
+        PostEntity newest = this.posts.getBySlug("newest").get();
+        PostEntity old = this.posts.getBySlug("old").get();
+        comment(newest, this.anna, "on newest");
+        comment(old, this.anna, "on old");
+        long java = this.tags.getByTitle("java").get().getId();
+
+        this.service.delete(newest.getId());
+
+        assertFalse(this.posts.find(newest.getId()).isPresent());
+        assertTrue(this.comments.getByPostId(newest.getId()).isEmpty());
+        assertTrue(this.tags.getByPostId(newest.getId()).isEmpty());
+        assertEquals(1, this.comments.rows().size());
+        assertTrue(this.tags.isLinked(java, old.getId()));
+        assertTrue(this.tags.find(java).isPresent());
+        assertEquals(1, this.transactions.calls());
     }
 
 }

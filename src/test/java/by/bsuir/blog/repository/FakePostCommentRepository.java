@@ -45,4 +45,10 @@ public final class FakePostCommentRepository
         }
     }
 
+    @Override
+    public void removeByPostId(Object postId) throws PostCommentRepositoryException {
+        long post = ((Number) postId).longValue();
+        rows().stream().filter(c -> c.getPostId() == post).forEach(c -> delete(c.getId()));
+    }
+
 }

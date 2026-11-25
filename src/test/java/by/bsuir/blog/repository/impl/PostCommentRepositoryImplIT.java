@@ -108,4 +108,23 @@ class PostCommentRepositoryImplIT {
         assertEquals(2, this.comments.getAll().size());
     }
 
+    @Test
+    void testRemoveByPostIdDeletesThatPostsCommentsOnly() throws Exception {
+        this.comments.add(comment(1, "writer", "Second on post 1"));
+
+        this.comments.removeByPostId(1);
+
+        assertTrue(this.comments.getByPostId(1).isEmpty());
+        assertEquals(2, this.comments.getAll().size());
+    }
+
+    @Test
+    void testUpdateUserLoginRenamesTheAuthorOfEveryComment() throws Exception {
+        this.comments.updateUserLogin("Andrey2008", "Andrey");
+
+        assertEquals(2, this.comments.getByUserLogin("Andrey").size());
+        assertTrue(this.comments.getByUserLogin("Andrey2008").isEmpty());
+        assertEquals("writer", this.comments.find(3).get().getUserLogin());
+    }
+
 }
