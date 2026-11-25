@@ -9,4 +9,7 @@ public interface CategoryRepository
     extends BaseRepository<Category> {
     
     Optional<Category> getBySlug(String slug) throws CategoryRepositoryException;
+
+    /** The category with this title, compared without case; c_title is not unique, so the first one */
+    Optional<Category> getByTitle(String title) throws CategoryRepositoryException;
 }

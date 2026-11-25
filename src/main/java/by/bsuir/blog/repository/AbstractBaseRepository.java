@@ -12,6 +12,7 @@ import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
+import by.bsuir.blog.repository.exception.RowInUseException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
 public abstract class AbstractBaseRepository<T extends Serializable>
@@ -19,6 +20,8 @@ public abstract class AbstractBaseRepository<T extends Serializable>
 
     /** MySQL's ER_DUP_ENTRY: "Duplicate entry ... for key ..." */
     private static final int MYSQL_DUPLICATE_ENTRY = 1062;
+    /** MySQL's ER_ROW_IS_REFERENCED_2: "Cannot delete or update a parent row: a foreign key constraint fails" */
+    private static final int MYSQL_ROW_IS_REFERENCED = 1451;
 
     protected final EntityManager entityManager;
 
@@ -73,12 +76,13 @@ public abstract class AbstractBaseRepository<T extends Serializable>
         return Optional.ofNullable(t);
     }
 
+    /** @throws RowInUseException if other rows refer to the row through a foreign key */
     @Override
     public void removeById(Object id) throws RepositoryException {
         try {
             this.entityManager.remove(this.table, id);
         } catch (MapperException e) {
-            throw new RepositoryException(e);
+            throw translate(e);
         }
     }
 
@@ -92,11 +96,17 @@ public abstract class AbstractBaseRepository<T extends Serializable>
         }
     }
 
-    /** A {@link DuplicateKeyException} if the statement broke a unique key, else a RepositoryException */
+    /**
+     * A {@link DuplicateKeyException} if the statement broke a unique key, a {@link RowInUseException}
+     * if it tried to delete a row that others refer to, else a RepositoryException
+     */
     protected static RepositoryException translate(MapperException e) {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException && ((SQLException) cause).getErrorCode() == MYSQL_DUPLICATE_ENTRY) {
                 return new DuplicateKeyException(cause.getMessage(), e);
+            }
+            if (cause instanceof SQLException && ((SQLException) cause).getErrorCode() == MYSQL_ROW_IS_REFERENCED) {
+                return new RowInUseException(cause.getMessage(), e);
             }
         }
         return new RepositoryException(e);

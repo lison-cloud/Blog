@@ -17,7 +17,11 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
+import by.bsuir.blog.action.impl.AdminCategoriesAction;
 import by.bsuir.blog.action.impl.AdminUsersAction;
+import by.bsuir.blog.action.impl.CreateCategoryAction;
+import by.bsuir.blog.action.impl.DeleteCategoryAction;
+import by.bsuir.blog.action.impl.RenameCategoryAction;
 import by.bsuir.blog.action.impl.ChangePasswordAction;
 import by.bsuir.blog.action.impl.ChangeRoleAction;
 import by.bsuir.blog.action.impl.DefaultAction;
@@ -173,6 +177,10 @@ public final class CompositionRoot {
         register(actions, "adminusers", get(ADMIN), new AdminUsersAction(userService));
         register(actions, "changerole", post(ADMIN), new ChangeRoleAction(userService));
         register(actions, "deleteuser", post(ADMIN), new DeleteUserAction(userService));
+        register(actions, "admincategories", get(ADMIN), new AdminCategoriesAction(categoryService));
+        register(actions, "createcategory", post(ADMIN), new CreateCategoryAction(categoryService));
+        register(actions, "renamecategory", post(ADMIN), new RenameCategoryAction(categoryService));
+        register(actions, "deletecategory", post(ADMIN), new DeleteCategoryAction(categoryService));
         register(actions, "resetpassword", post(ADMIN),
                 new ResetPasswordAction(userService, new PasswordGenerator(new SecureRandom())));
 

@@ -32,6 +32,10 @@ public interface Action {
     String COMMENT_ID = "commentId";
     /** The id of the user an admin action is about */
     String USER_ID = "userId";
+    /** The id of the category or tag an admin action is about */
+    String ITEM_ID = "id";
+    /** The new title of a category or tag (admin area) */
+    String TITLE_PARAM = "title";
     /** The role an admin gives a user: user, writer or admin */
     String ROLE_PARAM = "role";
     /** The page to come back to after logging in, on the log-in link (checked by {@code AccessControl.safeTarget}) */

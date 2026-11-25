@@ -12,8 +12,15 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.repository.FakeCategoryRepository;
+import by.bsuir.blog.repository.FakePostCommentRepository;
+import by.bsuir.blog.repository.FakePostRepository;
+import by.bsuir.blog.repository.FakeTagRepository;
+import by.bsuir.blog.repository.FakeUserRepository;
 import by.bsuir.blog.service.CategoryService;
+import by.bsuir.blog.service.exception.CategoryInUseException;
+import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 class CategoryServiceImplTest {
@@ -138,6 +145,67 @@ class CategoryServiceImplTest {
 
         assertEquals(Arrays.asList("a", "b"), all.stream().map(Category::getSlug).collect(Collectors.toList()));
         assertThrows(UnsupportedOperationException.class, () -> all.add(category("C", "c")));
+    }
+
+    // administration (U9)
+
+    @Test
+    void testCreateMakesTheSlugFromTheTitleAndNumbersItWhileTaken() throws Exception {
+        this.categories.insert(category("Old news", "novosti"));
+
+        Category created = this.service.create("  Новости  ");
+        Category again = this.service.create("Новости!");
+        Category symbols = this.service.create("!!!");
+
+        assertEquals("Новости", created.getTitle());
+        assertEquals("novosti-2", created.getSlug());
+        assertEquals("novosti-3", again.getSlug());
+        assertEquals("category", symbols.getSlug());
+        assertTrue(this.service.getBySlug("novosti-2").isPresent());
+    }
+
+    @Test
+    void testCreateRefusesATakenOrInvalidTitle() throws Exception {
+        this.service.create("Java");
+
+        assertThrows(TitleTakenException.class, () -> this.service.create("JAVA"));
+        assertThrows(ValidationException.class, () -> this.service.create("  "));
+        assertThrows(ValidationException.class, () -> this.service.create(null));
+        assertThrows(ValidationException.class, () -> this.service.create(new String(new char[76]).replace('\0', 'x')));
+        assertEquals(1, this.categories.rows().size());
+    }
+
+    @Test
+    void testRenameKeepsTheSlugAndRefusesATakenTitle() throws Exception {
+        Category java = this.service.create("Java");
+        this.service.create("Life");
+
+        assertTrue(this.service.rename(java.getId(), "Java и JVM"));
+        assertEquals("Java и JVM", this.service.get(java.getId()).get().getTitle());
+        assertEquals("java", this.service.get(java.getId()).get().getSlug());
+        assertEquals("Java и JVM", this.service.getAll().get(0).getTitle(), "the cache sees the new title");
+
+        assertThrows(TitleTakenException.class, () -> this.service.rename(java.getId(), "life"));
+        assertTrue(this.service.rename(java.getId(), "JAVA и jvm"), "its own title in another case is free");
+        assertFalse(this.service.rename(999, "Other"));
+    }
+
+    @Test
+    void testDeletingACategoryThatPostsUseIsRefused() throws Exception {
+        FakePostRepository posts = new FakePostRepository(new FakeUserRepository(), this.categories,
+                new FakeTagRepository(), new FakePostCommentRepository());
+        Category java = this.service.create("Java");
+        Category empty = this.service.create("Empty");
+        PostEntity post = new PostEntity();
+        post.setCategoryId(java.getId());
+        posts.insert(post);
+
+        assertThrows(CategoryInUseException.class, () -> this.service.delete(java.getId()));
+        this.service.delete(empty.getId());
+
+        assertTrue(this.service.get(java.getId()).isPresent());
+        assertFalse(this.service.get(empty.getId()).isPresent());
+        assertEquals(1, this.service.getAll().size());
     }
 
 }

@@ -40,6 +40,14 @@ public final class SlugUtil {
 
     /** The slug for this title; never empty */
     public static String slugOf(String title) {
+        return slugOf(title, FALLBACK);
+    }
+
+    /**
+     * The slug for this title, or {@code fallback} if nothing in it can be spelt in ASCII (a category
+     * named "!!!" is "category", not "post")
+     */
+    public static String slugOf(String title, String fallback) {
         StringBuilder slug = new StringBuilder();
         // NFC, so that "й" and "ё" are one character each, as in the table
         String text = Normalizer.normalize(title == null ? "" : title, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
@@ -60,7 +68,7 @@ public final class SlugUtil {
             }
             slug.append(latin);
         }
-        return shorten(slug.toString());
+        return slug.length() == 0 ? fallback : shorten(slug.toString());
     }
 
     /**

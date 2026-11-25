@@ -12,9 +12,13 @@ import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
+import by.bsuir.blog.repository.exception.RowInUseException;
 import by.bsuir.blog.service.CategoryService;
+import by.bsuir.blog.service.exception.CategoryInUseException;
 import by.bsuir.blog.service.exception.CategoryServiceException;
+import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.service.util.SlugUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
 
 /**
@@ -113,10 +117,79 @@ public class CategoryServiceImpl
         ValidationUtil.isZeroOrLess(categoryId);
         try {
             this.categoryRepository.removeById(categoryId);
+        } catch (RowInUseException e) {
+            // the foreign key from post refuses it: no check before, so no post can slip in between
+            throw new CategoryInUseException("category " + categoryId + " is used by posts", e);
         } catch (RepositoryException e) {
             throw new CategoryServiceException(e);
         } finally {
             this.invalidate();
+        }
+    }
+
+    @Override
+    public Category create(String title) throws ValidationException, CategoryServiceException {
+        String trimmed = validTitle(title);
+        Category category = new Category();
+        category.setTitle(trimmed);
+        try {
+            this.checkTitleFree(trimmed, 0);
+            String base = SlugUtil.slugOf(trimmed, SLUG_FALLBACK);
+            String slug = base;
+            for (int n = 2; this.categoryRepository.getBySlug(slug).isPresent(); n++) {
+                slug = SlugUtil.withSuffix(base, n);
+            }
+            category.setSlug(slug);
+            category.setId(this.categoryRepository.add(category));
+        } catch (DuplicateKeyException e) {
+            // another admin took the slug between the lookup and the insert
+            throw new ValidationException("category slug is taken", e);
+        } catch (RepositoryException e) {
+            throw new CategoryServiceException(e);
+        } finally {
+            this.invalidate();
+        }
+        return category;
+    }
+
+    @Override
+    public boolean rename(long categoryId, String title) throws ValidationException, CategoryServiceException {
+        ValidationUtil.isZeroOrLess(categoryId);
+        String trimmed = validTitle(title);
+        try {
+            // load, modify, save: the slug stays
+            Optional<Category> stored = this.categoryRepository.find(categoryId);
+            if (!stored.isPresent()) {
+                return false;
+            }
+            this.checkTitleFree(trimmed, categoryId);
+            stored.get().setTitle(trimmed);
+            this.categoryRepository.update(stored.get());
+            return true;
+        } catch (RepositoryException e) {
+            throw new CategoryServiceException(e);
+        } finally {
+            this.invalidate();
+        }
+    }
+
+    /** The slug of a category whose title has nothing that can be spelt in ASCII */
+    private static final String SLUG_FALLBACK = "category";
+
+    private static String validTitle(String title) throws ValidationException {
+        ValidationUtil.isNotBlank(title);
+        String trimmed = title.trim();
+        if (trimmed.codePointCount(0, trimmed.length()) > MAX_TITLE_LENGTH) {
+            throw new ValidationException("category title longer than " + MAX_TITLE_LENGTH);
+        }
+        return trimmed;
+    }
+
+    /** Refuses a title another category than {@code ownId} (0 for none) has; MySQL compares without case */
+    private void checkTitleFree(String title, long ownId) throws TitleTakenException, RepositoryException {
+        Optional<Category> holder = this.categoryRepository.getByTitle(title);
+        if (holder.isPresent() && holder.get().getId() != ownId) {
+            throw new TitleTakenException("category title is taken");
         }
     }
 
