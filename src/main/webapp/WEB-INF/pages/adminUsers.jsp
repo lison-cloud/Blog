@@ -16,6 +16,7 @@
                     <th><fmt:message key="blog.admin.registered" /></th>
                     <th><fmt:message key="blog.posts" /></th>
                     <th><fmt:message key="blog.comments" /></th>
+                    <th></th>
                 </tr>
             </thead>
             <tbody>
@@ -48,6 +49,16 @@
                         <td><c:if test="${not empty listed.registeredAt}"><format:date value="${listed.registeredAt}" /></c:if></td>
                         <td><c:out value="${listed.posts}" /></td>
                         <td><c:out value="${listed.comments}" /></td>
+                        <td>
+                            <c:if test="${listed.id != account.id}">
+                                <form action="<c:url value=''><c:param name='action' value='resetPassword' /></c:url>" method="post">
+                                    <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                                    <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
+                                    <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
+                                    <input type="submit" value="<fmt:message key='blog.admin.resetpassword' />">
+                                </form>
+                            </c:if>
+                        </td>
                     </tr>
                 </c:forEach>
             </tbody>

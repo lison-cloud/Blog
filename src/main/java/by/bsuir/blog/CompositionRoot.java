@@ -8,6 +8,7 @@ import static by.bsuir.blog.security.AccessRule.get;
 import static by.bsuir.blog.security.AccessRule.getAndPost;
 import static by.bsuir.blog.security.AccessRule.post;
 
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
@@ -28,6 +29,7 @@ import by.bsuir.blog.action.impl.LogoutAction;
 import by.bsuir.blog.action.impl.PostDetailAction;
 import by.bsuir.blog.action.impl.RelatedPostAction;
 import by.bsuir.blog.action.impl.RssAction;
+import by.bsuir.blog.action.impl.ResetPasswordAction;
 import by.bsuir.blog.action.impl.SearchAction;
 import by.bsuir.blog.action.impl.SendCommentAction;
 import by.bsuir.blog.action.impl.SendPostAction;
@@ -76,6 +78,7 @@ import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
 import by.bsuir.blog.service.impl.TagServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
+import by.bsuir.blog.service.util.PasswordGenerator;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 import by.bsuir.blog.view.NavigationMenu;
 
@@ -168,6 +171,8 @@ public final class CompositionRoot {
         // the admin area
         register(actions, "adminusers", get(ADMIN), new AdminUsersAction(userService));
         register(actions, "changerole", post(ADMIN), new ChangeRoleAction(userService));
+        register(actions, "resetpassword", post(ADMIN),
+                new ResetPasswordAction(userService, new PasswordGenerator(new SecureRandom())));
 
         return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService),
                 new NavigationMenu(categoryService));
