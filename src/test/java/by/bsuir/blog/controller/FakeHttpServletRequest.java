@@ -68,6 +68,8 @@ public final class FakeHttpServletRequest {
                     return this.serverName;
                 case "getServerPort":
                     return this.serverPort;
+                case "getRequestURL":
+                    return new StringBuffer(this.scheme + "://" + this.serverName + ":" + this.serverPort + "/blog/controller");
                 case "getRequestURI":
                     return "/blog/controller";
                 case "getQueryString":

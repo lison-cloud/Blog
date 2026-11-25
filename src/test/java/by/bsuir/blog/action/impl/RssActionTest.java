@@ -2,6 +2,7 @@ package by.bsuir.blog.action.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
@@ -72,4 +73,14 @@ class RssActionTest {
         assertFalse(response.body().contains("<item>"), response.body());
     }
 
+
+    @Test
+    void testAFeedReaderWithoutASessionGetsEnglishAndNoSession() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get();
+
+        String xml = run(request).body();
+
+        assertTrue(xml.contains("<language>en</language>"), xml);
+        assertNull(request.session(), "the feed must not create a session");
+    }
 }

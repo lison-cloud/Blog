@@ -8,6 +8,7 @@ import java.util.ResourceBundle;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
@@ -43,7 +44,9 @@ public class RssAction
         } catch (PostServiceException e) {
             throw new ActionException("Can't get posts", e);
         }
-        String language = "ru".equals(request.getSession().getAttribute("lang")) ? "ru" : "en";
+        // a feed reader has no session, and the feed does not create one
+        HttpSession session = request.getSession(false);
+        String language = session != null && "ru".equals(session.getAttribute("lang")) ? "ru" : "en";
         ResourceBundle messages = ResourceBundle.getBundle("Blog-messages", new Locale(language));
         String xml = RssFeed.of(SiteUrl.base(request), messages.getString("blog.name"),
                 messages.getString("blog.rssdescription"), language,

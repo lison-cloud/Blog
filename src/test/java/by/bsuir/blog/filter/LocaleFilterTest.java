@@ -1,6 +1,7 @@
 package by.bsuir.blog.filter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
 
@@ -32,8 +33,9 @@ class LocaleFilterTest {
 
     @Test
     void testUnknownLanguageIsIgnored() throws Exception {
-        assertEquals("en", switchTo("de"));
-        assertEquals("en", switchTo("\"><script>"));
+        // nothing stored: the pages are in English when the session has no language
+        assertNull(switchTo("de"));
+        assertNull(switchTo("\"><script>"));
     }
     @Test
     void testFirstSwitchGoesHomeInsteadOfRedirectingToItself() throws Exception {
@@ -69,5 +71,60 @@ class LocaleFilterTest {
                 });
 
         assertEquals(LATEST, session.attribute("latest"));
+    }
+
+    @Test
+    void testAPlainGetCreatesNoSession() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "latestPost");
+
+        new LocaleFilter().doFilter(request.proxy(), new FakeHttpServletResponse().proxy(), (req, resp) -> {
+        });
+
+        assertNull(request.session(), "nothing to store, so no session");
+    }
+
+    @Test
+    void testTheRssFeedCreatesNoSession() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "rss");
+
+        new LocaleFilter().doFilter(request.proxy(), new FakeHttpServletResponse().proxy(), (req, resp) -> {
+        });
+
+        assertNull(request.session());
+    }
+
+    @Test
+    void testChoosingALanguageCreatesTheSession() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("language", "ru");
+        FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+        new LocaleFilter().doFilter(request.proxy(), response.proxy(), (req, resp) -> {
+            throw new AssertionError("a language switch redirects instead of going on");
+        });
+
+        assertEquals("ru", request.session().attribute("lang"));
+        assertEquals("/blog/controller", response.redirectedTo());
+    }
+
+    @Test
+    void testAPageThatOpenedASessionIsRememberedAsTheLatestPage() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "tags");
+
+        // the page needed a session, e.g. for the CSRF token of a form
+        new LocaleFilter().doFilter(request.proxy(), new FakeHttpServletResponse().proxy(),
+                (req, resp) -> ((javax.servlet.http.HttpServletRequest) req).getSession());
+
+        assertEquals("http://localhost:8080/blog/controller?action=tags", request.session().attribute("latest"));
+    }
+
+    @Test
+    void testAGetIsRememberedInAnExistingSession() throws Exception {
+        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+
+        new LocaleFilter().doFilter(FakeHttpServletRequest.get().param("action", "tags").session(session).proxy(),
+                new FakeHttpServletResponse().proxy(), (request, resp) -> {
+                });
+
+        assertEquals("http://localhost:8080/blog/controller?action=tags", session.attribute("latest"));
     }
 }
