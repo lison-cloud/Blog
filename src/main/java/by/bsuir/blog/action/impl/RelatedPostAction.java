@@ -7,8 +7,10 @@ import javax.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.TagService;
@@ -21,6 +23,12 @@ import by.bsuir.blog.service.exception.ValidationException;
  */
 public class RelatedPostAction
         implements Action {
+
+    /** The request attribute naming the listed category (a dto.Category) for main.jsp */
+    static final String LIST_CATEGORY = "listCategory";
+
+    /** The request attribute naming the listed tag (its stored title) for main.jsp */
+    static final String LIST_TAG = "listTag";
 
     private final PostService postService;
     private final CategoryService categoryService;
@@ -42,12 +50,17 @@ public class RelatedPostAction
         Optional<Page<Post>> page;
         try {
             if (categoryTitle == null || categoryTitle.length() == 0) {
-                if (!this.tagService.getByTitle(tagTitle).isPresent())
+                Optional<Tag> tag = this.tagService.getByTitle(tagTitle);
+                if (!tag.isPresent())
                     return Action.notFound(response);
+                // the page's heading and title
+                request.setAttribute(LIST_TAG, tag.get().getTitle());
                 page = this.postService.getTagPost(tagTitle, number);
             } else if (tagTitle == null || tagTitle.length() == 0) {
-                if (!this.categoryService.getBySlug(categoryTitle).isPresent())
+                Optional<Category> category = this.categoryService.getBySlug(categoryTitle);
+                if (!category.isPresent())
                     return Action.notFound(response);
+                request.setAttribute(LIST_CATEGORY, category.get());
                 page = this.postService.getCategoryPost(categoryTitle, number);
             } else {
                 return Action.notFound(response);
