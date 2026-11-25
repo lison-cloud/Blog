@@ -18,6 +18,8 @@ This document looks at the application as a product: what visitors and members c
 - **Judgement:** product opinion.
 - **On develop:** says what develop changed compared with main, where that matters.
 - **Phase 1** / **Phase 2** / **Phase 3** / **Phase 4 part 1** / **Phase 4 part 2** / **Phase 5 part 1:** says what those phases changed, with the commit.
+- **Phase 5 part 3:** the phone layout, accessibility and the self-hosted font (2026-11-25, 211df43..73269a3).
+- **Observed (phase 5 part 3, 2026-11-25):** seen in a headless Chromium (Playwright 1.65.1) with axe-core 4.14.1, recorded under phase 5 part 3 in `doc/plan.md`: 100 page views (12 pages, three kinds of visitor, two languages, 360×740 and 1280×800) screenshotted and checked.
 - **Observed (phase 5 part 1, 2026-11-25):** seen in the scripted run recorded under phase 5 in `doc/plan.md` (87 checks in English and Russian).
 - **Observed (phase 4, 2026-11-25):** seen in the runs recorded under phase 4's "Done when" in `doc/plan.md` (part 2: a scripted walk through every page in English and Russian).
 - **Tested on MySQL (phase 3):** shown by an integration test (`./mvnw clean verify -Pit`) on MySQL 8.4.13; **Observed after phase 3 (2026-11-25):** seen in the run of the application that phase 3 recorded in `doc/plan.md`.
@@ -34,6 +36,8 @@ This document looks at the application as a product: what visitors and members c
 | Absent | No trace in the code or the schema |
 
 ## 1. Summary
+
+**After phase 5 (2026-11-25).** Besides the minimum complete blog of phase 4, readers page through, search and subscribe (RSS) to posts written in Markdown and published now or later; members manage their profile, email, login and password; admins manage users, categories and tags. Part 3 made every page work on a 360-px phone (a "Menu" disclosure, a fluid column, nothing wider than the screen) and meet the basics of accessibility (one `<h1>`, landmarks, a skip link, a keyboard- and touch-friendly language menu, 4.5:1 contrast, underlined links, labelled fields with announced errors), with axe-core reporting no violation on the pages checked; the font is served by the application, so no page calls a third party. What follows is the state after phase 4, then after phase 3, kept for the record.
 
 **After phase 4 (2026-11-25).** The app is a minimum complete blog in English and Russian: visitors read, members comment, writers draft, publish, edit and delete their posts, and admins delete any post or comment; access is checked centrally, posts keep their paragraphs, dates are localised, drafts are private and no UI text is left untranslated. What follows is the state after phase 3, kept for the history; the rows of section 2 and the notes of section 3 carry the phase 4 changes.
 
@@ -103,7 +107,7 @@ The tables below describe the code after phase 2. Since e28a6a4 a fresh install 
 | View an author's profile | Partly working | `UserProfileAction.java:38-57`, `pages/userProfile.jsp:1-2`, `fragment/userDetail.jspf:1-24` | The card shows name and surname, `@login` and three tabs, and nothing else. The seeded accounts have names (e28a6a4), but nothing lets a user set one (see U7), so for users who signed up the name line is blank. **Phase 1:** an unknown login answers 404 (845b994); the admin and `Andrey2008` now have `user_info` rows (e28a6a4). **Phase 2:** a user without a `user_info` row gets a card without name details instead of an error (5d2ee8b). **Observed after phase 2:** on Connector/J 26.10.0 a user with no `user_info` row has working profile, posts and comments pages, and the admin's profile renders (review D2). |
 | View an author's posts | Working | `UserPostAction.java:46-75`, `pages/userPost.jsp` | **On develop:** visitors see only published posts (`PostRepositoryImpl.java:64-74`). **Phase 1:** newest first (`:69`, 20fdb02). **Phase 5 part 1:** paginated; the author's own list also holds their scheduled posts, marked (8424e22, 546e94b). |
 | View an author's comments | Working | `UserCommentAction`, `pages/userComment.jsp` | **On develop:** the post links work (review B3 fixed; observed). **Phase 1:** a user with no comments gets "No comments yet." (`userComment.jsp:4-6`, 845b994). A post is still listed once per comment (review F2), which became reachable when e28a6a4 allowed several comments per user (3.4). **Phase 4 part 2 (13434f5):** each post once (the query had been fixed with `IN` before), with its author and the user's comments, each dated and linked to the comment on the post; drafts only for viewers who may open them; its own empty state, "This user has not commented on anything yet." **Observed (phase 4).** |
-| Switch language (EN/RU) | Working | `fragment/language.jspf:1-14`, `filter/LocaleFilter.java` | Hover-only menu (3.7). **On develop:** the commented-out menu was removed from the log-in and sign-up pages, so it is entirely absent there. **Phase 4 part 2:** on every page, the log-in and sign-up pages included; every string is translated and `<html lang>` follows the choice (6297156); only `en` and `ru` are accepted; a first `?language=` no longer loops, a switch after a failed form no longer replays it, and log-out keeps the language (37f518c, c2cbb85). |
+| Switch language (EN/RU) | Working | `fragment/language.jspf:1-14`, `filter/LocaleFilter.java` | Hover-only menu (3.7); **phase 5 part 3:** a `<details>` that opens with the keyboard and on touch screens. **On develop:** the commented-out menu was removed from the log-in and sign-up pages, so it is entirely absent there. **Phase 4 part 2:** on every page, the log-in and sign-up pages included; every string is translated and `<html lang>` follows the choice (6297156); only `en` and `ru` are accepted; a first `?language=` no longer loops, a switch after a failed form no longer replays it, and log-out keeps the language (37f518c, c2cbb85). |
 | Register ("Sign up") | Working | `pages/signUp.jsp:25-40`, `SignUpAction.java:39-74`, `UserServiceImpl.java:86-107` | **Phase 1:** the action reads the form's `login` field (033e0f1, review B8); the stored password is a real bcrypt hash (cf9aa7d, review A2); a taken email, a taken login and invalid input each get their own message in English or Russian (f291ff4); email and login are checked against the schema's 50-character limits (b3d0db3); the session id changes on success (f291ff4). The action, page and label were renamed from "Sign in" to "Sign up" (7cd9bab). A failed sign-up does not log anyone in (review A1, fixed on develop). The action still accepts GET (review A5). **Observed after phase 1/2:** a Cyrillic login signed up through the form is stored as UTF-8 and can log in. **Phase 4 part 1:** only a POST with the CSRF token creates an account; a GET shows the form (26bfc0b, fa91da7; review A3, A5). |
 | Log in | Working | `pages/login.jsp`, `LoginAction.java:39-76` | **Phase 1:** an unknown email, a wrong password and an empty field all show "Wrong email or password." in the UI language (4868ab0); a malformed stored hash is a failed log-in, not HTTP 500 (cf9aa7d); the session id changes on success (4868ab0); a user who is already logged in is sent to the home page. **Observed after phase 1/2:** all six seeded accounts log in. **Before phase 1** (observed 2026-11-16): log-in failed for every account (review A2, B10). **Phase 4 part 1:** POST only, with the CSRF token; the session id and the token change; after being sent here from a protected page, the user returns to it (26bfc0b, fa91da7). **Phase 4 part 2:** also from a post's "Log in to write a comment" link, and after signing up from there; only addresses of the application's controller are followed (f4c1613). The page has the language menu and a link home (6297156, 6db683f). |
 | Search | Working | `SearchAction`, `pages/search.jsp`, the box in `fragment/navbar.jspf` | **Phase 5 part 1 (4022361):** title and text with `LIKE`, ignoring case (Cyrillic too); `%`, `_` and `\` match as typed; only posts the reader may see (published, plus their own drafts and scheduled posts); paginated; an empty search shows a hint. **Observed (phase 5 part 1).** |
@@ -183,6 +187,8 @@ Layout and appearance are read from the JSPs and CSS, and are marked **Inferred*
 - a dark footer 100px high that repeats the "Blog" title (`main.css:210-220`).
 
 **Inferred:** a centred single column about 60% of the window wide, with grey page background and white cards. Fonts are Georgia for body text and Roboto Slab from Google Fonts for the header and navbar (`fragment/style.jspf:2-4`, `main.css:29,35,96`).
+
+**Phase 5 part 3:** the same look, rebuilt mobile first: skip link, header (the blog's name as a link, the language menu), navbar (a "Menu" disclosure below 48em), `<main>` with the page's one `<h1>`, footer (name and RSS link); a column of at most 60rem with a 16-px gutter (24 px on wide screens); Roboto Slab (400 and 600) served from `fonts/roboto-slab/` for headings and controls, Georgia for text. **Observed (phase 5 part 3):** screenshots in both languages and both widths.
 
 | Page | Reached by | Shows |
 |---|---|---|
@@ -307,15 +313,16 @@ Dotted arrows are links or form submissions that end in an error or a misleading
 ### 3.5 Consistency between pages
 
 - **Two page shells.** The templated pages use `main.css`. The standalone log-in and sign-up pages use `login.css`, and get `main.css` as well, since 0ac36f1 through `style.jspf` (`login.jsp:11-12`, `signUp.jsp:12-13`); on develop it came from the prelude.
-- **Inline styles.** `postWrite.jsp` (its rows and buttons), the comment form (`postDetail.jsp:58,61-62`) and `userComment.jsp:15` are styled inline, and so are several navbar items (`navbar.jspf:6,27,30,32,47,54,57,61`; also `:40`, inside the hidden "Profile settings" item). Everything else uses classes.
-- **The category looks different on different pages.** On cards it is a bordered box (`main.css:180-188`). On the post page it is a plain unstyled link with a label (`postDetail.jsp:33-43`).
+- **Inline styles.** `postWrite.jsp` (its rows and buttons), the comment form (`postDetail.jsp:58,61-62`) and `userComment.jsp:15` are styled inline, and so are several navbar items (`navbar.jspf:6,27,30,32,47,54,57,61`; also `:40`, inside the hidden "Profile settings" item). Everything else uses classes. **Phase 5 part 3:** none is left; styles are in `css/main.css` and `css/login.css` only, and `ViewStructureTest` fails on a `style` attribute or element.
+- **The category looks different on different pages.** On cards it is a bordered box (`main.css:180-188`). On the post page it is a plain unstyled link with a label (`postDetail.jsp:33-43`). **Phase 5 part 3:** the same rounded box on both.
 - **Profile and My page are identical**, and on either page the "Profile" tab points to the page you are already on.
 - **Timestamps** are printed raw everywhere (`post.jspf:20`, `postDetail.jsp:15,90`, `userComment.jsp:37`). A draft in its author's list has no date at all. **Phase 4 part 2:** every date goes through `format:date`, and a draft shows its creation date with a "Draft" marker (90bcdbe).
 - **Page titles** are a mix:
   - localised on log-in, sign-up and, since phase 1, the 404 and 500 pages (`notFound.jsp:1-2`, `error.jsp:1-2`);
   - fixed English elsewhere ("Blog" `main.jsp:1`, "Write Post" `postWrite.jsp:1`); **phase 4:** both are message keys (the editor's in part 1, "Blog" in 6297156);
   - the post title or the user's login on the remaining pages. (On develop they were blank when that object was missing; since 845b994 such requests get the 404 page instead.)
-- **Two `<h1>Blog</h1>` per page**, one in the header (`header.jspf:3`) and one in the footer (`base.tag:24`). The post title on its own page is an `<h2>` (`postDetail.jsp:20-22`).
+  - **Phase 5 part 3:** every title is "<page> — Blog" (`blog.pagetitle`), localised: the category or tag of a list, "writer: Posts" on a user's tabs, the form's or error's name; the feed is "Blog".
+- **Two `<h1>Blog</h1>` per page**, one in the header (`header.jspf:3`) and one in the footer (`base.tag:24`). The post title on its own page is an `<h2>` (`postDetail.jsp:20-22`). **Phase 5 part 3:** resolved (18d8d8d). The blog's name is a link in the header and the footer; every page has one `<h1>`: the post's title, the user's name, the list's name ("Latest posts", the category, "Posts tagged …"), the form's or error's title; Markdown headings in a post start at `<h2>` (e279e62). `ViewStructureTest` checks it on every branch of every page.
 - **"Comments:3"** is printed with no space after the colon (`postDetail.jsp:69`). **Phase 4 part 2:** "Comments: 3" (6297156).
 
 ### 3.6 Responsiveness
@@ -330,6 +337,8 @@ Dotted arrows are links or form submissions that end in an error or a misleading
   - Phones lay the page out at a desktop width and zoom out, so text is small.
   - Adding a viewport tag alone would make the column about 60% of a phone screen. The 450px card would then overflow, and the floated navbar would wrap unpredictably.
   - The language menu opens only on hover (`main.css:69-71`). How a tap behaves depends on the mobile browser.
+- **Observed (phase 5 part 3, before the change):** in a 360-px-wide Chromium, the feed, post, category and search pages were 900 px wide (a long title in a column 216 px wide), the tag index 507, the log-in and sign-up cards 450 and the admin's users 796–922; the navbar floated into five ragged rows.
+- **Phase 5 part 3: resolved** (18d8d8d). A viewport meta tag on every page; a fluid column with a 16-px gutter; below 48em the navbar's items are behind a "Menu" `<details>` (shown while it is open, with `:has()`; a browser without `:has()` shows them wrapped) and stacked with 44-px rows, the sticky navbar only on wide screens; long words, links and titles break (`overflow-wrap: anywhere`); code blocks and the admin tables scroll inside their own box; images fit; the log-in and sign-up card is at most 28rem and fits 320 px; form fields are full width at 16 px (no zoom on focus). **Observed (phase 5 part 3):** no page view of the 100 checked is wider than the screen (`scrollWidth <= innerWidth`), with posts that have a 75-character unbroken title, an 80-character word, a long link, a long code line, a 1,600-px image and long tags.
 
 ### 3.7 Accessibility basics
 
@@ -338,21 +347,24 @@ Dotted arrows are links or form submissions that end in an error or a misleading
   - **Phase 4 part 2:** every page has `<html lang>` from the session language (6297156). A post written in the other language is still not marked (S9).
 - **Keyboard users cannot change language.** The menu's links are `display:none` until hover (`main.css:69-79`), and the trigger is a plain `<span>` (`language.jspf:2-4`).
   - **Inferred:** hidden elements cannot receive focus, and a span is not focusable.
+  - **Phase 5 part 3: resolved.** The menu is a `<details>` whose `<summary>` opens it with a click, a tap, Enter or Space; the current language is marked (`aria-current`, a check mark and bold). **Observed:** Tab reaches it after the skip link and the blog's name, Enter opens it, Tab reaches both languages, Enter switches and returns to the page, at both widths, logged out and in.
 - **Text contrast.** These ratios were computed from the CSS colours with the WCAG formula; normal-size text needs 4.5:1.
   - Navbar links, `#909090` on white: 3.2:1 (`main.css:101`).
   - The hover colour `#00f0ee` on white: 1.4:1 (`main.css:16-18,104-106`).
   - The "More" button on hover, white on `#00f0ee`: 1.4:1 (`main.css:205-208`).
   - The `@login` on the user card, `#ce3ff1`: 3.8:1 (`main.css:131-134`).
   - Ordinary links, `#555` on white: 7.5:1, which is fine.
-- **Links are not underlined** (`main.css:11-14`). Only their grey colour sets them apart from body text.
-- **No landmark elements.** Every region is a `<div>`; the code has no `nav`, `main`, `header`, `footer` or `article` element. The heading structure is the one described in 3.5.
+  - **Phase 5 part 3: resolved.** New colours, each pair computed and listed at the top of `main.css`: text 15.8:1, muted text 6.4:1 (5.8 on the grey page), links 7.4:1 (6.7), white on the header 11.5:1, the RSS link 6.1:1, errors 6.5:1, success 5.1:1 (4.6 on grey), form-control borders 4.6:1, the focus outline 6.4:1 (yellow 8.0:1 on the dark header); hover darkens instead of turning cyan. axe-core's `color-contrast` check found nothing (before: 92 of 100 page views).
+- **Links are not underlined** (`main.css:11-14`). Only their grey colour sets them apart from body text. **Phase 5 part 3:** links are underlined; only the navbar, the blog's name, post titles, tabs and button-like links are not, and they are not in running text (axe `link-in-text-block`: 42 page views before, none after).
+- **No landmark elements.** Every region is a `<div>`; the code has no `nav`, `main`, `header`, `footer` or `article` element. The heading structure is the one described in 3.5. **Phase 5 part 3:** `header`, `nav` (named "Main menu"; the admin, user-tab and pagination navs are named too), `main id="main"` and `footer` on every templated page, `main` on log-in and sign-up, a "Skip to content" link first on every page; posts and comments are `article`s, the comments a `section`.
 - **Forms.**
   - The sign-up email field has no label of its own (3.3), and error messages are not tied to the field they concern.
   - **On develop:** the editor's slug, title, body and tags fields and the comment box have no label, only placeholders or default text.
+- **Phase 5 part 3 (forms):** every field has a visible `<label for>` (the editor's title, text and tags, the comment box and the new-category field had none; the search box has a visually hidden one), required fields say "(required)" after the label and carry `required`; the message of a refused form is above it with `role="alert"` and an id, and the fields it concerns have `aria-describedby` and `aria-invalid` (log-in, sign-up per field, comment, editor title or date, the three settings forms); the log-in form keeps the typed email; buttons are `<button>`s (log-out, delete, search, admin actions), links are links; every control gets a 3-px focus outline. `ViewStructureTest` checks labels and the "(required)" mark in the source.
 - **What is fine:**
   - user content is escaped everywhere, since fc0ee72 the navbar login too (review A3);
   - the log-in form's labels are correct;
-  - default focus outlines are not removed.
+  - default focus outlines are not removed (since phase 5 part 3 a stronger one is drawn on every control).
 
 ### 3.8 Localisation (English and Russian)
 
@@ -611,6 +623,7 @@ The sizes assumed that review stage 1 was done: the seed loads, sign-up and log-
 - **Status after phase 2:** open. Since 0ac36f1 the pages render in standards mode (review B4), which a responsive layout needs; nothing else changed.
 - **Why:** most blog reading happens on phones. Today there is no mobile layout at all (3.6).
 - **Size:** medium. Two stylesheets plus inline styles in four files.
+- **Status after phase 5 part 3: done** (18d8d8d): viewport, fluid column, a "Menu" disclosure for the navbar below 48em, cards and forms that fit 360 px, tables and code blocks scrolling in their own box, no inline style (3.6). Observed in a headless Chromium at 360 and 1280 px: no page wider than the screen.
 
 **N6. Accessibility basics.**
 - **What:**
@@ -624,6 +637,7 @@ The sizes assumed that review stage 1 was done: the seed loads, sign-up and log-
 - **Status after phase 2:** open; neither phase touched it.
 - **Why:** these are cheap and help everyone (3.7).
 - **Size:** small to medium.
+- **Status after phase 5 part 3: done** (e279e62, 18d8d8d, 73269a3): `lang` (phase 4), the `<details>` language menu, contrast of at least 4.5:1 computed for every colour pair, underlined links, one `<h1>`, landmarks and a skip link, labels, required marks and errors tied to their fields, localised page titles, visible focus (3.7). axe-core 4.14.1 (WCAG 2.0–2.2 A and AA plus best practices): nine rules failed before, 377 times across the 100 page views (color-contrast 92, landmark-one-main and region 100 each, link-in-text-block 42, scrollable-region-focusable 12, target-size 11, page-has-heading-one 8, label-title-only 8, empty-table-header 4); none after, also on the five refused forms checked. Not done: a screen-reader run by a person, and the post's own language (S9).
 
 **N7. Password reset.**
 - **What:** "Forgot password?" sends a one-time link by email.
@@ -695,7 +709,7 @@ A MySQL `LIKE` or `FULLTEXT` query, server-rendered pages and a session log-in a
 - U7 profile settings. **Done in phase 5 part 2.**
 - N3 pagination (needed once there are a few dozen posts) and N4 search. **Done in phase 5 part 1.**
 - U10 categories from the database and a tag index, and the rest of the U9 admin area (roles, categories, tags). **Done in phase 5 part 2**, with U2's password confirmation.
-- N5 phone layout and N6 accessibility.
+- N5 phone layout and N6 accessibility. **Done in phase 5 part 3**, with the self-hosted font (plan decision 6). Tier 2 is complete.
 - S2 RSS and S1 Markdown. **Done in phase 5 part 1**, with S8 scheduled publishing.
 - N7 password reset, or the admin reset stopgap first. **The admin reset is done in phase 5 part 2** (b1a523f); reset by email stays out of scope (decision 4).
 
@@ -731,7 +745,8 @@ The items this section had confirmed (review A1, A3, A4, B1, B3, B6, F1, F2 and 
 - **What was run.** This review ran nothing; Maven, Tomcat and MySQL were not installed when it was written, and the bundled JDK (Temurin 25.0.4.1 inside the VS Code Java extension, not on `PATH`) was used only to compile the sources into a scratch directory. The phase 0 work then ran the app through the Maven wrapper and Cargo, and phases 1 and 2 ran it again (Tomcat 9.0.123 via Cargo, MySQL 8.4.13 by hand and in Docker Compose): the seed script, the main pages, the log-in of all six seeded accounts, the profile of a user with no `user_info` row and of the admin, a Cyrillic sign-up, time zones, a database that is stopped, paused or down at startup, and redeploys. These runs are recorded in the commit messages and in `doc/review.md`. Sections 2 and 3 mark what those runs confirmed. The update for phases 1 and 2 was itself made by reading the code and the commit messages, not by running the app. Everything still marked **Inferred** comes from reading the code: appearance, phone rendering, hover and keyboard behaviour, the footer link and collapsed paragraphs.
 - **Phase 4 part 2** ran every page in English and Russian through a scripted HTTP client (recorded in `doc/plan.md`, phase 4): it checked the HTML (`<html lang>`, message keys, dates, escaping, text of the other language), not how pages look in a browser; the hover-only language menu on the log-in and sign-up cards and the paragraph spacing were not seen rendered.
 - **Quirks mode** (review B4) was fixed in 0ac36f1, so layout statements now hold for the mode the pages render in; the rendered layout itself was not checked.
-- **Contrast ratios** were computed from the CSS colour values; they were not measured on rendered pages.
-- **Google Fonts.** Whether the fonts load (offline, or blocked for privacy) was not checked.
+- **Contrast ratios** were computed from the CSS colour values; they were not measured on rendered pages. **Phase 5 part 3:** the new ones were computed the same way and axe-core checked them on the rendered pages in Chromium.
+- **Google Fonts.** Whether the fonts load (offline, or blocked for privacy) was not checked. **Phase 5 part 3:** moot; the font is served by the application, and the browser's network log of the 100 page views had no request outside localhost.
+- **Browsers (phase 5 part 3).** Only Chromium (Playwright 1.65.1) rendered the pages. Firefox and Safari were not tried; the navbar's collapse needs `:has()` (Firefox 121, Safari 15.4), and without it the menu's items are simply always shown. No screen reader was used.
 - **Russian labels on Java 8.** They render correctly on JDK 25 (observed). Since 6197baa the bundle is ASCII-escaped and `MessageBundlesTest` checks that it decodes as ISO-8859-1, the way Java 8 reads it; a Java 8 JVM itself was not tried.
 - **Sizes are estimates.** They assume the review fixes they name are done first.
