@@ -27,6 +27,8 @@ public interface Action {
     String COMMENT_ID = "commentId";
     /** The page to come back to after logging in, on the log-in link (checked by {@code AccessControl.safeTarget}) */
     String TARGET_PARAM = "target";
+    /** The text to search for, from the navbar's search box */
+    String SEARCH_TEXT = "q";
     /** The number of the page of a post list, from 1 ({@link #pageParameter}) */
     String PAGE_PARAM = "page";
 

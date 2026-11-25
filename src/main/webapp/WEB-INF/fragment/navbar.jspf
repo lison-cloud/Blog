@@ -22,6 +22,15 @@
                                 </c:url>" class="nav-link"><fmt:message key="blog.category.design" />
                         </a>
                     </li>
+                    <%-- search (GET, so the results have an address); SearchAction reads q --%>
+                    <li class="nav-search">
+                        <form class="nav-search-form" action="<c:url value='/controller' />" method="get" role="search">
+                            <input type="hidden" name="action" value="search">
+                            <input type="search" name="q" maxlength="100" value="<c:out value='${param.action == "search" ? param.q : ""}' />"
+                                   placeholder="<fmt:message key='blog.searchplaceholder' />" aria-label="<fmt:message key='blog.search' />">
+                            <button type="submit" class="nav-link"><fmt:message key="blog.search" /></button>
+                        </form>
+                    </li>
                     <c:choose>
                         <c:when test="${not empty account}">
                             <li style="float: right;" >

@@ -26,6 +26,22 @@ public interface PostService {
             throws ValidationException, PostServiceException;
 
     /**
+     * Page {@code page} of the posts whose title or text contains {@code text}, ignoring case, newest
+     * first: the published posts, and the viewer's own drafts and scheduled posts. The text is
+     * matched as typed ({@code %} and {@code _} are no wildcards); it is trimmed and cut to
+     * {@link #MAX_SEARCH_LENGTH} characters. Empty if there is no such page.
+     *
+     * @param viewerId
+     *            the id of the logged-in user, 0 for an anonymous reader
+     * @throws ValidationException
+     *             if the text is null or blank
+     */
+    Optional<Page<Post>> search(String text, long viewerId, int page) throws ValidationException, PostServiceException;
+
+    /** The longest search text; a longer one is cut */
+    int MAX_SEARCH_LENGTH = 100;
+
+    /**
      * The posts the user commented on, each once and newest first, with the title, slug, author,
      * published flag and that user's comments on it; drafts included, which the
      * caller filters with {@code PostVisibility}

@@ -235,6 +235,55 @@ class PostRepositoryImplIT {
                 page(PostFilter.published(Timestamp.valueOf("2027-02-01 09:00:00")).withTag("Linux")));
     }
 
+    /** A published post by writer with this title and content, dated 2026-10-01 */
+    private long published(String title, String content) throws Exception {
+        PostEntity post = post(title.replaceAll("[^a-z0-9]", "-") + title.hashCode(), true, "2026-10-01 10:00:00",
+                "2026-10-01 10:00:00");
+        post.setTitle(title);
+        post.setContent(content);
+        return this.posts.add(post);
+    }
+
+    @Test
+    void testTextFilterMatchesTitleOrBodyIgnoringCase() throws Exception {
+        assertEquals(Arrays.asList(2L), page(PostFilter.published(NOW).withText("c# / .net BLOGS")));
+        assertEquals(Arrays.asList(3L), page(PostFilter.published(NOW).withText("DUAL-BOOT")));
+        // Cyrillic ignores case too, in the title and in the body
+        assertEquals(Arrays.asList(4L), page(PostFilter.published(NOW).withText("японский")));
+        assertEquals(Arrays.asList(1L), page(PostFilter.published(NOW).withText("СЕКРЕТ")));
+        assertEquals(1, this.posts.count(PostFilter.published(NOW).withText("java")));
+        assertTrue(page(PostFilter.published(NOW).withText("no such words")).isEmpty());
+    }
+
+    @Test
+    void testTextFilterMatchesWildcardsAndBackslashesLiterally() throws Exception {
+        long percent = published("Discount 100% off", "plain");
+        long underscore = published("snake_case names", "plain");
+        long backslash = published("Windows paths", "C:\\temp\\new");
+        long quotes = published("Quotes", "it's \"quoted\" text");
+        published("Discount 1000 off", "snakeXcase C:temp");
+
+        assertEquals(Arrays.asList(percent), page(PostFilter.published(NOW).withText("100%")));
+        assertEquals(Arrays.asList(underscore), page(PostFilter.published(NOW).withText("snake_case")));
+        assertEquals(Arrays.asList(backslash), page(PostFilter.published(NOW).withText("C:\\temp")));
+        assertEquals(Arrays.asList(backslash), page(PostFilter.published(NOW).withText("\\")));
+        assertEquals(Arrays.asList(quotes), page(PostFilter.published(NOW).withText("it's \"quoted\"")));
+        // a lone wildcard matches only itself
+        assertEquals(Arrays.asList(percent), page(PostFilter.published(NOW).withText("%")));
+        assertEquals(Arrays.asList(underscore), page(PostFilter.published(NOW).withText("_")));
+    }
+
+    @Test
+    void testTextFilterLeavesOutDraftsAndScheduledPostsExceptTheOwners() throws Exception {
+        long draft = this.posts.add(post("pools-draft", false, "2026-11-01 10:00:00", null));
+        long later = this.posts.add(post("pools-later", true, "2026-11-01 10:00:00", "2027-02-01 09:00:00"));
+        long now = this.posts.add(post("pools-now", true, "2026-10-01 10:00:00", "2026-10-02 10:00:00"));
+
+        assertEquals(Arrays.asList(now), page(PostFilter.published(NOW).withText("pools")));
+        assertEquals(Arrays.asList(later, draft, now), page(PostFilter.published(NOW).withOwner(2).withText("pools")));
+        assertEquals(Arrays.asList(now), page(PostFilter.published(NOW).withOwner(3).withText("pools")));
+    }
+
     @Test
     void testTagsOfSeveralPostsComeInOneListByPostAndTag() throws Exception {
         List<PostTagRow> rows = this.tags.getByPostIds(Arrays.asList(3L, 2L, 1L));

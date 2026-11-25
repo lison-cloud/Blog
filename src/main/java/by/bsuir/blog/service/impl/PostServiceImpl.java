@@ -420,6 +420,19 @@ public class PostServiceImpl
         return this.page(PostFilter.published(now()).withAuthor(login), page);
     }
 
+    @Override
+    public Optional<Page<Post>> search(String text, long viewerId, int page)
+            throws ValidationException, PostServiceException {
+        if (text == null || text.trim().isEmpty()) {
+            throw new ValidationException("the search text is empty");
+        }
+        String trimmed = text.trim();
+        if (trimmed.length() > MAX_SEARCH_LENGTH) {
+            trimmed = trimmed.substring(0, MAX_SEARCH_LENGTH);
+        }
+        return this.page(PostFilter.published(now()).withOwner(viewerId).withText(trimmed), page);
+    }
+
     /**
      * Page {@code number} of the posts that pass the filter, in three queries whatever the page size
      * (review G1): the count, the posts with their authors and categories, and the tags of those

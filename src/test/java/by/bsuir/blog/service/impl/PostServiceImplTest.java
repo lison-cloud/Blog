@@ -765,4 +765,42 @@ class PostServiceImplTest {
         assertEquals(Timestamp.from(Instant.parse("2026-06-01T12:00:00Z")), stored.getCreatedAt());
         assertEquals("just-now", items(serviceAt("2026-06-01T12:00:00.800Z").getLatestPost(1)).get(0).getSlug());
     }
+
+    @Test
+    void testSearchFindsTitleAndTextIgnoringCaseAmongPublishedPosts() throws Exception {
+        seedScheduled();
+        PostEntity old = this.posts.getBySlug("old").get();
+        old.setContent("All about JDBC pools");
+
+        assertEquals(Arrays.asList("old"), slugs(items(this.service.search("jdbc POOLS", 0, 1))));
+        assertEquals(Arrays.asList("newest", "middle", "old"), slugs(items(this.service.search("title of", 0, 1))));
+        assertTrue(items(this.service.search("nothing like this", 0, 1)).isEmpty());
+    }
+
+    @Test
+    void testSearchShowsTheViewersOwnDraftsAndScheduledPostsOnly() throws Exception {
+        seedScheduled();
+
+        assertEquals(Arrays.asList("newest", "middle", "old"), slugs(items(this.service.search("Title", 0, 1))));
+        assertEquals(Arrays.asList("later", "anna-draft", "newest", "middle", "old"),
+                slugs(items(this.service.search("Title", this.anna.getId(), 1))));
+        assertFalse(slugs(items(this.service.search("Title", this.boris.getId(), 1))).contains("later"));
+        assertTrue(slugs(items(this.service.search("Title", this.boris.getId(), 1))).contains("boris-draft"));
+    }
+
+    @Test
+    void testSearchTrimsAndCutsTheTextAndRefusesABlankOne() throws Exception {
+        seedFeed();
+
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.search("  of newest  ", 0, 1))));
+        StringBuilder longText = new StringBuilder("Title of newest");
+        while (longText.length() <= PostService.MAX_SEARCH_LENGTH) {
+            longText.append(" and more");
+        }
+        // cut to 100 characters, which still do not occur in the post
+        assertTrue(items(this.service.search(longText.toString(), 0, 1)).isEmpty());
+        assertThrows(ValidationException.class, () -> this.service.search("   ", 0, 1));
+        assertThrows(ValidationException.class, () -> this.service.search(null, 0, 1));
+        assertFalse(this.service.search("Title", 0, 2).isPresent());
+    }
 }
