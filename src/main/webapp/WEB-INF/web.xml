@@ -39,8 +39,9 @@
     <listener-class>org.apache.logging.log4j.web.Log4jServletContextListener</listener-class>
   </listener>
 
-  <!-- Starts the connection pool before the controller is created, and closes it, deregisters
-       the JDBC driver and stops its cleanup thread when the application stops -->
+  <!-- Starts the connection pool and builds the repositories, services and actions before the
+       controller is created, and closes the pool, deregisters the JDBC driver and stops its
+       cleanup thread when the application stops -->
   <listener>
     <listener-class>by.bsuir.blog.listener.PersistenceListener</listener-class>
   </listener>

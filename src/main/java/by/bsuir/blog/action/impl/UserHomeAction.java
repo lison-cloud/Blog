@@ -11,28 +11,14 @@ import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class UserHomeAction
         implements Action {
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (UserHomeAction.class) {
-                if (instance == null) {
-                    instance = new UserHomeAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final UserService userService;
 
-    private UserHomeAction() {
-        this.userService = UserServiceImpl.getInstance();
+    public UserHomeAction(UserService userService) {
+        this.userService = userService;
     }
 
     @Override

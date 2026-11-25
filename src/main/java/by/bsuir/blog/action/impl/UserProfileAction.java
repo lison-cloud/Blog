@@ -11,28 +11,14 @@ import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class UserProfileAction
         implements Action {
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (UserProfileAction.class) {
-                if (instance == null) {
-                    instance = new UserProfileAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final UserService userService;
 
-    private UserProfileAction() {
-        this.userService = UserServiceImpl.getInstance();
+    public UserProfileAction(UserService userService) {
+        this.userService = userService;
     }
 
     @Override

@@ -10,27 +10,14 @@ import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 
 public class SendCommentAction
         implements Action {
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (SendPostAction.class) {
-                if (instance == null) {
-                    instance = new SendCommentAction();
-                }
-            }
-        }
-        return instance;
-    }
 
     private final PostCommentService postCommentService;
 
-    private SendCommentAction() {
-        this.postCommentService = PostCommentServiceImpl.getInstance();
+    public SendCommentAction(PostCommentService postCommentService) {
+        this.postCommentService = postCommentService;
     }
 
     @Override

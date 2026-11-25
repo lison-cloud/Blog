@@ -9,22 +9,6 @@ import by.bsuir.blog.action.Action;
 public class LogoutAction
         implements Action {
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (LoginAction.class) {
-                if (instance == null) {
-                    instance = new LogoutAction();
-                }
-            }
-        }
-        return instance;
-    }
-
-    private LogoutAction() {
-    }
-
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession();

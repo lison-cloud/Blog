@@ -13,34 +13,18 @@ import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.CategoryServiceImpl;
-import by.bsuir.blog.service.impl.PostServiceImpl;
-import by.bsuir.blog.service.impl.TagServiceImpl;
 
 public class RelatedPostAction
         implements Action {
-
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (RelatedPostAction.class) {
-                if (instance == null) {
-                    instance = new RelatedPostAction();
-                }
-            }
-        }
-        return instance;
-    }
 
     private final PostService postService;
     private final CategoryService categoryService;
     private final TagService tagService;
 
-    private RelatedPostAction() {
-        this.postService = PostServiceImpl.getInstance();
-        this.categoryService = CategoryServiceImpl.getInstance();
-        this.tagService = TagServiceImpl.getInstance();
+    public RelatedPostAction(PostService postService, CategoryService categoryService, TagService tagService) {
+        this.postService = postService;
+        this.categoryService = categoryService;
+        this.tagService = tagService;
     }
 
     @Override

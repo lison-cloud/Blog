@@ -16,31 +16,16 @@ import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.PostServiceImpl;
-import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class UserPostAction
         implements Action {
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (UserPostAction.class) {
-                if (instance == null) {
-                    instance = new UserPostAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostService postService;
     private final UserService userService;
 
-    private UserPostAction() {
-        this.postService = PostServiceImpl.getInstance();
-        this.userService = UserServiceImpl.getInstance();
+    public UserPostAction(PostService postService, UserService userService) {
+        this.postService = postService;
+        this.userService = userService;
     }
 
     @Override

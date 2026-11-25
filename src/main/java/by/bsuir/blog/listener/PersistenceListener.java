@@ -11,6 +11,8 @@ import javax.servlet.ServletContextListener;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import by.bsuir.blog.CompositionRoot;
+import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.exception.ConnectionPoolException;
 import by.bsuir.blog.mapper.exception.ConnectionPoolFactoryException;
@@ -18,10 +20,15 @@ import by.bsuir.blog.mapper.util.ConnectionPoolFactory;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 
 /**
- * Starts the persistence layer when the application starts and shuts it down when it stops.
+ * Starts the application when it starts and shuts the persistence layer down when it stops.
  * <p>
- * At startup it builds the connection pool from {@code db.properties} and hands it to the
- * repositories. The database does not have to be reachable then: the pool connects when the first
+ * At startup it builds the connection pool from {@code db.properties}, has
+ * {@link CompositionRoot} build the repositories, services and actions on top of it, and stores the
+ * resulting action factory in the {@code ServletContext} under
+ * {@link ActionFactory#CONTEXT_ATTRIBUTE}, where the controller finds it. Listeners run before
+ * servlets are created, so the factory is there before the controller needs it.
+ * <p>
+ * The database does not have to be reachable at startup: the pool connects when the first
  * request needs it, and until the database answers, requests end on the error page. Only settings
  * that cannot work (a missing file, an unknown driver class, a bad number) stop the application
  * from starting.
@@ -53,6 +60,8 @@ public class PersistenceListener
         }
         AbstractBaseRepository.initRepository(this.pool);
         LOGGER.info("Persistence started: {}", this.pool);
+
+        sce.getServletContext().setAttribute(ActionFactory.CONTEXT_ATTRIBUTE, CompositionRoot.buildActionFactory());
     }
 
     @Override

@@ -10,28 +10,14 @@ import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
-import by.bsuir.blog.service.impl.PostServiceImpl;
 
 public class DefaultAction
         implements Action {
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (DefaultAction.class) {
-                if (instance == null) {
-                    instance = new DefaultAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostService postService;
 
-    private DefaultAction() {
-        this.postService = PostServiceImpl.getInstance();
+    public DefaultAction(PostService postService) {
+        this.postService = postService;
     }
 
     @Override

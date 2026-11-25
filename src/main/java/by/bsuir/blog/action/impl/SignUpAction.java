@@ -12,28 +12,14 @@ import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class SignUpAction
         implements Action {
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (SignUpAction.class) {
-                if (instance == null) {
-                    instance = new SignUpAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final UserService userService;
 
-    private SignUpAction() {
-        this.userService = UserServiceImpl.getInstance();
+    public SignUpAction(UserService userService) {
+        this.userService = userService;
     }
 
     @Override

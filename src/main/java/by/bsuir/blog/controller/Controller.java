@@ -14,7 +14,6 @@ import org.apache.logging.log4j.Logger;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.exception.ActionException;
-import by.bsuir.blog.action.impl.ActionFactoryImpl;
 
 public class Controller
     extends HttpServlet {
@@ -23,11 +22,17 @@ public class Controller
 
     private ActionFactory factory;
 
-    /** The persistence layer has been started by PersistenceListener before this runs */
+    /** Takes the action factory that PersistenceListener built and stored in the ServletContext */
     @Override
     public void init() throws ServletException {
         super.init();
-        this.factory = ActionFactoryImpl.getInstance();
+        Object attribute = getServletContext().getAttribute(ActionFactory.CONTEXT_ATTRIBUTE);
+        if (!(attribute instanceof ActionFactory)) {
+            throw new ServletException("No action factory in the ServletContext attribute "
+                    + ActionFactory.CONTEXT_ATTRIBUTE + ": PersistenceListener must be declared in web.xml"
+                    + " and must have started without errors");
+        }
+        this.factory = (ActionFactory) attribute;
     }
 
     @Override
