@@ -29,13 +29,15 @@
                     <form action="<c:url value='' ><c:param name='action' value='signUp' /></c:url>" method="post">
                         <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                         <label for="email"><fmt:message key="blog.email" /></label>
-                        <input type="email" id="email" name="email" placeholder="<fmt:message key='blog.email' />" required>
+                        <input type="email" id="email" name="email" value="<c:out value='${param.email}' />" placeholder="<fmt:message key='blog.email' />" required>
                         <label for="login"><fmt:message key="blog.userLogin" /></label>
-                        <input type="text" id="login" name="login" placeholder="<fmt:message key='blog.userLogin' />" required>
+                        <input type="text" id="login" name="login" value="<c:out value='${param.login}' />" placeholder="<fmt:message key='blog.userLogin' />" required>
                         <label for="passwd">
                             <fmt:message key="blog.passwd" />
                         </label>
                         <input type="password" id="passwd" name="password" placeholder="<fmt:message key='blog.passwd' />" required>
+                        <label for="passwordRepeat"><fmt:message key="blog.passwdrepeat" /></label>
+                        <input type="password" id="passwordRepeat" name="passwordRepeat" placeholder="<fmt:message key='blog.passwdrepeat' />" required>
                         <c:if test="${signup_failure}">
                             <div class="form-failure-content">
                                 <fmt:message key="${failure_message}" />

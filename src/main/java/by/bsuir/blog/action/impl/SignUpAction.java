@@ -39,7 +39,11 @@ public class SignUpAction
         String email = (String) request.getParameter(EMAIL_PARAM);
         String login = (String) request.getParameter(LOGIN_PARAM);
         String passwd = (String) request.getParameter(PASSWD_PARAM);
-        
+        // the password is typed twice, so that a typo does not lock the new account out
+        if (passwd == null || !passwd.equals(request.getParameter(PASSWD_REPEAT_PARAM))) {
+            return this.failure(request, "blog.passwordmismatch");
+        }
+
         User user;
         try {
             user = this.userService.register(email, login, passwd);

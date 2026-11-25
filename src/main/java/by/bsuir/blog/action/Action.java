@@ -9,6 +9,8 @@ public interface Action {
 
     String EMAIL_PARAM = "email";
     String PASSWD_PARAM = "password";
+    /** The second copy of a new password, which must equal the first (sign-up, password change) */
+    String PASSWD_REPEAT_PARAM = "passwordRepeat";
     /** The login field of the sign-up form (the logged-in user is {@code SessionUser} in the session) */
     String LOGIN_PARAM = "login";
     String USER_LOGIN = "userLogin";
