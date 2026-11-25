@@ -8,7 +8,6 @@ import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.TagRepositoryException;
-import by.bsuir.blog.repository.impl.TagRepositoryImpl;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.exception.TagServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -17,23 +16,10 @@ import by.bsuir.blog.service.util.ValidationUtil;
 public class TagServiceImpl
         implements TagService {
 
-    private static TagService instance;
-
-    public static TagService getInstance() {
-        if (instance == null) {
-            synchronized (TagServiceImpl.class) {
-                if (instance == null) {
-                    instance = new TagServiceImpl();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final TagRepository tagRepository;
 
-    private TagServiceImpl() {
-        this.tagRepository = TagRepositoryImpl.getInstance();
+    public TagServiceImpl(TagRepository tagRepository) {
+        this.tagRepository = tagRepository;
     }
 
     @Override

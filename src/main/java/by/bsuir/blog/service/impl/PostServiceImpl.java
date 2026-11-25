@@ -16,9 +16,6 @@ import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
-import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
-import by.bsuir.blog.repository.impl.PostRepositoryImpl;
-import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.TagService;
@@ -31,19 +28,6 @@ import by.bsuir.blog.service.util.ValidationUtil;
 public class PostServiceImpl
         implements PostService {
 
-    private static PostService instance;
-
-    public static PostService getInstance() {
-        if (instance == null) {
-            synchronized (PostServiceImpl.class) {
-                if (instance == null) {
-                    instance = new PostServiceImpl();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostRepository postRepository;
     private final UserRepository userRepository;
 
@@ -51,13 +35,13 @@ public class PostServiceImpl
     private final CategoryRepository categoryRepository;
     private final TagService tagService;
 
-    private PostServiceImpl() {
-        this.postRepository = PostRepositoryImpl.getInstance();
-        this.userRepository = UserRepositoryImpl.getInstance();
-        this.categoryRepository = CategoryRepositoryImpl.getInstance();
-
-        this.postCommentService = PostCommentServiceImpl.getInstance();
-        this.tagService = TagServiceImpl.getInstance();
+    public PostServiceImpl(PostRepository postRepository, UserRepository userRepository,
+            CategoryRepository categoryRepository, PostCommentService postCommentService, TagService tagService) {
+        this.postRepository = postRepository;
+        this.userRepository = userRepository;
+        this.categoryRepository = categoryRepository;
+        this.postCommentService = postCommentService;
+        this.tagService = tagService;
     }
 
     @Override

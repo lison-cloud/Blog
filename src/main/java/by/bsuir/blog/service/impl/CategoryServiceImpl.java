@@ -6,7 +6,6 @@ import java.util.Optional;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.exception.RepositoryException;
-import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -15,23 +14,10 @@ import by.bsuir.blog.service.util.ValidationUtil;
 public class CategoryServiceImpl
         implements CategoryService {
 
-    private static CategoryService instance;
-
-    public static CategoryService getInstance() {
-        if (instance == null) {
-            synchronized (CategoryServiceImpl.class) {
-                if (instance == null) {
-                    instance = new CategoryServiceImpl();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final CategoryRepository categoryRepository;
 
-    private CategoryServiceImpl() {
-        this.categoryRepository = CategoryRepositoryImpl.getInstance();
+    public CategoryServiceImpl(CategoryRepository categoryRepository) {
+        this.categoryRepository = categoryRepository;
     }
 
     @Override

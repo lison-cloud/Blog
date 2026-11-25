@@ -16,8 +16,6 @@ import by.bsuir.blog.repository.UserRoleRepository;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
 import by.bsuir.blog.repository.exception.UserRoleRepositoryException;
-import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
-import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.service.UserInfoService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.EmailTakenException;
@@ -27,25 +25,11 @@ import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.util.AuthenticationUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
-import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 
 public class UserServiceImpl
         implements UserService {
 
     private static final Logger LOGGER = LogManager.getLogger(UserServiceImpl.class);
-
-    private static UserService instance;
-
-    public static UserService getInstance() {
-        if (instance == null) {
-            synchronized (UserServiceImpl.class) {
-                if (instance == null) {
-                    instance = new UserServiceImpl();
-                }
-            }
-        }
-        return instance;
-    }
 
     private final AuthenticationUtil authenticationUtil;
 
@@ -54,13 +38,12 @@ public class UserServiceImpl
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
 
-    private UserServiceImpl() {
-        this.userRepository = UserRepositoryImpl.getInstance();
-        this.userRoleRepository = UserRoleRepositoryImpl.getInstance();
-
-        this.userInfoService = UserInfoServiceImpl.getInstance();
-
-        this.authenticationUtil = new AuthenticationUtilImpl();
+    public UserServiceImpl(UserRepository userRepository, UserRoleRepository userRoleRepository,
+            UserInfoService userInfoService, AuthenticationUtil authenticationUtil) {
+        this.userRepository = userRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.userInfoService = userInfoService;
+        this.authenticationUtil = authenticationUtil;
     }
 
     @Override

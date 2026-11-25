@@ -19,16 +19,33 @@ import by.bsuir.blog.action.impl.UserHomeAction;
 import by.bsuir.blog.action.impl.UserPostAction;
 import by.bsuir.blog.action.impl.UserProfileAction;
 import by.bsuir.blog.action.impl.WritePostAction;
+import by.bsuir.blog.repository.CategoryRepository;
+import by.bsuir.blog.repository.PostCommentRepository;
+import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.UserInfoRepository;
+import by.bsuir.blog.repository.UserRepository;
+import by.bsuir.blog.repository.UserRoleRepository;
+import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
+import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
+import by.bsuir.blog.repository.impl.PostRepositoryImpl;
+import by.bsuir.blog.repository.impl.TagRepositoryImpl;
+import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
+import by.bsuir.blog.repository.impl.UserRepositoryImpl;
+import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.TagService;
+import by.bsuir.blog.service.UserInfoService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
 import by.bsuir.blog.service.impl.TagServiceImpl;
+import by.bsuir.blog.service.impl.UserInfoServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
+import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 
 /**
  * Builds the application's objects and connects them: the one place that decides which
@@ -44,12 +61,24 @@ public final class CompositionRoot {
     }
 
     public static ActionFactory buildActionFactory() {
-        // services
-        UserService userService = UserServiceImpl.getInstance();
-        TagService tagService = TagServiceImpl.getInstance();
-        CategoryService categoryService = CategoryServiceImpl.getInstance();
-        PostCommentService postCommentService = PostCommentServiceImpl.getInstance();
-        PostService postService = PostServiceImpl.getInstance();
+        // repositories
+        UserRepository userRepository = UserRepositoryImpl.getInstance();
+        UserRoleRepository userRoleRepository = UserRoleRepositoryImpl.getInstance();
+        UserInfoRepository userInfoRepository = UserInfoRepositoryImpl.getInstance();
+        PostRepository postRepository = PostRepositoryImpl.getInstance();
+        PostCommentRepository postCommentRepository = PostCommentRepositoryImpl.getInstance();
+        CategoryRepository categoryRepository = CategoryRepositoryImpl.getInstance();
+        TagRepository tagRepository = TagRepositoryImpl.getInstance();
+
+        // services; some use other services, which must therefore be built first
+        UserInfoService userInfoService = new UserInfoServiceImpl(userInfoRepository);
+        UserService userService = new UserServiceImpl(userRepository, userRoleRepository, userInfoService,
+                new AuthenticationUtilImpl());
+        TagService tagService = new TagServiceImpl(tagRepository);
+        CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
+        PostCommentService postCommentService = new PostCommentServiceImpl(postRepository, postCommentRepository);
+        PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
+                postCommentService, tagService);
 
         // actions, keyed by the lower-case value of the request's "action" parameter
         Map<String, Action> actions = new HashMap<>();

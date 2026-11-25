@@ -12,8 +12,6 @@ import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.exception.PostCommentRepositoryException;
 import by.bsuir.blog.repository.exception.RepositoryException;
-import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
-import by.bsuir.blog.repository.impl.PostRepositoryImpl;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -22,25 +20,12 @@ import by.bsuir.blog.service.util.ValidationUtil;
 public class PostCommentServiceImpl
         implements PostCommentService {
 
-    private static PostCommentService instance;
-
-    public static PostCommentService getInstance() {
-        if (instance == null) {
-            synchronized (PostCommentServiceImpl.class) {
-                if (instance == null) {
-                    instance = new PostCommentServiceImpl();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostRepository postRepository;
     private final PostCommentRepository postCommentRepository;
 
-    private PostCommentServiceImpl() {
-        this.postRepository = PostRepositoryImpl.getInstance();
-        this.postCommentRepository = PostCommentRepositoryImpl.getInstance();
+    public PostCommentServiceImpl(PostRepository postRepository, PostCommentRepository postCommentRepository) {
+        this.postRepository = postRepository;
+        this.postCommentRepository = postCommentRepository;
     }
 
     @Override
