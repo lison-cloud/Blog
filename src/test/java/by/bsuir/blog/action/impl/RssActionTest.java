@@ -4,12 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Proxy;
+import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
+import by.bsuir.blog.service.PostService;
 
 class RssActionTest {
 
@@ -50,4 +54,22 @@ class RssActionTest {
         assertTrue(xml.contains("<language>ru</language>"), xml);
         assertTrue(xml.contains("<title>Блог</title>"), xml);
     }
+    @Test
+    void testAMissingFirstPageGivesAnEmptyFeed() throws Exception {
+        PostService none = (PostService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] { PostService.class }, (proxy, method, args) -> {
+                    if ("getLatestPost".equals(method.getName())) {
+                        return Optional.empty();
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+        assertEquals(Action.RESPONSE_WRITTEN, new RssAction(none).execute(
+                FakeHttpServletRequest.get().session(new FakeHttpSession()).proxy(), response.proxy()));
+
+        assertTrue(response.body().contains("<channel>"), response.body());
+        assertFalse(response.body().contains("<item>"), response.body());
+    }
+
 }

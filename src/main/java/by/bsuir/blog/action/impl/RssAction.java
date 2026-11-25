@@ -1,6 +1,7 @@
 package by.bsuir.blog.action.impl;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.ResourceBundle;
@@ -45,7 +46,9 @@ public class RssAction
         String language = "ru".equals(request.getSession().getAttribute("lang")) ? "ru" : "en";
         ResourceBundle messages = ResourceBundle.getBundle("Blog-messages", new Locale(language));
         String xml = RssFeed.of(SiteUrl.base(request), messages.getString("blog.name"),
-                messages.getString("blog.rssdescription"), language, page.get().getItems());
+                messages.getString("blog.rssdescription"), language,
+                // page 1 always exists; should the service ever say otherwise, the feed is empty, not a 500
+                page.map(Page::getItems).orElse(Collections.<Post>emptyList()));
 
         response.setContentType(CONTENT_TYPE);
         try {
