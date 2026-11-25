@@ -35,6 +35,13 @@ import by.bsuir.blog.mapper.exception.QueryExecutorException;
  * without an SQLState, the connection is handed back with {@link ConnectionPool#discard} and closed.
  * That costs a reconnect when the connection was fine, which is cheap; and a dead connection that is
  * freed anyway is caught by the pool's check before it is lent again.
+ * <p>
+ * Inside a transaction of its {@link TransactionManagerImpl} (one bound to the current thread), the
+ * executor instead runs the statement on the transaction's connection, does not commit, and does not
+ * hand the connection back: the transaction manager does that when the transaction ends. A failed
+ * statement is reported to the transaction
+ * ({@link TransactionManagerImpl.Transaction#statementFailed}), which applies the same rule to decide
+ * whether the connection is suspect.
  */
 public class QueryExecutorImpl
         implements QueryExecutor {
@@ -51,12 +58,24 @@ public class QueryExecutorImpl
     private static QueryExecutor instance;
 
     private final ConnectionPool pool;
+    /** Whose transactions this executor joins; null for none */
+    private final TransactionManagerImpl transactions;
 
-    /** Package-private for tests; the application uses {@link #newInstance} */
+    /** An executor that never runs in a transaction; package-private for tests */
     QueryExecutorImpl(ConnectionPool pool) {
-        this.pool = pool;
+        this(pool, null);
     }
 
+    /**
+     * @param transactions the manager whose transaction, when one is bound to the current thread, the
+     *        statements run in; null for none
+     */
+    public QueryExecutorImpl(ConnectionPool pool, TransactionManagerImpl transactions) {
+        this.pool = pool;
+        this.transactions = transactions;
+    }
+
+    /** A shared executor that never runs in a transaction */
     public static QueryExecutor newInstance(ConnectionPool pool) {
         if (instance == null) {
             synchronized (QueryExecutorImpl.class) {
@@ -70,26 +89,25 @@ public class QueryExecutorImpl
 
     @Override
     public <T> TypedQuery<T> execute(Statement st, Table table) throws QueryExecutorException {
-        Connection con = this.borrow();
-        boolean broken = false;
-        try (PreparedStatement ps = con.prepareStatement(st.statement())) {
+        Lease lease = this.lease();
+        try (PreparedStatement ps = lease.connection.prepareStatement(st.statement())) {
             this.prepareStatement(ps, st.statementValue());
             try (ResultSet set = ps.executeQuery()) {
                 return new TypedQueryImpl<>(this.<T>initObject(set, table));
             }
         } catch (SQLException e) {
-            broken = isBrokenAfter(e);
+            lease.failed(e);
             throw new QueryExecutorException("Query failed: " + st.statement(), e);
         } finally {
-            this.handBack(con, broken);
+            lease.end();
         }
     }
 
     @Override
     public Query executeUpdate(Statement st) throws QueryExecutorException {
-        Connection con = this.borrow();
-        boolean broken = false;
-        try (PreparedStatement ps = con.prepareStatement(st.statement(), java.sql.Statement.RETURN_GENERATED_KEYS)) {
+        Lease lease = this.lease();
+        try (PreparedStatement ps = lease.connection.prepareStatement(st.statement(),
+                java.sql.Statement.RETURN_GENERATED_KEYS)) {
             this.prepareStatement(ps, st.statementValue());
             ps.executeUpdate();
 
@@ -102,26 +120,57 @@ public class QueryExecutorImpl
             }
             return query;
         } catch (SQLException e) {
-            broken = isBrokenAfter(e);
+            lease.failed(e);
             throw new QueryExecutorException("Statement failed: " + st.statement(), e);
         } finally {
-            this.handBack(con, broken);
+            lease.end();
         }
     }
 
-    private Connection borrow() throws QueryExecutorException {
+    /** The connection for one statement: the current transaction's, or a newly borrowed one */
+    private Lease lease() throws QueryExecutorException {
+        TransactionManagerImpl.Transaction tx = this.transactions == null ? null : this.transactions.current();
+        if (tx != null) {
+            return new Lease(tx.connection, tx);
+        }
         try {
-            return this.pool.getConnection();
+            return new Lease(this.pool.getConnection(), null);
         } catch (ConnectionPoolException e) {
             throw new QueryExecutorException("No database connection available", e);
         }
     }
 
-    private void handBack(Connection con, boolean broken) {
-        if (broken) {
-            this.pool.discard(con);
-        } else {
-            this.pool.free(con);
+    /** A connection used for one statement, and how it is handed back */
+    private final class Lease {
+
+        private final Connection connection;
+        /** The transaction the connection belongs to; null if it was borrowed for this statement */
+        private final TransactionManagerImpl.Transaction transaction;
+        private boolean broken;
+
+        private Lease(Connection connection, TransactionManagerImpl.Transaction transaction) {
+            this.connection = connection;
+            this.transaction = transaction;
+        }
+
+        private void failed(SQLException e) {
+            if (this.transaction != null) {
+                this.transaction.statementFailed(e);
+            } else {
+                this.broken = isBrokenAfter(e);
+            }
+        }
+
+        /** Hands a borrowed connection back; a transaction's connection stays with the transaction */
+        private void end() {
+            if (this.transaction != null) {
+                return;
+            }
+            if (this.broken) {
+                QueryExecutorImpl.this.pool.discard(this.connection);
+            } else {
+                QueryExecutorImpl.this.pool.free(this.connection);
+            }
         }
     }
 
