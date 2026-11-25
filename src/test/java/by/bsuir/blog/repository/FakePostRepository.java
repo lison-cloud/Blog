@@ -41,6 +41,7 @@ public final class FakePostRepository
         this.tags = tags;
         this.comments = comments;
         tags.usedBy(this);
+        users.usedBy(this, comments);
     }
 
     @Override

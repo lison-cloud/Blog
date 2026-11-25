@@ -1,7 +1,9 @@
 package by.bsuir.blog.repository;
 
+import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
@@ -15,5 +17,14 @@ public interface UserRepository
 
     /** The user's id, login, password hash and role name in one query; empty if there is no such user */
     Optional<AccountRow> getAccount(long id) throws UserRepositoryException;
+
+    /** How many users there are */
+    long count() throws UserRepositoryException;
+
+    /**
+     * One page of the users, in id order (the order they signed up), each with their role, registration
+     * date and the numbers of their posts and comments, in one query
+     */
+    List<UserSummary> getPage(long offset, int limit) throws UserRepositoryException;
 
 }

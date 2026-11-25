@@ -12,9 +12,11 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import by.bsuir.blog.dto.Account;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.dto.UserRole;
+import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
@@ -157,6 +159,22 @@ public class UserServiceImpl
         try {
             return this.userRepository.getAccount(userId).map(row -> new Account(row.getId(), row.getLogin(),
                     row.getRole(), passwordStamp(row.getPasswordHash())));
+        } catch (UserRepositoryException e) {
+            throw new UserServiceException(e);
+        }
+    }
+
+    @Override
+    public Optional<Page<UserSummary>> getPage(int page) throws UserServiceException {
+        if (page < 1) {
+            return Optional.empty();
+        }
+        try {
+            long total = this.userRepository.count();
+            if (!Page.exists(page, total)) {
+                return Optional.empty();
+            }
+            return Optional.of(new Page<>(this.userRepository.getPage(Page.offset(page), Page.SIZE), page, total));
         } catch (UserRepositoryException e) {
             throw new UserServiceException(e);
         }

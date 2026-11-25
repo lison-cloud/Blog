@@ -8,12 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.UserInfo;
+import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.IntegrationDatabase;
@@ -166,6 +170,30 @@ class UserRepositoryImplIT {
         assertEquals("Andrey2008", andrey.getLogin());
         assertEquals("user", andrey.getRole());
         assertFalse(this.users.getAccount(99).isPresent());
+    }
+
+    @Test
+    void testGetPageReadsUsersWithRoleDateAndCountsInOneStatement() throws Exception {
+        this.db.statements();
+
+        List<UserSummary> page = this.users.getPage(0, 10);
+
+        assertEquals(1, this.db.statements());
+        assertEquals(6, this.users.count());
+        assertEquals(Arrays.asList("admin", "writer", "alexey", "fushiguro", "designer", "Andrey2008"),
+                page.stream().map(UserSummary::getLogin).collect(Collectors.toList()));
+        UserSummary writer = page.get(1);
+        assertEquals("writer@example.com", writer.getEmail());
+        assertEquals("writer", writer.getRole());
+        assertEquals(Timestamp.valueOf("2014-06-15 12:00:00"), writer.getRegisteredAt());
+        assertEquals(1, writer.getPosts());
+        assertEquals(1, writer.getComments());
+        UserSummary andrey = page.get(5);
+        assertEquals("user", andrey.getRole());
+        assertEquals(0, andrey.getPosts());
+        assertEquals(2, andrey.getComments());
+        assertEquals(Arrays.asList("designer", "Andrey2008"),
+                this.users.getPage(4, 10).stream().map(UserSummary::getLogin).collect(Collectors.toList()));
     }
 
 }

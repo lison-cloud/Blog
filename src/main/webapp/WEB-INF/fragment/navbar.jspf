@@ -47,6 +47,13 @@
                                             <c:param name='action' value='settings' />
                                         </c:url>" class="nav-link"><fmt:message key="blog.profsettings" /></a>
                             </li>
+                            <c:if test="${account.admin}">
+                            <li style="float:right;" >
+                                <a href="<c:url value=''>
+                                            <c:param name='action' value='adminUsers' />
+                                        </c:url>" class="nav-link"><fmt:message key="blog.admin" /></a>
+                            </li>
+                            </c:if>
                             <%-- only writers and admins may write posts (the access rule of writePost) --%>
                             <c:if test="${account.writer}">
                             <li style="float:right;" >

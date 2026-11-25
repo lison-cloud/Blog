@@ -16,8 +16,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Account;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.dto.UserInfo;
+import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
@@ -533,6 +535,49 @@ class UserServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.changePassword(this.anna.getId(), "anna-dev", null));
 
         assertEquals(hash, this.anna.getPasswordHash());
+    }
+
+    // the admin's list of users (U9)
+
+    @Test
+    void testGetPageListsUsersInIdOrderWithRoleDateAndCounts() throws Exception {
+        this.users.withInfos(this.userInfos);
+        UserEntity boris = this.users.insert(entity("boris@example.com", "boris", "x", FakeUserRoleRepository.USER, null));
+        PostCommentEntity comment = new PostCommentEntity();
+        comment.setUserLogin("boris");
+        comment.setText("hi");
+        this.comments.insert(comment);
+        PostEntity post = new PostEntity();
+        post.setUserId(this.anna.getId());
+        this.posts.insert(post);
+
+        Page<UserSummary> page = this.service.getPage(1).get();
+
+        assertEquals(2, page.getTotal());
+        UserSummary first = page.getItems().get(0);
+        assertEquals("anna", first.getLogin());
+        assertEquals("writer", first.getRole());
+        assertEquals(Timestamp.valueOf("2026-01-02 03:04:05"), first.getRegisteredAt());
+        assertEquals(1, first.getPosts());
+        assertEquals(0, first.getComments());
+        UserSummary second = page.getItems().get(1);
+        assertEquals(boris.getId(), second.getId());
+        assertEquals("user", second.getRole());
+        assertNull(second.getRegisteredAt());
+        assertEquals(1, second.getComments());
+        assertFalse(second.isWithoutContent());
+    }
+
+    @Test
+    void testGetPageHasTenUsersAPageAndNoPagePastTheLast() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            this.users.insert(entity("u" + i + "@example.com", "u" + i, "x", FakeUserRoleRepository.USER, null));
+        }
+
+        assertEquals(10, this.service.getPage(1).get().getItems().size());
+        assertEquals(1, this.service.getPage(2).get().getItems().size());
+        assertFalse(this.service.getPage(3).isPresent());
+        assertFalse(this.service.getPage(0).isPresent());
     }
 
 }

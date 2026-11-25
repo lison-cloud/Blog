@@ -3,7 +3,9 @@ package by.bsuir.blog.service;
 import java.util.Optional;
 
 import by.bsuir.blog.dto.Account;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
 import by.bsuir.blog.service.exception.UserServiceException;
@@ -24,6 +26,13 @@ public interface UserService {
      * controller compares it with the session on every request of a logged-in user.
      */
     Optional<Account> getAccount(long userId) throws UserServiceException;
+
+    /**
+     * Page {@code page} (from 1) of every user, in the order they signed up, with their role,
+     * registration date and numbers of posts and comments, for the admin's list; in two queries.
+     * Empty if there is no such page.
+     */
+    Optional<Page<UserSummary>> getPage(int page) throws UserServiceException;
 
     /**
      * Creates an account with the role "user". The returned user, like every {@link User}, does not

@@ -1,5 +1,6 @@
 package by.bsuir.blog;
 
+import static by.bsuir.blog.security.Access.ADMIN;
 import static by.bsuir.blog.security.Access.ANYONE;
 import static by.bsuir.blog.security.Access.MEMBER;
 import static by.bsuir.blog.security.Access.WRITER;
@@ -11,9 +12,11 @@ import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
 
@@ -37,7 +40,7 @@ class CompositionRootTest {
     private static final String[] VIEW_ACTIONS = { "latestPost", "login", "logout", "signUp", "postDetail",
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
             "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
-            "updateAccount", "changePassword", "tags" };
+            "updateAccount", "changePassword", "tags", "adminUsers" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -71,7 +74,11 @@ class CompositionRootTest {
         expect("editpost", WRITER, GET);
         expect("updatepost", WRITER, POST);
         expect("deletepost", WRITER, GET, POST);
+        expect("adminusers", ADMIN, GET);
     }
+
+    /** The admin area: every action in it is for admins only */
+    private static final List<String> ADMIN_ACTIONS = Arrays.asList("adminusers");
 
     private static final class Expected {
         final Access access;
@@ -155,9 +162,25 @@ class CompositionRootTest {
             for (String method : entry.getValue().methods) {
                 String where = name + " " + method;
                 assertEquals(access == ANYONE ? Verdict.ALLOW : Verdict.LOG_IN, verdict(name, method, null), where);
-                assertEquals(access == WRITER ? Verdict.FORBIDDEN : Verdict.ALLOW, verdict(name, method, USER), where);
-                assertEquals(Verdict.ALLOW, verdict(name, method, WRITER_USER), where);
+                assertEquals(access == WRITER || access == ADMIN ? Verdict.FORBIDDEN : Verdict.ALLOW,
+                        verdict(name, method, USER), where);
+                assertEquals(access == ADMIN ? Verdict.FORBIDDEN : Verdict.ALLOW, verdict(name, method, WRITER_USER),
+                        where);
                 assertEquals(Verdict.ALLOW, verdict(name, method, ADMIN_USER), where);
+            }
+        }
+    }
+
+    @Test
+    void testEveryAdminActionIsForbiddenToUsersAndWritersAndSendsAnonymousVisitorsToLogIn() {
+        assertEquals(new HashSet<>(ADMIN_ACTIONS), TABLE.entrySet().stream().filter(e -> e.getValue().access == ADMIN)
+                .map(Map.Entry::getKey).collect(Collectors.toSet()), "the admin actions are the ADMIN rows of the table");
+        for (String name : ADMIN_ACTIONS) {
+            for (String method : TABLE.get(name).methods) {
+                assertEquals(Verdict.FORBIDDEN, verdict(name, method, USER), name + " " + method);
+                assertEquals(Verdict.FORBIDDEN, verdict(name, method, WRITER_USER), name + " " + method);
+                assertEquals(Verdict.LOG_IN, verdict(name, method, null), name + " " + method);
+                assertEquals(Verdict.ALLOW, verdict(name, method, ADMIN_USER), name + " " + method);
             }
         }
     }

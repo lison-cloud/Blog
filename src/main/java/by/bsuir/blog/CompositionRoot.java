@@ -1,5 +1,6 @@
 package by.bsuir.blog;
 
+import static by.bsuir.blog.security.Access.ADMIN;
 import static by.bsuir.blog.security.Access.ANYONE;
 import static by.bsuir.blog.security.Access.MEMBER;
 import static by.bsuir.blog.security.Access.WRITER;
@@ -15,6 +16,7 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
+import by.bsuir.blog.action.impl.AdminUsersAction;
 import by.bsuir.blog.action.impl.ChangePasswordAction;
 import by.bsuir.blog.action.impl.DefaultAction;
 import by.bsuir.blog.action.impl.DeleteCommentAction;
@@ -162,6 +164,8 @@ public final class CompositionRoot {
         register(actions, "updatepost", post(WRITER), new UpdatePostAction(postService, categoryService));
         // GET only shows the confirmation page; the POST from it deletes
         register(actions, "deletepost", getAndPost(WRITER), new DeletePostAction(postService));
+        // the admin area
+        register(actions, "adminusers", get(ADMIN), new AdminUsersAction(userService));
 
         return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService),
                 new NavigationMenu(categoryService));

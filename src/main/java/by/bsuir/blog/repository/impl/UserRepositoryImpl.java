@@ -1,8 +1,13 @@
 package by.bsuir.blog.repository.impl;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.AccountRow;
+import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
@@ -20,10 +25,41 @@ public class UserRepositoryImpl
                 implements UserRepository {
 
         private final Table accountTable;
+        private final Table summaryTable;
+        private final Table countTable;
 
         public UserRepositoryImpl(EntityManager entityManager, Metadata metadata) {
                 super(entityManager, metadata, UserEntity.class);
                 this.accountTable = metadata.entityTable(AccountRow.class);
+                this.summaryTable = metadata.entityTable(UserSummary.class);
+                this.countTable = metadata.entityTable(CountRow.class);
+        }
+
+        @Override
+        public long count() throws UserRepositoryException {
+                try {
+                        CountRow count = this.entityManager.<CountRow>createQuery("SELECT COUNT(*) AS total FROM user;",
+                                        new ArrayList<Object>(), this.countTable).getSingleResult();
+                        return count == null ? 0 : count.getTotal();
+                } catch (MapperException e) {
+                        throw new UserRepositoryException(e);
+                }
+        }
+
+        @Override
+        public List<UserSummary> getPage(long offset, int limit) throws UserRepositoryException {
+                try {
+                        // the counts are subqueries per row of the page, by the indexed p_u_id and pc_u_login
+                        return this.entityManager.<UserSummary>createQuery("SELECT u_id, u_login, u_email, ur_role,"
+                                        + " ui_registeredAt,"
+                                        + " (SELECT COUNT(*) FROM post WHERE p_u_id = u_id) AS posts,"
+                                        + " (SELECT COUNT(*) FROM post_comment WHERE pc_u_login = u_login) AS comments"
+                                        + " FROM user JOIN user_role ON ur_id = u_ur_id LEFT JOIN user_info ON ui_id = u_ui_id"
+                                        + " ORDER BY u_id LIMIT ? OFFSET ?;",
+                                        Arrays.<Object>asList(limit, offset), this.summaryTable).getResultList();
+                } catch (MapperException e) {
+                        throw new UserRepositoryException(e);
+                }
         }
 
         @Override

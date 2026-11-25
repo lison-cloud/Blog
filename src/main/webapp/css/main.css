@@ -510,3 +510,32 @@ a.footer-rss {
 a.footer-rss:hover {
     color: #00f0ee;
 }
+
+/* the admin area: plain tables and inline forms (phase 5 part 3 restyles every page) */
+nav.admin-nav {
+    padding: 0 0 10px;
+}
+
+table.admin-table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0 0 15px;
+}
+
+table.admin-table th,
+table.admin-table td {
+    border-bottom: 1px solid #ddd;
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+}
+
+table.admin-table form {
+    display: inline;
+}
+
+div.temporary-password {
+    font-family: monospace;
+    font-size: 1.4em;
+    padding: 10px 0;
+}
