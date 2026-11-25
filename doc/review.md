@@ -113,6 +113,13 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 | New in phase 5 part 2, left open | G3 (low), G4 (low) |
 | Unchanged, used more | B5 (the admin actions keep the convention) |
 
+**Changed by phase 5, part 3** (211df43..73269a3, 2026-11-25; the phone layout, accessibility and the self-hosted font, observed in a headless Chromium with axe-core against Tomcat 9.0.123 and MySQL 8.4.13, recorded in `doc/plan.md`, phase 5):
+
+| Status after phase 5 part 3 | Findings |
+|---|---|
+| Fixed | B7 (the session per visitor: `LocaleFilter` and the RSS feed create none; a session is made by the language switch or by a page that renders, as JSPs do by default) |
+| Unchanged | B7 (one `latest` URL per session rather than per tab); B5 |
+
 ### A. Authentication, identity, security
 
 **A1. A failed sign-up still logs you in as the requested login, which allows account impersonation.** *Defect, high.*
@@ -281,6 +288,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 **B7. Smaller web-tier issues.** *Taste or weakness.* **On develop: partly fixed.**
 - **After phase 4 part 2: fixed, except two `LocaleFilter` weaknesses.** Dates go through `format:date` (`fmt:formatDate`, the session's language, always UTC; 90bcdbe, 43db0e5); "No tags>" is gone (6db683f); every remaining hardcoded string is a message key and `MessageBundlesTest` fails on new ones (6297156, 18dc866); `LocaleFilter` accepts only `en` and `ru` (6297156). Two `LocaleFilter` defects were found while checking this and fixed in 37f518c: the first `?language=` of a session redirected to its own URL forever (observed: the client looped), and a switch after a failed form sent a GET to the POST action (405 for `sendComment`); it now goes home when no page was seen and remembers only GET URLs. Log-out no longer drops the language (c2cbb85). Still open: every visitor gets a session, and one `latest` URL per session rather than per tab.
 - **After phases 1–2: partly fixed.** `LocaleFilter` logs the URL through Log4j at debug level, without the query string, instead of printing it (aba1c02); the Russian bundle is ASCII with `\uXXXX` escapes, which fixes Java 8, and `blog.userLogin` is translated (6197baa); the log-in and sign-up messages are message keys (4868ab0, f291ff4); the "Today 15:34" comment is gone (52b1bc8). Still open: any `language` value is accepted, every visitor gets a session, one `latest` URL per session, timestamps via `toString()`, "No tags>" (`tag.jspf:3`) and the other hardcoded strings.
+- **After phase 5 part 3: the session per visitor is fixed** (211df43). `LocaleFilter` no longer stores a default `lang` (an absent one is English, as `base.jspf` already read it), creates a session only when a reader chooses a language, and records `latest` after the page was handled, only in a session that exists by then; `RssAction` reads the language with `getSession(false)`. A feed reader gets no cookie (observed). Every JSP still opens a session when it renders (`session="true"` is the JSP default, and `${account}` and the CSRF token need it), so an anonymous reader of an HTML page still gets one; making such pages session-free is in plan phase 7. One `latest` URL per session is unchanged.
 - **`LocaleFilter`** (unchanged):
   - accepts any `language` value (`:44`);
   - creates a session for every visitor (`:26`);
@@ -763,5 +771,5 @@ This section listed twelve corrections to `doc/arch.md`. All were applied to `do
   - the time zone of the MySQL server: checked in phase 1 with a `+03:00` server and in phase 2 with a JVM in UTC+3, both with the time zone now set on the connection;
   - the Linux kernel version for `getInstanceStrong()`.
 - **Dependency CVEs.** The Connector/J and protobuf figures come from the NVD/OSV check in `doc/dependencies.md`; the Log4j figures from OSV on 2026-11-16. No scanner was run.
-- **CSS** was only checked for external references; the two CSS files have none. Every page does load Google Fonts through the `style.html` prelude (`style.html:1-3`). Visual rendering was not reviewed.
+- **CSS** was only checked for external references; the two CSS files have none. Every page does load Google Fonts through the `style.html` prelude (`style.html:1-3`). Visual rendering was not reviewed. **Phase 5 part 3:** the font is served by the application (no external reference is left, `ViewStructureTest` checks it), and the pages were rendered and looked at in Chromium at 360 and 1280 px (`doc/features.md` 3.6, 3.7); other browsers were not tried.
 - **Git history.** Develop has 35 commits (main's two plus 33, dated 2022-01-20 to 2022-01-25). The reconciliation compared main with develop's final state; individual commits were not examined, so it could not be determined which intermediate states ever worked.
