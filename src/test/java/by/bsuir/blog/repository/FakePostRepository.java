@@ -8,6 +8,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
 
@@ -67,11 +68,12 @@ public final class FakePostRepository
         return published(p -> true, NEWEST_PUBLISHED_FIRST);
     }
 
-    /** Like the real JOIN without DISTINCT, a post comes back once per comment of the user (review F2) */
+    /** Each post the user commented on once, newest first, as the real query's IN subquery gives them */
     @Override
     public List<PostEntity> getPostWithUserComment(String login) throws PostRepositoryException {
-        return this.comments.rows().stream().filter(c -> c.getUserLogin().equals(login))
-                .map(c -> find0(c.getPostId())).collect(Collectors.toList());
+        List<Long> commented = this.comments.rows().stream().filter(c -> c.getUserLogin().equals(login))
+                .map(PostCommentEntity::getPostId).collect(Collectors.toList());
+        return where(p -> commented.contains(p.getId())).stream().sorted(NEWEST_FIRST).collect(Collectors.toList());
     }
 
     @Override
@@ -97,10 +99,6 @@ public final class FakePostRepository
         List<Long> categoryIds = this.categories.rows().stream().filter(c -> c.getSlug().equals(categorySlug))
                 .map(Category::getId).collect(Collectors.toList());
         return published(p -> categoryIds.contains(p.getCategoryId()), NEWEST_PUBLISHED_FIRST);
-    }
-
-    private PostEntity find0(long id) {
-        return first(p -> p.getId() == id).orElseThrow(() -> new AssertionError("no post " + id));
     }
 
 }

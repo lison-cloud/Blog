@@ -15,6 +15,7 @@ public interface PostRepository
 
     List<PostEntity> getLatestPost() throws PostRepositoryException;
 
+    /** The posts the user commented on, each once, newest first */
     List<PostEntity> getPostWithUserComment(String login) throws PostRepositoryException;
 
     List<PostEntity> getByTag(String tag) throws PostRepositoryException;

@@ -308,13 +308,15 @@ class PostServiceImplTest {
         comment(first, this.anna, "by anna");
         comment(first, this.boris, "by boris on first");
         comment(second, this.boris, "by boris on second");
+        comment(first, this.boris, "again by boris on first");
 
         List<Post> commented = this.service.getWithUserComment("boris");
 
-        assertEquals(Arrays.asList("first", "second"), slugs(commented));
-        assertEquals(Arrays.asList("by boris on first"),
-                commented.get(0).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
+        // each commented post once (review F2), newest first
+        assertEquals(Arrays.asList("second", "first"), slugs(commented));
         assertEquals(Arrays.asList("by boris on second"),
+                commented.get(0).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
+        assertEquals(Arrays.asList("by boris on first", "again by boris on first"),
                 commented.get(1).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
         assertTrue(this.service.getWithUserComment("nobody").isEmpty());
     }
