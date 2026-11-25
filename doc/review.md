@@ -1,6 +1,6 @@
 # Architecture review: Blog (`by.bsuir:blog`)
 
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. Phase 3 (commits 983dcac..30a1ede, finished on 2026-11-25) added a line **After phase 3** to each finding it changed and a second table; phase 4 part 1 (4d448c5..0b77620, the same day) did the same with **After phase 4 part 1** and a third table, and phase 4 part 2 (b747c29..faf79d1) with **After phase 4 part 2** and a fourth. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. Phase 3 (commits 983dcac..30a1ede, finished on 2026-11-25) added a line **After phase 3** to each finding it changed and a second table; phase 4 part 1 (4d448c5..0b77620, the same day) did the same with **After phase 4 part 1** and a third table, and phase 4 part 2 (b747c29..faf79d1) with **After phase 4 part 2** and a fourth. Phase 5 part 1 (8424e22..71bc8e5) added **After phase 5 part 1** lines and a fifth table. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
 
 **Path conventions.**
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
@@ -95,6 +95,15 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 |---|---|
 | Fixed | B7 (except the session per visitor and the one `latest` URL per session), F4 (drafts; pagination stays open, phase 5) |
 | Unchanged, used more | B5 (the log-in target is checked against the literal `/blog/controller`) |
+
+**Changed by phase 5, part 1** (8424e22..71bc8e5, 2026-11-25; observed in a scripted run of 87 checks in English and Russian against Tomcat 9.0.123 and MySQL 8.4.13, recorded in `doc/plan.md`, phase 5; the queries are tested on MySQL):
+
+| Status after phase 5 part 1 | Findings |
+|---|---|
+| Fixed | F4 (pagination, the part left open); G1 for every post list (three queries a page), except the "Comments" tab of a user page and the unused `PostService.getAll` |
+| Changed in form | D4 (more raw SQL, now built from a `PostFilter`; joined and counted rows are mapped by read-only projection tables) |
+| New in phase 5 part 1 and fixed | G2 |
+| Unchanged, used more | B5 (the new actions keep the convention; `RssAction` returns `Action.RESPONSE_WRITTEN`, which the controller neither forwards nor redirects) |
 
 ### A. Authentication, identity, security
 
@@ -418,6 +427,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - `QueryException`, `TypedQueryException` and `EntityManagerException` are never used.
 
 **D4. The criteria API is already too limited for the queries the app needs.** *Weakness.* **On develop: changed in form (more raw SQL).**
+- **After phase 5 part 1: changed in form** (8424e22). The list queries need joins, `AND`/`OR`, `IN`, `LIKE`, `LIMIT`/`OFFSET` and `COUNT`, so they are raw SQL that `PostRepositoryImpl.where` builds from a `repository.PostFilter`, every value a parameter. The mapper's raw-SQL path needs a `Table` to read rows into, so joined and counted rows are mapped by read-only projection tables (`metadata.impl.ProjectionTable`: `PostRowMetadata`, `PostTagRowMetadata`, `CountRowMetadata`, registered in `BlogMetadata` with `PostRow`, `PostTagRow` and `CountRow`). The four list finders of `PostRepository` (one criteria, three raw SQL) (`getLatestPost`, `getByTag`, `getByCategorySlug`, `getPublishedByUserId`) were replaced by `getPage` and `count`; the criteria API itself is unchanged.
 - A criteria query holds one WHERE clause, supports only equality (`CriteriaSelectImpl.java:58-61`, `CriteriaBuilder.java:13`), and can add one ORDER BY. Develop's feed query uses both (`PostRepositoryImpl.java:126-129`).
 - There is no AND, OR, IN, LIKE, LIMIT, COUNT or join.
 - 11 of the 19 database-backed custom repository methods use raw SQL (on main: 7 of 15). They include two-condition queries on a single table (`PostRepositoryImpl.java:66-67`, `PostCommentRepositoryImpl.java:71-73`) and a single-table equality lookup that the criteria API could express (`PostRepositoryImpl.getBySlug`, `:77-79`).
@@ -538,6 +548,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 
 **F4. Unpublished posts are public, and there is no ordering or pagination.** *Defect.* **On develop: partly fixed.**
 - **After phase 4 part 2: fixed for drafts** (4a545ec, faf79d1, 13434f5). `security.PostVisibility` says who may see a post: everyone if it is published, otherwise its author and admins. The post page, `sendComment`, `editPost`, `updatePost` and `deletePost` answer anyone else with 404, not 403, so a draft's existence is not revealed; the user's "Comments" tab lists a commented draft only for those viewers (`getPostWithUserComment` itself still returns drafts, and the action filters). `getBySlug` itself still does not filter: the rule is applied in the actions. **Observed (2026-11-25):** another writer, a `user` and an anonymous reader got 404 for a draft's page, for commenting on it and for editing it; its author and the admin opened it. Pagination is still open (phase 5).
+- **After phase 5 part 1: fixed** (8424e22): every list is paginated, ten posts a page; and a scheduled post (published, dated later) is hidden like a draft until its date (546e94b).
 - **After phase 1: partly fixed** (20fdb02): every list is newest first. Still open: `getBySlug` shows a draft to anyone who knows its slug (`PostRepositoryImpl.java:77-83`), and there is no pagination.
 - **Fixed on develop:**
   - the feed reads only published posts, newest first (`PostRepositoryImpl.getLatestPost`, `:120-133`, used by `DefaultAction.java:45`);
@@ -570,6 +581,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 ### G. Performance
 
 **G1. N+1 queries, extra round trips per query, and no pagination.** *Weakness; fine at seed-data scale.* **On develop: unchanged; lines moved.**
+- **After phase 5 part 1: fixed for every post list** (8424e22). The feed, category, tag, user-post and search lists show ten posts a page and cost three statements whatever the page size: `PostRepository.count`, `getPage` (one join of `post`, `user` and `category`, `LIMIT ? OFFSET ?`, the body cut to 2000 characters with `LEFT`), and `TagRepository.getByPostIds` (one `IN (…)` query); a page past the last costs only the count. Before, a list of N posts cost 1 + 3N (13 for the seed's four posts, 79 for 26). `PostServiceImplIT.testEveryListPageCostsThreeStatementsWhateverItsSize` counts the statements prepared on the pool's connections on MySQL; the unit tests count the repository calls. Still N+1: the "Comments" tab (`PostServiceImpl.getWithUserComment`: author and comments per post) and the unused `PostService.getAll`. The `isValid` round trip per lent connection remains (one per statement).
 - **After phase 2: changed.** The `SET autocommit=0` and `COMMIT` around every statement are gone (d30d998), but lending an idle connection now costs one `isValid` round trip (cd467cc). The N+1 queries remain.
 - Every list page runs 1 + 3N queries: the post rows, then author, category and tags for each post (`PostServiceImpl.java:88-93,236-240`).
 - Each of those queries also sends `SET autocommit=0` and `COMMIT` (`QueryExecutorImpl.java:46,51`).
@@ -579,6 +591,10 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - one join for post, author and category;
   - one `IN (...)` query for tags;
   - LIMIT/OFFSET for pagination.
+
+**G2. A post published a moment ago is missing from the lists.** *Defect, low.* **New in phase 5 part 1; fixed (546e94b).**
+- The DATETIME columns hold whole seconds, and MySQL rounds a fractional value to the nearest second. A post saved at 12:00:00.7 was stored as 12:00:01, so a list asked for at 12:00:00.8 with `p_publishedAt <= ?` (scheduled publishing) left it out for up to half a second. Found by `PostServiceImplIT`, which saved posts and listed them at once.
+- **Fix:** `PostServiceImpl.now()` cuts the clock's time to whole seconds, for the dates it stores and for the time it compares with.
 
 ### H. Build, configuration, operations
 
