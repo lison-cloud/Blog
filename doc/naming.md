@@ -1,6 +1,6 @@
 # Naming conventions: Blog (`by.bsuir:blog`)
 
-*Originally derived from the code on `main` (aec5da2) on 2026-11-16 and reconciled with `develop` (28e5c76) the same day. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes current practice in the code after phase 2, not a target style. Where develop changed a convention, the text says "on develop"; where phase 1 or 2 changed one, it names the commit. On 2026-11-25 it was updated for phase 3 (983dcac..30a1ede) where phase 3 changed a convention: the composition root replaced the singletons (§3.1, §3.6), transactions and `*IT` tests brought new names (§2.5, §7), and the renames of decision 3 were made (§5.4, §8). Counts in the other sections are still those after phase 2 unless they say otherwise.*
+*Originally derived from the code on `main` (aec5da2) on 2026-11-16 and reconciled with `develop` (28e5c76) the same day. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes current practice in the code after phase 2, not a target style. Where develop changed a convention, the text says "on develop"; where phase 1 or 2 changed one, it names the commit. On 2026-11-25 it was updated for phase 3 (983dcac..30a1ede) where phase 3 changed a convention: the composition root replaced the singletons (§3.1, §3.6), transactions and `*IT` tests brought new names (§2.5, §7), and the renames of decision 3 were made (§5.4, §8). Counts in the other sections are still those after phase 2 unless they say otherwise.* Phase 4 part 1 (4d448c5..0b77620, 2026-11-25) added the `security` package, five actions, three pages and the session attributes `account`, `csrf` and `target`; the sections that changed say so, and line numbers elsewhere may have moved.
 
 This document records how things are named in the code today, so that new code can be named the same way. It covers Java, the web tier, resources, the database and the build. Where the code disagrees with itself, both patterns and their counts are given. The dominant pattern is the default for new code. Recommendations appear only where the code gives no clear answer, and they are labelled **Recommendation**. Section 8 lists every inconsistency in one place, and section 9 records the corrections this document asked for in `CLAUDE.md` and the other docs.
 
@@ -46,7 +46,9 @@ This document records how things are named in the code today, so that new code c
 | Request parameter | lowerCamel; prefix with the owner noun when the bare word is ambiguous | `postSlug`, `userLogin` |
 | Request attribute | lowerCamel noun of the DTO; plural for lists | `post`, `posts`, `user` |
 | Error-flag request attribute | `<action>_failure`, with a message key in `failure_message` (phase 1) | `login_failure`, `"blog.loginfailed"` |
-| Session attribute | One lowercase word | `login`, `lang`, `latest` |
+| Session attribute | One lowercase word | `account`, `csrf`, `target`, `lang`, `latest` (phase 4 replaced `login` with `account`) |
+| Access rule (phase 4) | Registered with the action in `CompositionRoot`: `register(actions, "<key>", get\|post\|getAndPost(ANYONE\|MEMBER\|WRITER\|ADMIN), action)` | `register(actions, "sendpost", post(WRITER), …)` |
+| Id request parameter (phase 4) | `<owner>Id`, a constant `<OWNER>_ID` in `Action`, read with `Action.idParameter` | `postId` / `POST_ID`, `commentId` / `COMMENT_ID` |
 | Page view | `/WEB-INF/pages/<actionValue>.jsp` | `pages/userProfile.jsp` |
 | Fragment | `/WEB-INF/fragment/<component>.jspf`, lowerCamel | `fragment/userDetail.jspf` |
 | Tag file | `/WEB-INF/tags/template/<name>.tag`, used as `<template:name>`; attributes lowerCamel | `base.tag`, `htmlTitle` |
@@ -66,7 +68,7 @@ This document records how things are named in the code today, so that new code c
 
 ### 2.1 Packages
 
-- **Rule.** The root package is `by.bsuir.blog`, which is the Maven `groupId` plus `artifactId` (`pom.xml:3-4`). Below it there is one package per layer or concern, named with one lowercase word: `action`, `controller`, `dto`, `entities`, `filter`, `listener` (phase 2, ae07432), `mapper`, `metadata`, `repository`, `service`.
+- **Rule.** The root package is `by.bsuir.blog`, which is the Maven `groupId` plus `artifactId` (`pom.xml:3-4`). Below it there is one package per layer or concern, named with one lowercase word: `action`, `controller`, `dto`, `entities`, `filter`, `listener` (phase 2, ae07432), `mapper`, `metadata`, `repository`, `security` (phase 4: `SessionUser`, `Access`, `AccessRule`, `AccessControl`, `CsrfToken`; no `impl` split, as they are plain classes without interfaces), `service`.
 - **Subpackages.** Only three names are used:
 
   | Subpackage | Holds | Present in |
@@ -75,7 +77,7 @@ This document records how things are named in the code today, so that new code c
   | `exception` | That layer's exception classes | `action` (phase 1, fb0266c), `mapper`, `repository`, `service` |
   | `util` | Static helpers and small factories | `mapper`, `service` |
 
-- **Consistency.** Every package declaration matches its directory (checked for all 148 files). There are no enums and no annotation types.
+- **Consistency.** Every package declaration matches its directory (checked for all 148 files). There are no annotation types; since phase 4 there are two enums, `security.Access` and `AccessControl.Verdict` (constants in UPPER_SNAKE).
 - **Deviation.** 9 of the 10 layer packages have singular names. `entities` is plural, while its sibling is `dto`.
 
 ### 2.2 Interfaces and implementations
@@ -106,7 +108,7 @@ This document records how things are named in the code today, so that new code c
 | Layer | Pattern | Examples | Count | Deviations |
 |---|---|---|---|---|
 | Controller | `Controller` (the one servlet) | `Controller.java:19` | 1 | — |
-| Filter | `<Concern>Filter` | `EncodingFilter.java:19` (phase 1, 75a8826), `LocaleFilter.java:18`, `AuthenticationFilter.java:15` (develop; empty and not declared in `web.xml`) | 3 | — |
+| Filter | `<Concern>Filter` | `EncodingFilter.java:19` (phase 1, 75a8826), `LocaleFilter.java:18`; develop's empty `AuthenticationFilter` was deleted in phase 4 (26bfc0b) | 2 | — |
 | Listener | `<Concern>Listener` | `PersistenceListener.java:34` (phase 2, ae07432) | 1 | — |
 | Actions | `<Stem>Action`; the stem is either noun-first (`PostDetail`, `UserProfile`, `RelatedPost`) or verb-first (`WritePost`, `SendPost`, `SendComment`, `Login`, `Logout`, `SignUp`) | `PostDetailAction`, `WritePostAction` | 13 + `ActionFactory`/`ActionFactoryImpl` | `DefaultAction` is the fallback for an empty value and also answers the alias `latestpost` (section 4.1). Main's unregistered `JoinAction` is gone; develop has `LogoutAction` in its place. Develop's `SignInAction` was renamed `SignUpAction` in 7cd9bab. |
 | Services | `<Noun>Service` / `<Noun>ServiceImpl` | `UserService`, `UserServiceImpl` | 6 | — |
@@ -362,27 +364,31 @@ Each layer is consistent within itself, but the verbs differ between layers:
 - **Registration rule.** `ActionFactoryImpl` lower-cases the `action` parameter (with `Locale.ROOT` since 04bddb2) and looks it up in a map (`ActionFactoryImpl.java:58-63`). The key is the class name without `Action`, lower-cased: `"postdetail"` → `PostDetailAction`, `"userhome"` → `UserHomeAction` (`ActionFactoryImpl.java:34-50`). All 12 named actions follow this; `DefaultAction` is registered under `""` and, on develop, under the alias `"latestpost"` (`:37`). A value with no entry answers 404 (04bddb2).
 - **Value rule.** JSPs write the value in lowerCamel form of the class stem: `postDetail`, `userProfile`, `relatedPost`, `writePost`.
 
-| JSP value | Uses | Key | Class | View |
+| JSP value | Key | Class | Rule (phase 4) | View |
 |---|---|---|---|---|
-| *(none)* | `index.jsp` → `controller` | `""` | `DefaultAction` | `main.jsp` |
-| `latestPost` | 1 (`navbar.jspf:5`) | `latestpost` | `DefaultAction` | `main.jsp` |
-| `login` | 2 | `login` | `LoginAction` | `login.jsp` |
-| `logout` | 1 (`navbar.jspf:34`) | `logout` | `LogoutAction` | redirect `/blog` |
-| `signUp` | 3 (`navbar.jspf:63`, `login.jsp:40`, `signUp.jsp:25`) | `signup` | `SignUpAction` | `signUp.jsp` |
-| `postDetail` | 3 | `postdetail` | `PostDetailAction` | `postDetail.jsp` |
-| `relatedPost` | 6 | `relatedpost` | `RelatedPostAction` | `main.jsp` |
-| `userProfile` | 6 | `userprofile` | `UserProfileAction` | `userProfile.jsp` |
-| `userPost` | 1 | `userpost` | `UserPostAction` | `userPost.jsp` |
-| `userComment` | 1 | `usercomment` | `UserCommentAction` | `userComment.jsp` |
-| `userHome` | 1 | `userhome` | `UserHomeAction` | `userHome.jsp` (redirect to `login` without a session, 845b994) |
-| `writePost` | 1 | `writepost` | `WritePostAction` | `postWrite.jsp` |
-| `sendPost` | 1 | `sendpost` | `SendPostAction` | redirect `/blog` (or `postWrite.jsp`) |
-| `sendComment` | 1 (`postDetail.jsp:55`) | `sendcomment` | `SendCommentAction` | redirect `/blog` |
-| `changeSettings` | 1 (`navbar.jspf:42`, inside a JSP comment since 60910d8, so not rendered) | — | — | — |
+| *(none)* (`index.jsp` → `controller`) | `""` | `DefaultAction` | anyone, GET | `main.jsp` |
+| `latestPost` | `latestpost` | `DefaultAction` | anyone, GET | `main.jsp` |
+| `postDetail` | `postdetail` | `PostDetailAction` | anyone, GET | `postDetail.jsp` |
+| `relatedPost` | `relatedpost` | `RelatedPostAction` | anyone, GET | `main.jsp` |
+| `userProfile` | `userprofile` | `UserProfileAction` | anyone, GET | `userProfile.jsp` |
+| `userPost` | `userpost` | `UserPostAction` | anyone, GET | `userPost.jsp` |
+| `userComment` | `usercomment` | `UserCommentAction` | anyone, GET | `userComment.jsp` |
+| `login` | `login` | `LoginAction` | anyone, GET and POST | `login.jsp`, then a redirect |
+| `signUp` | `signup` | `SignUpAction` | anyone, GET and POST | `signUp.jsp`, then a redirect |
+| `logout` | `logout` | `LogoutAction` | member, POST | redirect `/blog` |
+| `userHome` | `userhome` | `UserHomeAction` | member, GET | `userHome.jsp` |
+| `sendComment` | `sendcomment` | `SendCommentAction` | member, POST | redirect to the post (or `postDetail.jsp` with an error) |
+| `deleteComment` | `deletecomment` | `DeleteCommentAction` | member, POST | redirect to the post |
+| `writePost` | `writepost` | `WritePostAction` | writer, GET | `postWrite.jsp` |
+| `sendPost` | `sendpost` | `SendPostAction` | writer, POST | redirect to the post or the author's list (or `postWrite.jsp`) |
+| `editPost` | `editpost` | `EditPostAction` | writer, GET | `postWrite.jsp` |
+| `updatePost` | `updatepost` | `UpdatePostAction` | writer, POST | as `sendPost` |
+| `deletePost` | `deletepost` | `DeletePostAction` | writer, GET and POST | `postDelete.jsp`, then a redirect |
+| `changeSettings` | — | — | — | — (inside a JSP comment since 60910d8, so not rendered) |
 
-Every action that looks something up also returns `notFound.jsp` (through `Action.notFound`, section 4.4) when it does not exist.
+Every action that looks something up also returns `notFound.jsp` (through `Action.notFound`, section 4.4) when it does not exist, and the actions that change a post or comment return `forbidden.jsp` (`Action.forbidden`, phase 4) when it is not the user's.
 
-- **Consistency.** 12 of the 13 registered values used in JSPs are the lowerCamel class stem.
+- **Consistency.** Every registered value used in JSPs except `latestPost` is the lowerCamel class stem. Phase 4's new actions follow verb + noun (`EditPost`, `UpdatePost`, `DeletePost`, `DeleteComment`), like `SendPost`; the helper shared by the editor's actions is `PostEditor`, a package-private class without the `Action` suffix because it is not an action.
 - **Deviations.**
   - Resolved in 7cd9bab: develop wrote `signin` as one word for `SignInAction`; the action is now `SignUpAction` and the JSPs write `signUp`.
   - `latestPost` is an alias key for `DefaultAction`, not the stem of a class.
@@ -402,7 +408,9 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | `userLogin` | Login of the user being viewed | 8 `c:param` | `USER_LOGIN`: `UserProfileAction.java:41`, `UserPostAction.java:52`, `UserCommentAction.java:48` |
 | `category` | Category **slug** | 5 `c:param`; the editor's select (`postWrite.jsp:35`) | `CATEGORY_SLUG`: `RelatedPostAction.java:49`; `POST_CATEGORY`: `SendPostAction.java:62` |
 | `tag` | Tag **title**; in the editor, space-separated titles | `tag.jspf:11`; `postWrite.jsp:57` | `TAG_TITLE`: `RelatedPostAction.java:50`; `POST_TAG`: `SendPostAction.java:64` |
-| `type`, `slug`, `title`, `content` | Post form fields (develop) | `postWrite.jsp:22,48,51,54` | `POST_TYPE`, `POST_SLUG`, `POST_TITLE`, `POST_BODY`: `SendPostAction.java:60-65` |
+| `type`, `title`, `content` | Post form fields (develop; the `slug` field was removed in phase 4, d674fb4, and `POST_SLUG` is unused) | `postWrite.jsp` | `POST_TYPE`, `POST_TITLE`, `POST_BODY`: `PostEditor.read` |
+| `postId`, `commentId` | Ids of the post being updated or deleted and of the comment being deleted (phase 4) | hidden fields in `postWrite.jsp`, `postDelete.jsp`, `postDetail.jsp` | `POST_ID`, `COMMENT_ID` with `Action.idParameter`: `UpdatePostAction`, `DeletePostAction`, `DeleteCommentAction` |
+| `csrf` | The session's CSRF token, in every POST form (phase 4) | `fragment/csrfField.jspf` | `CsrfToken.PARAMETER`: `CsrfToken.matches` |
 | `comment-content` | Comment text (develop) | `postDetail.jsp:59` | `COMMENT_CONTENT`: `SendCommentAction.java:44` |
 
 - **Rule.** Parameter names are lowerCamel. A bare field name is used when the owner is obvious (`email`, `login`, `password`). Otherwise the owner noun is prefixed (`postSlug`, `userLogin`).
@@ -423,26 +431,28 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   | `user` | One `User` | `UserProfileAction.java:55`, `UserHomeAction.java:58`, `UserPostAction.java:72`, `UserCommentAction.java:63` |
   | `login_failure` | Error flag | `LoginAction.java:67` |
   | `signup_failure` | Error flag (`signin_failure` on develop; renamed in 7cd9bab) | `SignUpAction.java:77` |
-  | `write_failure` | Error flag (develop; no JSP reads it) | `SendPostAction.java:94`, `SendCommentAction.java:54` |
-  | `write_faqilure` | Misspelt error flag (develop) | `SendPostAction.java:79` |
+  | `write_failure` | Error flag of the editor, read by `postWrite.jsp` since phase 4 | `PostEditor.show` |
+  | `comment_failure` | Error flag of the comment form (phase 4), with the typed text in `commentText` | `SendCommentAction` |
+  | `categories`, `postTags` | The editor's category list and the tags as one line (phase 4) | `PostEditor.show` |
   | `failure_message` | A message key since phase 1 in the log-in and sign-up actions (4868ab0, f291ff4); English text in the two write actions (develop) | `LoginAction.java:68`, `SignUpAction.java:78`, `SendPostAction.java:80,95`, `SendCommentAction.java:55` |
 
   - Rule: a model attribute is named with the lowerCamel DTO name, singular for one object and plural for a list. JSP loop variables use the singular of the collection: `post` over `posts`, `comment` over `post.comments`, `tag` over `post.tags` (`post.jspf:6`, `postDetail.jsp:77`, `tag.jspf:7`).
   - Error flags are snake_case `<action>_failure`, and their message travels in the snake_case `failure_message`. `write_failure` is named after the editor page, not after either action that sets it. Since phase 1 `login_failure` and `signup_failure` are each set in one place (`LoginAction.java:67`; `SignUpAction.java:77`, inside the private helper `failure(request, messageKey)`).
-- **Session attributes** are single lowercase words. `LocaleFilter` sets them with literals; actions use the `LOGIN_PARAM` constant (section 3.6).
-  - `login` holds the user's login and is set at `LoginAction.java:74` and `SignUpAction.java:72`, both after `changeSessionId()` since phase 1 (4868ab0, f291ff4).
+- **Session attributes** are single lowercase words. `LocaleFilter` sets them with literals; the phase 4 ones are constants: `SessionUser.ATTRIBUTE`, `CsrfToken.ATTRIBUTE`, `AccessControl.TARGET_ATTRIBUTE`.
+  - `account` (phase 4, replacing `login`) holds a `SessionUser` (id, login, role), set by `SessionUser.logIn` after `changeSessionId()`.
+  - `csrf` (phase 4) holds the CSRF token; `target` (phase 4) the page to return to after logging in.
   - `lang` holds the locale and is set at `LocaleFilter.java:33,48`.
   - `latest` holds the last URL and is set at `LocaleFilter.java:44`.
   - Resolved in 033e0f1: develop's `SignInAction` checked a session attribute named `userLogin`, which nothing sets. (Main's `LoginAction` checked `email` instead; develop removed that check.)
 
 ### 4.4 Views, fragments and tag files
 
-- **Pages.** Pages are `/WEB-INF/pages/<name>.jsp` with lowerCamel names (11 files). An action that has its own page uses the action value as the page name: `postDetail`, `userProfile`, `userPost`, `userComment`, `userHome`, `login`, `signUp` (7 of 8; `signin.jsp` became `signUp.jsp` in 7cd9bab).
+- **Pages.** Pages are `/WEB-INF/pages/<name>.jsp` with lowerCamel names (14 files since phase 4, which added `forbidden.jsp`, `methodNotAllowed.jsp` and `postDelete.jsp`; the last follows the reversed `postWrite` pattern). An action that has its own page uses the action value as the page name: `postDetail`, `userProfile`, `userPost`, `userComment`, `userHome`, `login`, `signUp` (7 of 8; `signin.jsp` became `signUp.jsp` in 7cd9bab).
   - Deviation: `WritePostAction` returns `postWrite.jsp` (`WritePostAction.java:36`), with the words reversed.
   - The shared post-list page is `main.jsp`. It is returned 2 times (`DefaultAction.java:46`, `RelatedPostAction.java:71`); on develop it was returned 13 times, mostly as the page for errors and missing objects.
-  - **Error pages (phase 1)** are named after the situation, not an action: `notFound.jsp` (04bddb2), returned by `Action.notFound` (`Action.java:33`) and mapped to 404 in `web.xml:98-101`, and `error.jsp` (fb0266c), mapped to 500 (`web.xml:104-107`). `notFound` is lowerCamel; `error` is one word.
+  - **Error pages (phase 1)** are named after the situation, not an action (phase 4 added `forbidden.jsp` for 403, returned by `Action.forbidden`, and `methodNotAllowed.jsp` for 405): `notFound.jsp` (04bddb2), returned by `Action.notFound` (`Action.java:33`) and mapped to 404 in `web.xml:98-101`, and `error.jsp` (fb0266c), mapped to 500 (`web.xml:104-107`). `notFound` is lowerCamel; `error` is one word.
 - **View strings.** Actions return either a full path `"/WEB-INF/pages/<name>.jsp"` (forward) or a redirect that starts with `/blog`: the literal `"/blog"` 8 times (e.g. `LoginAction.java:75`) and `"/blog/controller?action=login"` once (`UserHomeAction.java:43`, 845b994).
-- **Fragments.** Fragments are `/WEB-INF/fragment/<component>.jspf`, named in lowerCamel after the UI part they render: `base`, `header`, `language`, `navbar`, `post`, `style`, `tag`, `userDetail` (8 files). `style.jspf` replaced the static prelude `style.html` in 0ac36f1, so every fragment now has the `.jspf` extension. They are always included by absolute path (17 `include file=` directives, e.g. `base.tag:13`; develop removed the two commented-out language includes from the log-in and sign-up pages, and 0ac36f1 added the three `style.jspf` includes).
+- **Fragments.** Fragments are `/WEB-INF/fragment/<component>.jspf`, named in lowerCamel after the UI part they render: `base`, `csrfField` (phase 4), `header`, `language`, `navbar`, `post`, `style`, `tag`, `userDetail` (9 files). `style.jspf` replaced the static prelude `style.html` in 0ac36f1, so every fragment now has the `.jspf` extension. They are always included by absolute path (17 `include file=` directives, e.g. `base.tag:13`; develop removed the two commented-out language includes from the log-in and sign-up pages, and 0ac36f1 added the three `style.jspf` includes).
   - Deviation: `post.jspf` and `tag.jspf` render lists (`items="${posts}"`, `items="${post.tags}"`) but have singular names.
 - **Tag files.** Tag files live in `/WEB-INF/tags/template/` and are used with the prefix `template` (the directory name), so `base.tag` becomes `<template:base>` (`main.jsp:1`). Attributes are lowerCamel: `htmlTitle` (`base.tag:2`).
 - **The name `base`** is used for the prelude fragment `base.jspf`, the layout tag `base.tag` and the CSS class `base-content-width`.
@@ -699,7 +709,7 @@ Each row is a place where the code disagrees with itself, first recorded on deve
 | F14 | Local named for the wrong thing | `categoryTitle` holds a slug (`RelatedPostAction.java:49`, `PostService.java:18`, `PostServiceImpl.java:288-293`); `locale` holds `language` (`LocaleFilter.java:36`); `tag` holds a collection (`SendPostAction.java:84`, `PostServiceImpl.java:234`, `TagServiceImpl.java:89`); `wait` holds `waitIfBusy` (`ConnectionPoolFactory.java:60`, phase 2) | — |
 | F15 | `passwd` vs `password` | `passwd` in all 13 plain-text declarations; `password` in method names, form field name, `passwordHash` (`hashPassword` until db019ab) | `passwd` for values, `Password` in method names |
 | F16 | Two constants with the same value (develop) | `CATEGORY_SLUG`/`POST_CATEGORY` = `"category"`, `TAG_TITLE`/`POST_TAG` = `"tag"` (`Action.java:14-15,19,21`) | One constant per parameter |
-| F17 | IDE-generated parameter names (develop) | `arg0`, `arg1`, `arg2` (`AuthenticationFilter.java:19`) | `request`/`response` (or `req`/`resp` before the cast) |
+| F17 | IDE-generated parameter names (develop) | **Gone in phase 4**: `arg0`, `arg1`, `arg2` were in `AuthenticationFilter.java:19`, which was deleted (26bfc0b) | `request`/`response` (or `req`/`resp` before the cast) |
 | F18 | The untyped filter parameters have two names (phase 1) | `request`/`response` in `EncodingFilter.java:25`, which never casts them; `req`/`resp` in `LocaleFilter.java:23`, which keeps `request`/`response` for the cast values | — (1 and 1) |
 
 ### 8.4 Web
@@ -709,7 +719,7 @@ Each row is a place where the code disagrees with itself, first recorded on deve
 | W1 | `action` value not lowerCamel of the class stem | The alias `latestPost` for `DefaultAction` (`navbar.jspf:5`). Develop's `signin` for `SignInAction` was resolved in 7cd9bab (`signUp` for `SignUpAction`) | lowerCamel (12 of 13) |
 | W2 | Linked action values without a class | **Resolved in 60910d8**: the `changeSettings` link (`navbar.jspf:42`) is inside a JSP comment until the action exists, and since 04bddb2 any unknown value answers 404. (Main's `latestPost` is now registered, and its classless `JoinAction` is gone.) | — |
 | W3 | View name differs from the action value | `WritePostAction` → `postWrite.jsp` (`WritePostAction.java:36`) | View = action value (7 of 8) |
-| W4 | snake_case attribute names | `login_failure`, `signup_failure`, `write_failure`, `failure_message`, and the misspelt `write_faqilure` (section 4.3) | lowerCamel for all other attributes and parameters |
+| W4 | snake_case attribute names | `login_failure`, `signup_failure`, `write_failure`, `comment_failure` (phase 4), `failure_message`; the misspelt `write_faqilure` was removed in phase 4 (d674fb4) (section 4.3) | lowerCamel for all other attributes and parameters |
 | W5 | Session attribute name mismatch | **Resolved in 033e0f1**: develop's `SignInAction` checked `userLogin` while the key set is `login`; `SignUpAction.java:44` checks `LOGIN_PARAM`. (Main's mismatch at `LoginAction`, which checked `email`, is gone.) | `login` |
 | W6 | Request parameter named for the entity, not the value it carries | `category` (a slug), `tag` (a title) (`Action.java:14-15`) | `postSlug` style |
 | W7 | Input id differs from name; wrong `label for`; empty ids | `login.jsp:30`, `signUp.jsp:33`; `signUp.jsp:26`; `postWrite.jsp:48,51` | id = field purpose |
