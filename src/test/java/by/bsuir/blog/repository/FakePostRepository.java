@@ -63,12 +63,17 @@ public final class FakePostRepository
         return first(p -> p.getSlug().equalsIgnoreCase(slug));
     }
 
+    /** Counts the calls of {@link #getPostWithUserComment}, for tests of how many queries the Comments tab costs */
+    public int commentedQueries;
+
     /** Each post the user commented on once, newest first, as the real query's IN subquery gives them */
     @Override
-    public List<PostEntity> getPostWithUserComment(String login) throws PostRepositoryException {
+    public List<PostRow> getPostWithUserComment(String login) throws PostRepositoryException {
+        this.commentedQueries++;
         List<Long> commented = this.comments.rows().stream().filter(c -> c.getUserLogin().equals(login))
                 .map(PostCommentEntity::getPostId).collect(Collectors.toList());
-        return where(p -> commented.contains(p.getId())).stream().sorted(NEWEST_FIRST).collect(Collectors.toList());
+        return where(p -> commented.contains(p.getId())).stream().sorted(NEWEST_FIRST_THEN_ID).map(this::row)
+                .collect(Collectors.toList());
     }
 
     @Override

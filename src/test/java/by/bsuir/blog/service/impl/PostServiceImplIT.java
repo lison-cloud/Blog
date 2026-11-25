@@ -8,12 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.Failing;
 import by.bsuir.blog.repository.IntegrationDatabase;
@@ -213,6 +217,37 @@ class PostServiceImplIT {
 
         assertThrows(ValidationException.class, () -> service().update(post));
         assertTrue(service().getBySlug("599503").isPresent());
+    }
+
+    @Test
+    void testTheCommentsTabCostsTwoStatementsWhateverItsSize() throws Exception {
+        // Andrey2008 has seeded comments on posts 1 and 3; add more posts and comments
+        for (int i = 1; i <= 6; i++) {
+            Post post = post("commented-" + i);
+            service().save(post);
+            for (int c = 0; c < 2; c++) {
+                PostCommentEntity comment = new PostCommentEntity();
+                comment.setPostId(post.getId());
+                comment.setUserLogin("Andrey2008");
+                comment.setText("comment " + c + " on " + i);
+                comment.setPublishedAt(Timestamp.valueOf("2026-11-2" + c + " 10:00:00"));
+                this.comments.add(comment);
+            }
+        }
+        PostService service = service();
+        this.db.statements();
+
+        List<Post> posts = service.getWithUserComment("Andrey2008");
+
+        // the posts with their authors and categories in one join, and all of the user's comments
+        assertEquals(2, this.db.statements());
+        assertEquals(8, posts.size());
+        assertEquals("writer", posts.get(0).getUserLogin());
+        assertEquals(Arrays.asList("comment 0 on 6", "comment 1 on 6"),
+                posts.get(0).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
+        // a user who commented on nothing costs only the first
+        assertTrue(service.getWithUserComment("alexey").isEmpty());
+        assertEquals(1, this.db.statements());
     }
 
     @Test

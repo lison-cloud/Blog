@@ -14,8 +14,11 @@ public interface PostRepository
 
     Optional<PostEntity> getBySlug(String slug) throws PostRepositoryException;
 
-    /** The posts the user commented on, each once, newest first */
-    List<PostEntity> getPostWithUserComment(String login) throws PostRepositoryException;
+    /**
+     * The posts the user commented on, each once, newest first, with their authors' logins and their
+     * categories in one query; the content is cut as {@link #getPage} cuts it
+     */
+    List<PostRow> getPostWithUserComment(String login) throws PostRepositoryException;
 
     /** Every post of the user, drafts included, newest first */
     List<PostEntity> getByUserId(Object userId) throws PostRepositoryException;

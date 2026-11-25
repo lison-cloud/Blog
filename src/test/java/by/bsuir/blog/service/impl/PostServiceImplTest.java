@@ -389,6 +389,24 @@ class PostServiceImplTest {
         assertTrue(this.service.getWithUserComment("nobody").isEmpty());
     }
 
+    @Test
+    void testPostsWithUserCommentCostOneQueryForThePostsWhateverTheirNumber() throws Exception {
+        for (int i = 1; i <= 5; i++) {
+            PostEntity post = post("p" + i, i % 2 == 0 ? this.anna : this.boris, this.java,
+                    "2026-01-0" + i + " 10:00:00", "2026-01-0" + i + " 11:00:00");
+            comment(post, this.boris, "on p" + i);
+        }
+
+        List<Post> commented = this.service.getWithUserComment("boris");
+
+        assertEquals(5, commented.size());
+        assertEquals(1, this.posts.commentedQueries);
+        // each post's author comes from the same join, not from a lookup per post
+        assertEquals(Arrays.asList("boris", "anna", "boris", "anna"),
+                commented.subList(0, 4).stream().map(Post::getUserLogin).collect(Collectors.toList()));
+        assertEquals("on p5", commented.get(0).getComments().get(0).getText());
+    }
+
     /** The post with this slug as an edit form would send it back: a new object, as from a request */
     private Post edited(String slug) throws Exception {
         PostEntity stored = this.posts.getBySlug(slug).get();

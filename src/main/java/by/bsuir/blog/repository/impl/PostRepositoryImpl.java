@@ -78,13 +78,13 @@ public class PostRepositoryImpl
         }
 
         @Override
-        public List<PostEntity> getPostWithUserComment(String login) throws PostRepositoryException {
+        public List<PostRow> getPostWithUserComment(String login) throws PostRepositoryException {
                 try {
-                        // IN, not a JOIN: a post the user commented on several times is listed once
-                        return this.entityManager.<PostEntity>createQuery("SELECT " + QueryUtils.cols(this.table)
-                                        + " FROM post WHERE p_id IN (SELECT pc_p_id FROM post_comment WHERE pc_u_login=?)"
-                                        + " ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC;",
-                                        login, this.table).getResultList();
+                        // IN, not a JOIN with post_comment: a post the user commented on several times is listed once
+                        return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + FROM
+                                        + " WHERE p_id IN (SELECT pc_p_id FROM post_comment WHERE pc_u_login=?)"
+                                        + " ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC;",
+                                        login, this.rowTable).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }

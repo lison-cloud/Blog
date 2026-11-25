@@ -14,6 +14,8 @@ import java.util.stream.Collectors;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
@@ -113,29 +115,45 @@ public class PostServiceImpl
         return posts;
     }
 
+    /**
+     * In two queries whatever the number of posts and comments: the posts with their authors (one
+     * join), and all of the user's comments, which are then given to their posts (none for a user who
+     * commented on nothing)
+     */
     @Override
     public List<Post> getWithUserComment(String login) throws ValidationException, PostServiceException {
         ValidationUtil.isValidLogin(login);
 
+        Timestamp now = now();
         List<Post> posts = new ArrayList<>();
         try {
-            for (PostEntity p : this.postRepository.getPostWithUserComment(login)) {
-                Post post = new Post();
-                post.setTitle(p.getTitle());
-                post.setSlug(p.getSlug());
-                // what the action needs to leave out drafts the viewer may not see
-                post.setPublished(p.isPublished());
-                post.setScheduled(isScheduled(p.isPublished(), p.getPublishedAt(), now()));
-                post.setUserLogin(this.userRepository.find(p.getUserId())
-                        .orElseThrow(PostServiceException::new).getLogin());
-                post.setComments(
-                        this.postCommentService.getPostUserComment(p.getId(), login));
+            List<PostRow> rows = this.postRepository.getPostWithUserComment(login);
+            if (rows.isEmpty()) {
+                return posts;
+            }
+            Map<Long, List<PostComment>> comments = new HashMap<>();
+            for (PostCommentEntity entity : this.postCommentRepository.getByUserLogin(login)) {
+                comments.computeIfAbsent(entity.getPostId(), id -> new ArrayList<>()).add(toComment(entity));
+            }
+            for (PostRow row : rows) {
+                // the title, slug, author and what the action needs to leave out drafts the viewer may not see
+                Post post = convertToPost(row, Collections.<String>emptyList(), now);
+                post.setComments(comments.getOrDefault(row.getId(), new ArrayList<>()));
                 posts.add(post);
             }
-        } catch (RepositoryException | PostCommentServiceException e) {
+        } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
         return posts;
+    }
+
+    private static PostComment toComment(PostCommentEntity entity) {
+        PostComment comment = new PostComment();
+        comment.setId(entity.getId());
+        comment.setText(entity.getText());
+        comment.setPublishedAt(entity.getPublishedAt());
+        comment.setUserLogin(entity.getUserLogin());
+        return comment;
     }
 
     @Override
