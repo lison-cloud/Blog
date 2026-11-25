@@ -1,6 +1,6 @@
 # Architecture review: Blog (`by.bsuir:blog`)
 
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code review agent, by reading the code and disassembling dependency jars, and reconciled with `develop` (28e5c76) the same day. Every finding below describes the develop code; each one says what changed relative to main. Later that day the phase 0 build work (commits 6ecc9c0 to 2f8a349 on `finish-blog`) built the WAR and ran the application on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16. Findings it confirmed are marked **Observed (2026-11-16)**; everything else is still read from the code. Phases 1 and 2 of `doc/plan.md` were then carried out the same day (commits e28a6a4..52b1bc8 and 503a917..2b11202); each finding they changed has a line **After phase 1/2** with the commits and what was observed, and section 2 starts with a table of the statuses after phase 2. Phase 3 (commits 983dcac..30a1ede, finished on 2026-11-25) added a line **After phase 3** to each finding it changed and a second table. `doc/arch.md` describes the architecture this review assesses; the corrections this review once listed for it (section 4) have been applied there.*
 
 **Path conventions.**
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
@@ -69,6 +69,17 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 | Partly fixed | A5, A9, B1, B7, D3, E1, F2, F4, F5, H4, H5 |
 | Changed in form | B11, E2, E6, G1 |
 | Unchanged | A4, A8, A10, B5, C4, D1, D4, D5, D6, D7, E3, E4, E5, F3, F6 |
+
+**Changed by phase 3** (983dcac..30a1ede, 2026-11-25; each finding's own line gives the commits and the evidence, much of it from the integration tests on MySQL 8.4.13):
+
+| Status after phase 3 | Findings |
+|---|---|
+| Fixed | A8, C4, D1, D7, E1, E2, E4, H4; F2 except the login as comment author; F3 except deleting a category in use |
+| No longer applicable | E3 |
+| Partly fixed | B1, D3, E5, F6 |
+| Changed in form | D5 |
+| Unchanged, with new subclasses | E6 |
+| New in phase 3 | H8 (weakness, accepted) |
 
 ### A. Authentication, identity, security
 
@@ -156,6 +167,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Take credentials from a Tomcat JNDI resource, Maven `settings.xml`, or the environment.
 
 **A8. The password hash travels into the view model.** *Weakness.*
+- **After phase 3: fixed** (98db038). `User` has no hash field; the hash lives on `UserEntity.passwordHash` (renamed from `hashPassword` in db019ab) and is read and written only inside `UserServiceImpl` and `AuthenticationUtilImpl`. Neither `toString()` prints it, and `UserServiceImplTest.testUserViewModelCarriesNoPasswordHash` checks both. Failed log-ins no longer log the email either (1e036a7).
 - **On develop: unchanged; lines moved.**
 - `dto/User.java:12` has a `hashPassword` field. It is filled at `UserServiceImpl.java:124` and put in request scope (`UserProfileAction.java:59`, `UserHomeAction.java:59`, `UserPostAction.java:76`, `UserCommentAction.java:67`).
 - `User.toString()` (`dto/User.java:80`) and `UserEntity.toString()` (`entities/UserEntity.java:69`) both include it.
@@ -178,6 +190,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 ### B. Web tier
 
 **B1. Many ordinary requests end in HTTP 500.** *Defect.*
+- **After phase 3: partly fixed.** Fewer paths reach the 500 page: a taken slug, title, email or login is a validation error (61abac1), a comment on a missing post is a 404 (30a1ede), and an unknown login gives empty post lists instead of `NoSuchElementException` (840aa29).
 - **After phases 1–2: partly fixed.** Unknown actions are 404 (04bddb2), the null `Optional`s are gone (845b994, 4868ab0), bcrypt errors are failed log-ins (cf9aa7d), and every remaining exception is logged and answered with the 500 page without a stack trace (fb0266c). Requests that still end in 500: an anonymous `sendComment` (A4) and a post without a slug or with a taken title or slug (F6).
 - **On develop: changed in form.** One cause was fixed, one link was fixed, and new causes appeared.
 - **Observed (2026-11-16):** "Feed" (`latestPost`) is HTTP 200; an unknown action and "Profile settings" (`changeSettings`) are HTTP 500 with the NPE "action is null"; an unknown post slug is HTTP 200 with the no-posts text.
@@ -322,6 +335,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Observed (2026-11-16):** after one request, the idle pooled connection held a running InnoDB transaction and a `SHARED_READ` metadata lock; running `create.sql` with `lock_wait_timeout=5` failed with ERROR 1205.
 
 **C4. No transaction can span more than one statement, and the executor has no place to add one.** *Architectural weakness.*
+- **After phase 3: fixed** (bb959b3, 9c2d094; used in ef513b4, 49d1b2f, f65a3e9, e02aec7, 343fcfa). `TransactionManager.inTransaction(work)` binds one connection to the thread, the executor runs the thread's statements on it, nested calls join, any throw rolls back, and the connection is freed or discarded and auto-commit restored in `finally`. Services reach it through `repository.Transactions` (`TransactionsImpl`), so they import no mapper type. Sign-up, user update and delete, `PostService.save`, `update` and `delete`, `TagService.addPostTag` (which no longer swallows errors) and `TagService.delete` each run in one transaction. **Observed (2026-11-25, integration tests on MySQL 8.4.13):** a sign-up, user update or delete, post save, update or delete, or tag linking whose repository call fails half-way leaves no row changed (`TransactionsImplIT`, `UserServiceImplIT`, `PostServiceImplIT`, `TagServiceImplIT`).
 - **After phase 2: unchanged** (plan phase 3). Every statement now runs in auto-commit mode, and `ConnectionPool` documents that connections are lent, and must come back, in that mode: a transaction helper must restore it before `free`.
 - **On develop: changed in form** (more multi-statement operations).
 - Every executor call borrows and returns its own connection.
@@ -348,6 +362,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 ### D. The mapper library
 
 **D1. UPDATE writes every column, including the id, from objects whose unset fields are 0.** *Defect, latent: no UI path calls these yet.* **On develop: unchanged; lines moved.**
+- **After phase 3: fixed** (983dcac, fb74465, ec4b0ba, ef513b4). UPDATE no longer writes the id, `EntityManager.update(table, obj, columns)` can write chosen columns, and every service update is load-modify-save: `PostCommentService.update` changes the text only (post, author and date stay), `UserService.update` and `changePassword` change their own fields on the stored row. Tested on the fakes and on MySQL (`PostCommentServiceImplIT`, `UserServiceImplIT`). The original failure was read from the code and not reproduced first.
 - `CriteriaUpdateImpl.java:83-90` iterates over all columns.
 - **Users:**
   - `UserServiceImpl.convertToUserEntity` (`:146-160`) never sets `userInfoId`.
@@ -371,6 +386,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** use wrapper types (`Long`) for nullable columns, and do it before upgrading the driver.
 
 **D3. Exceptions leak out of the checked hierarchy.** *Weakness.* **On develop: unchanged in the mapper; two actions add deliberate ones.**
+- **After phase 3: partly fixed** (601ca5d). Invalid insert and update arguments (a null for a NOT NULL column, an unknown column, an id in the column set) raise `InvalidQueryException`, a `MapperException`, instead of `NullPointerException`. Still unchecked: `CriteriaBuilderException`, `NoSuchColumnException` and the `RuntimeException` of `BlogMetadata.entityTable`; `QueryException`, `TypedQueryException` and `EntityManagerException` are still unused.
 - **After phases 1–2: partly fixed.** Actions wrap service exceptions in `ActionException` instead of `RuntimeException` (fb0266c). The mapper is unchanged, except that a value the executor cannot set is a `QueryExecutorException` naming the column (d30d998).
 - **Unchecked exceptions thrown by the mapper:**
   - `NullPointerException` used for validation (`CriteriaInsertImpl.java:69,83`, `CriteriaUpdateImpl.java:75,87`);
@@ -386,6 +402,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - 11 of the 19 database-backed custom repository methods use raw SQL (on main: 7 of 15). They include two-condition queries on a single table (`PostRepositoryImpl.java:66-67`, `PostCommentRepositoryImpl.java:71-73`) and a single-table equality lookup that the criteria API could express (`PostRepositoryImpl.getBySlug`, `:77-79`).
 
 **D5. API traps.** *Taste, but they will mislead the next maintainer.* **On develop: unchanged.**
+- **After phase 3: changed in form.** `CompositionRoot` builds its own `EntityManagerFactoryImpl` (ef513b4), so the cached `EntityManagerFactoryImpl.newInstance(pool)` is no longer called by the application; it and `QueryExecutorImpl.newInstance(pool)` (still used by a constructor of `EntityManagerImpl`) keep the argument-ignoring cache. `UserInfoService` is no longer used by any production class (ef513b4). The other traps are unchanged.
 - **`createQuery(...)` executes immediately** (`EntityManagerImpl.java:104-126`), unlike the JPA method it imitates.
 - **`select(CriteriaSelect)` ignores its argument** (`CriteriaSelectImpl.java:82-85`).
 - **`newInstance(pool)` returns a cached singleton** and ignores the argument on later calls (`EntityManagerFactoryImpl.java:19-28`, `QueryExecutorImpl.java:29-38`).
@@ -402,6 +419,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** one generic table-definition builder plus column constants would remove most of this.
 
 **D7. `UserRoleRepositoryImpl` bypasses the database.** *Weakness.* **On develop: unchanged.**
+- **After phase 3: fixed** (420ee1e). `getByRole` is a criteria query on `ur_role` and `find` is the inherited lookup by id; `UserRoleRepositoryImplIT` shows that a role added to the table is found.
 - `find` and `getByRole` read a hardcoded map (`:15-21`, `:40-53`) that duplicates `create.sql:89-91`.
 - The inherited `getAll` reads the real table, so the two can disagree.
 - It also makes the catch at `UserServiceImpl.java:138-140` unreachable.
@@ -422,6 +440,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 ### E. Layering, wiring, singletons
 
 **E1. Object construction is scattered, and the web layer starts the persistence layer.** *Weakness.* **On develop: unchanged.**
+- **After phase 3: fixed** (78cb56f, d645846, 76f6270). `CompositionRoot.buildActionFactory(pool)` builds repositories, services and actions in order with constructor injection, and `PersistenceListener` stores the action factory in the `ServletContext`; `initRepository` and the static entity-manager factory are gone.
 - **After phase 2: first half done** (ae07432). `PersistenceListener` builds the pool, gives it to the repositories through `AbstractBaseRepository.initRepository(pool)` and closes everything at shutdown; `Controller.init` no longer starts persistence. Repositories, services and actions are still singletons (plan phase 3).
 - `Controller.java:25` calls `AbstractBaseRepository.initRepository`, which builds the pool and the entity-manager factory from concrete classes (`:27-34`).
 - Each repository's field initializer reads the static `factory` (`:36`). Building any repository before `Controller.init()` therefore throws an NPE.
@@ -432,12 +451,14 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - closes everything in `contextDestroyed`.
 
 **E2. The interface/implementation split allows no substitution.** *Weakness, mainly for testing.* **On develop: unchanged.**
+- **After phase 3: fixed** (d645846, 76f6270). Every action, service and repository receives its dependencies as interfaces through its constructor; services are tested against in-memory fakes (b97259d, 92ed98e) and, with the real repositories, against MySQL.
 - **After phase 2: changed in form.** The pool takes a `ConnectionFactory` (503a917) and `QueryExecutorImpl` has a package-private constructor (d30d998), which the pool and executor tests use; services still cannot be tested without MySQL.
 - Actions import service implementations directly (`PostServiceImpl` six times, `UserServiceImpl` six times, and `CategoryServiceImpl`, `TagServiceImpl` and `PostCommentServiceImpl` once each), and services import repository implementations.
 - `UserServiceImpl.java:61` creates `new AuthenticationUtilImpl()`.
 - So no service can be tested without a live MySQL. The constructor injection proposed in E1 solves this.
 
 **E3. Double-checked locking without `volatile`.** *Weakness, not an active bug.* **On develop: changed in form.**
+- **After phase 3: no longer applicable** (78cb56f..76f6270). The singletons of actions, services and repositories are gone; every object is built once by `CompositionRoot` before any request thread exists and published through the `ServletContext`. The mapper's cached `newInstance` factories (D5) remain.
 - The pattern appears in every singleton, e.g. `PostServiceImpl.java:40-49`.
 - Actions and services hold only `final` fields, which makes them safe even if published without proper synchronization.
 - Repositories (non-final `entityManager`, `AbstractBaseRepository.java:36`) and `EntityManagerImpl` (`:24-25`) are not protected that way.
@@ -446,18 +467,21 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fix:** E1 removes the need; otherwise use the holder-class idiom.
 
 **E4. Service dependencies are inconsistent.** *Taste now; a weakness once transactions exist.* **On develop: changed in form.**
+- **After phase 3: fixed** (ef513b4, f65a3e9, 343fcfa). The rule: services write through repositories, and work run in a transaction calls repositories only (one exception type); a service may read through another service (`PostServiceImpl` reads comments through `PostCommentService`). `UserServiceImpl` now uses `UserInfoRepository` instead of `UserInfoService`, and `PostServiceImpl` uses `TagRepository` instead of `TagService`. As transactions are bound to the thread, a service called inside another's transaction would join it anyway.
 - `PostServiceImpl.java:58-65` uses two services (comments, tags) and two other entities' repositories (users, categories). `PostCommentServiceImpl.java:41-44` now also uses `PostRepository`.
 - `SendPostAction.java:46-50` uses three services.
 - With transactions, service-to-service calls must share one connection, so pick one rule.
 - `CategoryServiceImpl` is now used (`SendPostAction.java:48,80`).
 
 **E5. The entity/DTO split is inconsistent and lossy.** *Weakness.* **On develop: unchanged.**
+- **After phase 3: partly fixed.** `User` no longer carries the hash (98db038, A8); `User.posts` is still unused, and `getWithUserComment` still builds partial `Post`s.
 - There are three entity classes, while four DTOs double as persisted types (`BlogMetadata.java:31-37`).
 - Hand-built partial DTOs cause view bugs (B3 on main; `getWithUserComment` still builds posts with only title, slug and comments, `PostServiceImpl.java:108-112`).
 - `User` carries the password hash (A8) and an unused `posts` list (`dto/User.java:16`).
 - `Post.tags` became a `List<String>` on develop (`dto/Post.java:25`), so the view no longer sees tag ids.
 
 **E6. Per-entity checked exception subclasses add nothing.** *Taste.* **On develop: changed in form.** Actions now log them with Log4j (`LOGGER.error(e)`, 11 call sites) and then, in seven actions, crash on a null `Optional` (B10), while the unchecked exceptions crash the request directly.
+- **After phase 3: unchanged.** Phase 3 added two subclasses that do carry meaning: `DuplicateKeyException` (a `RepositoryException`, 61abac1) and `UserHasContentException` (a `UserServiceException`, ef513b4).
 - **After phase 1: changed in form** (fb0266c). Actions wrap service exceptions in `ActionException`, the controller logs each failure once with the request, and no `LOGGER.error(e)` remains.
 
 ### F. Data model and seed data
@@ -473,6 +497,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Observed (2026-11-16, MySQL 8.4.13):** the script stops with ERROR 1452 at line 118. With `--force` it also reports ERROR 1064 for the statement starting at line 123 (the apostrophe is on line 125), and ends with 3 roles, 1 user (the admin, `u_ui_id` NULL), 3 categories, 22 tags and no posts, comments or `post_tag` rows. The home page of that install is HTTP 200 with the no-posts text.
 
 **F2. Constraints contradict what the code assumes.** *Defect.* **On develop: changed in form (the comment constraint is now reachable; the duplicate-tag insert is fixed).**
+- **After phase 3: fixed, except the login as comment author** (7e0d349, 61abac1). `getPostWithUserComment` lists each post once (an `IN` subquery), newest first; `c_slug` and `t_title` are `UNIQUE`, the second "C" tag is gone from the seed, and a taken slug or title is a `ValidationException` in the services. The comment author is still a login string; `UserService.update` now renames a user's comments in the same transaction when the login changes (ef513b4).
 - **After phase 1: partly fixed.** `pc_u_login` is no longer UNIQUE, and a second comment by the same user is seeded (e28a6a4). Still open: `DISTINCT` in `getPostWithUserComment`, unique `c_slug` and `t_title`, the duplicate "C" tag, and the login string as the comment's author.
 - **`pc_u_login UNIQUE` (`:63`)** allows one comment per user in the whole system.
   - On develop the comment form reaches it: a user's second comment anywhere fails at the database, and `SendCommentAction.java:60-62` turns that into HTTP 500. **Observed (2026-11-16):** the first comment saved; the second was HTTP 500 "Duplicate entry … for key 'post_comment.pc_u_login'".
@@ -483,6 +508,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Comment authors are a login string with no foreign key**, so renaming a user orphans their comments.
 
 **F3. Deletes and inserts that cannot succeed.** *Defect, latent for the deletes.* **On develop: partly fixed (the insert).**
+- **After phase 3: fixed for posts, tags and users** (343fcfa, 49d1b2f, ef513b4). Deleting a post removes its comments and tag links first, in one transaction; deleting a tag removes its links first. A user who has posts or comments is not deleted: `UserService.delete` throws `UserHasContentException` and deletes nothing (cascading would delete other users' comments on those posts; keeping the content would leave it without an author). A user without content loses the `user` row, then the `user_info` row, atomically. Still open: deleting a category that posts use is refused by the foreign key and ends as a `CategoryServiceException` (a 500 once a screen calls it, plan phase 5). `PostService.update` updates in place (e02aec7).
 - **Deletes (unchanged):** `ON DELETE NO ACTION` on `post_comment` and `post_tag` (`:66-68`, `:83-85`) means:
   - `PostServiceImpl.delete` (`:212-220`) fails for any post with comments or tags;
   - `UserServiceImpl.delete` (`:206-216`) fails for any user with posts.
@@ -509,6 +535,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Observed (2026-11-16):** MySQL 8.4.13 answers `create.sql` with deprecation warnings 3719 (`utf8` is an alias of `utf8mb3`), 3778 (the `utf8mb3` collation) and 1681 (integer display width, from `TINYINT(1)`).
 
 **F6. Saving a post depends on a hand-typed, unique slug, and duplicates end in HTTP 500.** *New on develop. Defect.*
+- **After phase 3: partly fixed** (61abac1, f65a3e9). A taken title or slug, an empty title or slug and a missing category are `ValidationException`s, so the editor shows its form again (with the generic "invalid data") instead of a 500. **Observed (2026-11-25):** a second post with a taken slug came back to the form with nothing stored. Still open: slug generation and a specific message (plan phase 4).
 - The editor asks the author for a slug in an optional field (`postWrite.jsp:50-52`), and nothing generates one.
 - `p_slug` is `NOT NULL UNIQUE` and `p_title` is `UNIQUE` (`create.sql:45-46`). No code checks either before inserting; `PostRepository.getByTitle` exists but is unused.
 - **Consequences:**
@@ -562,6 +589,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - `log4j2.xml:4` hardcodes a Windows log directory (H5).
 
 **H4. No tests, and logging only partly in place.** *Weakness.* **On develop: partly fixed (logging). After phase 0: partly fixed (tests).**
+- **After phase 3: fixed.** 250 unit tests (services on in-memory fakes, the transaction wrapper, `SendCommentAction`) and 78 integration tests that run the repositories and services against MySQL 8.4.13 (`./mvnw clean verify -Pit`, 22c00cb). The assertions phase 0 left out are in: the SET clause (983dcac), checked exceptions for invalid arguments (601ca5d) and the corrected messages (9007e2f).
 - **After phases 1–2: partly fixed.** 110 JUnit 5 tests (68 after phase 1; phase 2 added the pool, executor, metadata-against-schema and settings tests), still without a database and without service or repository tests. No `System.out`, `printStackTrace` or message-less `LOGGER.error(e)` remains (aba1c02, fb0266c).
 - Develop has no `src/test`. Phase 0 added 32 JUnit 5 tests that need no database: the SQL text built by the four criteria classes, `QueryUtils`, `PredicateImpl` and `ValidationUtil`. They deliberately do not assert known-wrong behaviour (the id in UPDATE's SET clause, D1; the NPEs for missing values, D3; the lax validation, A9; the typos "null refrence" and "zero legth" in `ValidationUtil.java:9,20`). There are no service or repository tests yet.
 - Develop added Log4j 2 (`pom.xml:66-75`, `log4j2.xml`): 13 classes declare a `LOGGER`, with 11 `error` and 1 `warn` call. `printStackTrace` is gone; one `System.out` remains (`LocaleFilter.java:42`).
@@ -590,6 +618,10 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 **H7. Log4j stopped before the application's own listener.** *New in phase 2. Weakness; fixed.*
 - `log4j-web` registers `Log4jServletContextListener` from its `ServletContainerInitializer`, and Tomcat 9.0.123 adds it after the listeners declared in `web.xml`, so it is destroyed first. **Observed (2026-11-16):** the shutdown messages of `PersistenceListener` (pool closed, driver deregistered, cleanup thread stopped) were missing from the log, although the work was done.
 - **Fixed** (ae07432): `web.xml` declares Log4j's listener first and sets `isLog4jAutoInitializationDisabled`, as the Log4j manual describes, and maps `Log4jServletFilter`; the messages now appear on every undeploy.
+
+**H8. The integration tests are opt-in, and the fakes only approximate MySQL.** *New in phase 3. Weakness, accepted.*
+- `./mvnw clean verify` runs only the unit tests, so that it needs no Docker; the 78 `*IT` tests run only with `-Pit` (22c00cb), which needs the `docker` CLI and port 3307. A change can pass the default build and break them. **Fix:** run `-Pit` in CI (plan phase 6).
+- The in-memory fakes store the objects they are given (a test that changes a returned object changes the "row"), check no foreign keys, and, for users and posts, compare logins, slugs and titles with case, while MySQL's `utf8mb4_unicode_ci` does not. The category and tag fakes do compare without case (61abac1). Behaviour that depends on these belongs in an integration test.
 
 ## 3. Roadmap
 
