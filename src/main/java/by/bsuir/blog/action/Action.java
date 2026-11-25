@@ -20,7 +20,6 @@ public interface Action {
     String POST_CATEGORY = "category";
     String POST_TYPE = "type";
     String POST_TAG = "tag";
-    String POST_SLUG = "slug";
     String SLUG_PARAM = "postSlug";
     String POST_ID = "postId";
     String COMMENT_ID = "commentId";
