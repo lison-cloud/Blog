@@ -35,7 +35,9 @@ public class SendCommentAction
             postComment.setText(commentContent);
             postComment.setUserLogin(login);
 
-            this.postCommentService.save(postComment, postSlug);
+            if (!this.postCommentService.save(postComment, postSlug)) {
+                return Action.notFound(response);
+            }
 
         } catch (ValidationException e) {
             request.setAttribute("write_failure", true);

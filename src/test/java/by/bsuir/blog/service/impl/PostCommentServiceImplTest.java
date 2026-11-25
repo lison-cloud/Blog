@@ -82,10 +82,10 @@ class PostCommentServiceImplTest {
     }
 
     @Test
-    void testSaveOnUnknownPostFailsAndStoresNothing() {
-        assertThrows(PostCommentServiceException.class,
-                () -> this.service.save(comment("anna", "Nice post"), "no-such-post"));
+    void testSaveOnUnknownPostSlugStoresNothingAndSaysSo() throws Exception {
+        assertFalse(this.service.save(comment("anna", "Nice post"), "no-such-post"));
         assertTrue(this.comments.rows().isEmpty());
+        assertTrue(this.service.save(comment("anna", "Nice post"), "pools"));
     }
 
     @Test

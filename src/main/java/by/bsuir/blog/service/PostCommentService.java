@@ -15,7 +15,12 @@ public interface PostCommentService {
 
     void save(PostComment postComment, long postId) throws ValidationException, PostCommentServiceException;
 
-    void save(PostComment postComment, String postSlug) throws ValidationException, PostCommentServiceException;
+    /**
+     * Stores the comment on the post with this slug.
+     *
+     * @return false, and nothing is stored, if no post has the slug
+     */
+    boolean save(PostComment postComment, String postSlug) throws ValidationException, PostCommentServiceException;
 
     void update(PostComment postComment) throws ValidationException, PostCommentServiceException;
 

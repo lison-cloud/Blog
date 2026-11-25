@@ -4,10 +4,12 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.entities.PostCommentEntity;
+import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.exception.PostCommentRepositoryException;
@@ -82,19 +84,23 @@ public class PostCommentServiceImpl
     }
 
     @Override
-    public void save(PostComment comment, String postSlug) throws ValidationException, PostCommentServiceException {
+    public boolean save(PostComment comment, String postSlug) throws ValidationException, PostCommentServiceException {
         ValidationUtil.isPresented(comment);
         ValidationUtil.isZeroLength(postSlug);
 
         PostCommentEntity entity = this.convertPostCommentEntity(comment);
+        Optional<PostEntity> post;
         try {
-            entity.setPostId(
-                    this.postRepository.getBySlug(postSlug)
-                            .orElseThrow(PostCommentServiceException::new).getId());
-            this.save0(entity);
+            post = this.postRepository.getBySlug(postSlug);
         } catch (RepositoryException e) {
             throw new PostCommentServiceException(e);
         }
+        if (!post.isPresent()) {
+            return false;
+        }
+        entity.setPostId(post.get().getId());
+        this.save0(entity);
+        return true;
     }
 
     private void save0(PostCommentEntity entity) throws PostCommentServiceException {
