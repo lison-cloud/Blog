@@ -23,7 +23,7 @@ public class SendCommentAction
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        String login = SessionUser.of(request).map(SessionUser::getLogin).orElse(null);
+        String login = SessionUser.current(request).getLogin();
 
         String postSlug = (String) request.getParameter(SLUG_PARAM);
         String commentContent = (String) request.getParameter(COMMENT_CONTENT);

@@ -11,9 +11,11 @@ import javax.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
+import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.security.AccessControl;
+import by.bsuir.blog.security.AccessRule;
 
 public class Controller
     extends HttpServlet {
@@ -21,6 +23,14 @@ public class Controller
     private static final Logger LOGGER = LogManager.getLogger(Controller.class);
 
     private ActionFactory factory;
+
+    public Controller() {
+    }
+
+    /** A controller over this factory, without a ServletContext; for tests */
+    Controller(ActionFactory factory) {
+        this.factory = factory;
+    }
 
     /** Takes the action factory that PersistenceListener built and stored in the ServletContext */
     @Override
@@ -35,15 +45,39 @@ public class Controller
         this.factory = (ActionFactory) attribute;
     }
 
+    /**
+     * Finds the action, checks its access rule ({@link AccessControl}) and only then runs it: an
+     * unknown action is 404, a method it does not accept 405, an anonymous request to an action that
+     * needs a user is sent to the log-in page (a GET comes back to the page afterwards), and a user
+     * whose role does not allow the action gets 403.
+     */
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         try {
-            Optional<Action> action = factory.getAction(request);
-            if (!action.isPresent()) {
+            Optional<RegisteredAction> found = factory.getAction(request);
+            if (!found.isPresent()) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
-            String view = action.get().execute(request, response);
+            AccessRule rule = found.get().getRule();
+            switch (AccessControl.check(rule, request)) {
+            case WRONG_METHOD:
+                response.setHeader("Allow", rule.allowHeader());
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                return;
+            case LOG_IN:
+                if (AccessRule.GET.equals(request.getMethod())) {
+                    request.getSession().setAttribute(AccessControl.TARGET_ATTRIBUTE, target(request));
+                }
+                response.sendRedirect(request.getContextPath() + "/controller?action=login");
+                return;
+            case FORBIDDEN:
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            case ALLOW:
+                break;
+            }
+            String view = found.get().getAction().execute(request, response);
             if (!view.startsWith("/blog")) {
                 request.getRequestDispatcher(view).forward(request, response);
             } else {
@@ -58,6 +92,12 @@ public class Controller
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
         }
+    }
+
+    /** The URL of this GET request, to come back to after logging in; it is on this server by construction */
+    private static String target(HttpServletRequest request) {
+        String query = request.getQueryString();
+        return request.getRequestURI() + (query == null ? "" : "?" + query);
     }
 
     @Override

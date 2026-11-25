@@ -58,8 +58,9 @@
   </servlet-mapping>
 
   <!-- Filters run in the order of their filter-mapping elements. encodingFilter must stay
-       first: once a filter (LocaleFilter, or AuthenticationFilter when it is mapped) has read
-       a parameter, the request's character encoding can no longer be set. -->
+       first: once a filter (LocaleFilter) has read a parameter, the request's character encoding
+       can no longer be set. Access rules are not a filter: the controller checks each action's
+       rule (CompositionRoot) before running it. -->
   <filter>
     <filter-name>encodingFilter</filter-name>
     <filter-class>by.bsuir.blog.filter.EncodingFilter</filter-class>
@@ -96,9 +97,21 @@
     <url-pattern>/controller</url-pattern>
   </filter-mapping>
 
+  <!-- the controller answers 403 to a logged-in user whose role does not allow an action -->
+  <error-page>
+    <error-code>403</error-code>
+    <location>/WEB-INF/pages/forbidden.jsp</location>
+  </error-page>
+
   <error-page>
     <error-code>404</error-code>
     <location>/WEB-INF/pages/notFound.jsp</location>
+  </error-page>
+
+  <!-- an action asked for with an HTTP method it does not accept, e.g. log-out by GET -->
+  <error-page>
+    <error-code>405</error-code>
+    <location>/WEB-INF/pages/methodNotAllowed.jsp</location>
   </error-page>
 
   <!-- Also used for exceptions that escape the servlet, e.g. when it cannot start -->

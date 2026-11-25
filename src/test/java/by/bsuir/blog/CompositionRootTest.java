@@ -1,16 +1,34 @@
 package by.bsuir.blog;
 
+import static by.bsuir.blog.security.Access.ANYONE;
+import static by.bsuir.blog.security.Access.MEMBER;
+import static by.bsuir.blog.security.Access.WRITER;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import javax.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.ActionFactory;
+import by.bsuir.blog.action.RegisteredAction;
+import by.bsuir.blog.controller.FakeHttpServletRequest;
+import by.bsuir.blog.controller.FakeHttpSession;
 import by.bsuir.blog.mapper.ConnectionPool;
+import by.bsuir.blog.security.Access;
+import by.bsuir.blog.security.AccessControl;
+import by.bsuir.blog.security.AccessControl.Verdict;
+import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.SessionUser;
 
 class CompositionRootTest {
 
@@ -18,6 +36,47 @@ class CompositionRootTest {
     private static final String[] VIEW_ACTIONS = { "latestPost", "login", "logout", "signUp", "postDetail",
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
             "relatedPost" };
+
+    private static final String GET = "GET";
+    private static final String POST = "POST";
+
+    /** The access table: every registered action, who may run it, and the methods it accepts */
+    private static final Map<String, Expected> TABLE = new LinkedHashMap<>();
+
+    static {
+        expect("", ANYONE, GET);
+        expect("latestpost", ANYONE, GET);
+        expect("postdetail", ANYONE, GET);
+        expect("relatedpost", ANYONE, GET);
+        expect("userprofile", ANYONE, GET);
+        expect("userpost", ANYONE, GET);
+        expect("usercomment", ANYONE, GET);
+        expect("login", ANYONE, GET, POST);
+        expect("signup", ANYONE, GET, POST);
+        expect("logout", MEMBER, POST);
+        expect("userhome", MEMBER, GET);
+        expect("sendcomment", MEMBER, POST);
+        expect("writepost", WRITER, GET);
+        expect("sendpost", WRITER, POST);
+    }
+
+    private static final class Expected {
+        final Access access;
+        final Set<String> methods;
+
+        Expected(Access access, String... methods) {
+            this.access = access;
+            this.methods = new HashSet<>(Arrays.asList(methods));
+        }
+    }
+
+    private static void expect(String name, Access access, String... methods) {
+        TABLE.put(name, new Expected(access, methods));
+    }
+
+    private static final SessionUser USER = new SessionUser(6, "Andrey2008", "user");
+    private static final SessionUser WRITER_USER = new SessionUser(2, "writer", "writer");
+    private static final SessionUser ADMIN_USER = new SessionUser(1, "admin", "admin");
 
     /** A pool that fails the test if anything borrows from it */
     private static ConnectionPool unusedPool() {
@@ -41,16 +100,69 @@ class CompositionRootTest {
                 });
     }
 
+    private final ActionFactory factory = CompositionRoot.buildActionFactory(unusedPool());
+
     @Test
     void testBuildsWithoutTouchingTheDatabaseAndRegistersEveryActionTheViewsUse() {
-        ActionFactory factory = CompositionRoot.buildActionFactory(unusedPool());
-
-        assertTrue(factory.getAction(requestWithAction(null)).isPresent());
+        assertTrue(this.factory.getAction(requestWithAction(null)).isPresent());
         for (String action : VIEW_ACTIONS) {
-            assertTrue(factory.getAction(requestWithAction(action)).isPresent(), action);
+            assertTrue(this.factory.getAction(requestWithAction(action)).isPresent(), action);
         }
         // hidden until phase 5
-        assertFalse(factory.getAction(requestWithAction("changeSettings")).isPresent());
+        assertFalse(this.factory.getAction(requestWithAction("changeSettings")).isPresent());
+    }
+
+    @Test
+    void testEveryRegisteredActionHasTheRuleOfTheAccessTable() {
+        assertEquals(TABLE.keySet(), this.factory.getActionNames());
+        for (Map.Entry<String, Expected> entry : TABLE.entrySet()) {
+            AccessRule rule = this.factory.getAction(requestWithAction(entry.getKey())).get().getRule();
+            assertEquals(entry.getValue().access, rule.getAccess(), entry.getKey());
+            assertEquals(entry.getValue().methods, rule.getMethods(), entry.getKey());
+        }
+    }
+
+    private Verdict verdict(String name, String method, SessionUser user) {
+        FakeHttpSession session = new FakeHttpSession();
+        if (user != null) {
+            session.with(SessionUser.ATTRIBUTE, user);
+        }
+        RegisteredAction action = this.factory.getAction(requestWithAction(name)).get();
+        return AccessControl.check(action.getRule(), new FakeHttpServletRequest(method).session(session).proxy());
+    }
+
+    @Test
+    void testAnonymousUserWriterAndAdminGetTheRightOutcomeForEveryAction() {
+        for (Map.Entry<String, Expected> entry : TABLE.entrySet()) {
+            String name = entry.getKey();
+            Access access = entry.getValue().access;
+            for (String method : entry.getValue().methods) {
+                String where = name + " " + method;
+                assertEquals(access == ANYONE ? Verdict.ALLOW : Verdict.LOG_IN, verdict(name, method, null), where);
+                assertEquals(access == WRITER ? Verdict.FORBIDDEN : Verdict.ALLOW, verdict(name, method, USER), where);
+                assertEquals(Verdict.ALLOW, verdict(name, method, WRITER_USER), where);
+                assertEquals(Verdict.ALLOW, verdict(name, method, ADMIN_USER), where);
+            }
+        }
+    }
+
+    @Test
+    void testEveryActionRefusesTheMethodsItDoesNotAccept() {
+        for (Map.Entry<String, Expected> entry : TABLE.entrySet()) {
+            for (String method : Arrays.asList(GET, POST, "PUT", "DELETE")) {
+                if (!entry.getValue().methods.contains(method)) {
+                    assertEquals(Verdict.WRONG_METHOD, verdict(entry.getKey(), method, ADMIN_USER),
+                            entry.getKey() + " " + method);
+                }
+            }
+        }
+    }
+
+    @Test
+    void testEveryActionThatChangesStateAcceptsOnlyPost() {
+        for (String name : Arrays.asList("logout", "sendcomment", "sendpost")) {
+            assertEquals(new HashSet<>(Arrays.asList(POST)), TABLE.get(name.toLowerCase(Locale.ROOT)).methods, name);
+        }
     }
 
 }

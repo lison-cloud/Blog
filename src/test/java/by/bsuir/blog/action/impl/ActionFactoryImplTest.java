@@ -1,10 +1,14 @@
 package by.bsuir.blog.action.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 
@@ -14,21 +18,29 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
+import by.bsuir.blog.action.RegisteredAction;
+import by.bsuir.blog.security.Access;
+import by.bsuir.blog.security.AccessRule;
 
 class ActionFactoryImplTest {
 
-    private final Action home = (request, response) -> "home";
-    private final Action login = (request, response) -> "login";
-    private final Action postDetail = (request, response) -> "postDetail";
+    private final RegisteredAction home = registered("home");
+    private final RegisteredAction login = registered("login");
+    private final RegisteredAction postDetail = registered("postDetail");
 
     private final ActionFactory factory;
 
     ActionFactoryImplTest() {
-        Map<String, Action> actions = new HashMap<>();
+        Map<String, RegisteredAction> actions = new HashMap<>();
         actions.put("", this.home);
         actions.put("login", this.login);
         actions.put("postdetail", this.postDetail);
         this.factory = new ActionFactoryImpl(actions);
+    }
+
+    private static RegisteredAction registered(String view) {
+        Action action = (request, response) -> view;
+        return new RegisteredAction(AccessRule.get(Access.ANYONE), action);
     }
 
     /** A request whose only supported call is getParameter("action") */
@@ -68,6 +80,17 @@ class ActionFactoryImplTest {
         } finally {
             Locale.setDefault(saved);
         }
+    }
+
+    @Test
+    void testActionNamesAreTheRegisteredKeys() {
+        assertEquals(new HashSet<>(Arrays.asList("", "login", "postdetail")), this.factory.getActionNames());
+    }
+
+    @Test
+    void testAnActionCannotBeRegisteredWithoutARule() {
+        assertThrows(NullPointerException.class, () -> new RegisteredAction(null, (request, response) -> "x"));
+        assertThrows(NullPointerException.class, () -> new RegisteredAction(AccessRule.get(Access.ANYONE), null));
     }
 
     @Test

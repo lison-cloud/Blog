@@ -30,10 +30,12 @@
                                         </c:url>" class="nav-link" style="padding-right:0;"><c:out value="${account.login}" /></a>
                             </li>
                             <li style="float:right;" >
-                                <a href="<c:url value=''>
+                                <%-- a form, not a link: logging out changes state, so it is a POST --%>
+                                <form class="nav-form" action="<c:url value=''>
                                             <c:param name='action' value='logout' />
-                                        </c:url>" class="nav-link"><fmt:message key="blog.logout" />
-                                        </a>
+                                        </c:url>" method="post">
+                                    <button type="submit" class="nav-link"><fmt:message key="blog.logout" /></button>
+                                </form>
                             </li>
                             <%-- Hidden until profile settings exist (doc/plan.md, phase 5); there is no
                                  changeSettings action yet, so the link only led to an error page.

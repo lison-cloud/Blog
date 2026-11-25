@@ -33,11 +33,7 @@ public class SendPostAction
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        String login = SessionUser.of(request).map(SessionUser::getLogin).orElse(null);
-
-        if(login==null) {
-            return "/blog";
-        }
+        String login = SessionUser.current(request).getLogin();
 
         String postTitle = (String) request.getParameter(POST_TITLE);
         String postBody = (String) request.getParameter(POST_BODY);

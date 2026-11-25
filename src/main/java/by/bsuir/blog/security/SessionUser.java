@@ -55,6 +55,18 @@ public final class SessionUser
     }
 
     /**
+     * The logged-in user of a request to an action whose {@link AccessRule} requires one; the
+     * controller has checked that there is one before the action runs.
+     *
+     * @throws IllegalStateException
+     *             if there is none, which means that the action's rule is wrong
+     */
+    public static SessionUser current(HttpServletRequest request) {
+        return of(request).orElseThrow(
+                () -> new IllegalStateException("no logged-in user: the action's access rule must require one"));
+    }
+
+    /**
      * Logs the user in: the session gets a new id first, so an id planted before the log-in is worth
      * nothing afterwards.
      */

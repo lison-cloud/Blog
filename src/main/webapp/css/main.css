@@ -105,6 +105,27 @@ a.nav-link:hover {
     color: #00f0ee;
 }
 
+/* the log-out button looks like the links beside it */
+form.nav-form {
+    float: left;
+    margin: 0;
+}
+
+button.nav-link {
+    font-family: 'Roboto Slab', serif;
+    padding: 8px 14px;
+    font-size: 1.1em;
+    font-weight: 400;
+    color: #909090;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+button.nav-link:hover {
+    color: #00f0ee;
+}
+
 div.content {
     flex: 1 0 auto;
     margin-top: 12px 0 0;

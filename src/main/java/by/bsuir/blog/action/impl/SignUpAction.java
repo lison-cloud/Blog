@@ -6,6 +6,7 @@ import javax.servlet.http.HttpServletResponse;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.EmailTakenException;
@@ -29,12 +30,12 @@ public class SignUpAction
             return "/blog";
         }
 
-        String email = (String) request.getParameter(EMAIL_PARAM);
-
-        if(email==null) {
+        // GET shows the form; only a POST creates an account
+        if (!AccessRule.POST.equals(request.getMethod())) {
             return "/WEB-INF/pages/signUp.jsp";
         }
 
+        String email = (String) request.getParameter(EMAIL_PARAM);
         String login = (String) request.getParameter(LOGIN_PARAM);
         String passwd = (String) request.getParameter(PASSWD_PARAM);
         

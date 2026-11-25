@@ -25,10 +25,7 @@ public class UserHomeAction
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        String userLogin = SessionUser.of(request).map(SessionUser::getLogin).orElse(null);
-        if (userLogin == null) {
-            return "/blog/controller?action=login";
-        }
+        String userLogin = SessionUser.current(request).getLogin();
 
         Optional<User> user;
         try {

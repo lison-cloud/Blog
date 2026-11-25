@@ -4,10 +4,13 @@ import java.util.Optional;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.AccessControl;
+import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
@@ -29,12 +32,12 @@ public class LoginAction
             return "/blog";
         }
 
-        String email = (String) request.getParameter(EMAIL_PARAM);
-
-        if (email == null) {
+        // GET shows the form; only a POST logs in
+        if (!AccessRule.POST.equals(request.getMethod())) {
             return "/WEB-INF/pages/login.jsp";
         }
 
+        String email = (String) request.getParameter(EMAIL_PARAM);
         String passwd = (String) request.getParameter(PASSWD_PARAM);
 
         Optional<User> user;
@@ -54,7 +57,18 @@ public class LoginAction
         }
 
         SessionUser.logIn(request, user.get());
-        return "/blog";
+        return this.target(request.getSession());
+    }
+
+    /**
+     * The page an anonymous user asked for before the controller sent them here (see
+     * {@link AccessControl#TARGET_ATTRIBUTE}), else the home page. The controller built it from the
+     * request's own URI, so it is a page of this application.
+     */
+    private String target(HttpSession session) {
+        Object target = session.getAttribute(AccessControl.TARGET_ATTRIBUTE);
+        session.removeAttribute(AccessControl.TARGET_ATTRIBUTE);
+        return target instanceof String && ((String) target).startsWith("/blog/") ? (String) target : "/blog";
     }
 
 }

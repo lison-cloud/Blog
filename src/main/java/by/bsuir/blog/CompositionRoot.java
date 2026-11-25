@@ -1,10 +1,18 @@
 package by.bsuir.blog;
 
+import static by.bsuir.blog.security.Access.ANYONE;
+import static by.bsuir.blog.security.Access.MEMBER;
+import static by.bsuir.blog.security.Access.WRITER;
+import static by.bsuir.blog.security.AccessRule.get;
+import static by.bsuir.blog.security.AccessRule.getAndPost;
+import static by.bsuir.blog.security.AccessRule.post;
+
 import java.util.HashMap;
 import java.util.Map;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
+import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.DefaultAction;
 import by.bsuir.blog.action.impl.LoginAction;
@@ -41,6 +49,7 @@ import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
+import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
@@ -98,25 +107,34 @@ public final class CompositionRoot {
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
                 tagRepository, postCommentRepository, postCommentService, transactions);
 
-        // actions, keyed by the lower-case value of the request's "action" parameter
-        Map<String, Action> actions = new HashMap<>();
+        // actions, keyed by the lower-case value of the request's "action" parameter, each with the
+        // rule the controller checks before running it: who may run it and with which HTTP methods
+        // (GET for pages that only show something, POST for everything that changes state)
+        Map<String, RegisteredAction> actions = new HashMap<>();
         Action home = new DefaultAction(postService);
-        actions.put("", home);
-        actions.put("latestpost", home);
-        actions.put("login", new LoginAction(userService));
-        actions.put("logout", new LogoutAction());
-        actions.put("signup", new SignUpAction(userService));
-        actions.put("postdetail", new PostDetailAction(postService));
-        actions.put("userprofile", new UserProfileAction(userService));
-        actions.put("userpost", new UserPostAction(postService, userService));
-        actions.put("usercomment", new UserCommentAction(postService, userService));
-        actions.put("writepost", new WritePostAction());
-        actions.put("sendpost", new SendPostAction(postService, categoryService, tagService));
-        actions.put("sendcomment", new SendCommentAction(postCommentService));
-        actions.put("relatedpost", new RelatedPostAction(postService, categoryService, tagService));
-        actions.put("userhome", new UserHomeAction(userService));
+        register(actions, "", get(ANYONE), home);
+        register(actions, "latestpost", get(ANYONE), home);
+        register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService));
+        register(actions, "relatedpost", get(ANYONE), new RelatedPostAction(postService, categoryService, tagService));
+        register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService));
+        register(actions, "userpost", get(ANYONE), new UserPostAction(postService, userService));
+        register(actions, "usercomment", get(ANYONE), new UserCommentAction(postService, userService));
+        register(actions, "login", getAndPost(ANYONE), new LoginAction(userService));
+        register(actions, "signup", getAndPost(ANYONE), new SignUpAction(userService));
+        register(actions, "logout", post(MEMBER), new LogoutAction());
+        register(actions, "userhome", get(MEMBER), new UserHomeAction(userService));
+        register(actions, "sendcomment", post(MEMBER), new SendCommentAction(postCommentService));
+        register(actions, "writepost", get(WRITER), new WritePostAction());
+        register(actions, "sendpost", post(WRITER), new SendPostAction(postService, categoryService, tagService));
 
         return new ActionFactoryImpl(actions);
+    }
+
+    /** Adds the action under the name, with its rule; a name can be registered once */
+    private static void register(Map<String, RegisteredAction> actions, String name, AccessRule rule, Action action) {
+        if (actions.put(name, new RegisteredAction(rule, action)) != null) {
+            throw new IllegalArgumentException("action registered twice: " + name);
+        }
     }
 
 }
