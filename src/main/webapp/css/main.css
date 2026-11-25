@@ -1,3 +1,22 @@
+/* Roboto Slab, served from the application (fonts/roboto-slab: Apache License 2.0, see NOTICE.txt
+   there): the two weights the stylesheets use, subset to Latin and Cyrillic. Text shows in the
+   fallback font until the file has loaded (font-display: swap). */
+@font-face {
+    font-family: 'Roboto Slab';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../fonts/roboto-slab/roboto-slab-400.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Roboto Slab';
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url('../fonts/roboto-slab/roboto-slab-600.woff2') format('woff2');
+}
+
 html, body {
     height: 100%;
 }

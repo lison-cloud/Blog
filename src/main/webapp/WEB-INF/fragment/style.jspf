@@ -1,5 +1,4 @@
-<%-- Stylesheets for every page; include inside <head>, after base.jspf --%>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@200;300;400;600&display=swap" rel="stylesheet">
+<%-- Stylesheets for every page; include inside <head>, after base.jspf. The web font, Roboto Slab, is
+     served by the application (fonts/roboto-slab, declared at the top of main.css): no page calls a
+     third-party server. --%>
 <link rel="stylesheet" href="<c:url value='/css/main.css' />">
