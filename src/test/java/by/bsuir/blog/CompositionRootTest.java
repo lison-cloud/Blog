@@ -41,7 +41,7 @@ class CompositionRootTest {
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
             "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
             "updateAccount", "changePassword", "tags", "adminUsers", "changeRole", "resetPassword", "deleteUser", "adminCategories", "createCategory", "renameCategory",
-            "deleteCategory" };
+            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -83,11 +83,16 @@ class CompositionRootTest {
         expect("createcategory", ADMIN, POST);
         expect("renamecategory", ADMIN, POST);
         expect("deletecategory", ADMIN, POST);
+        expect("admintags", ADMIN, GET);
+        expect("renametag", ADMIN, POST);
+        expect("deletetag", ADMIN, POST);
+        expect("mergetag", ADMIN, POST);
     }
 
     /** The admin area: every action in it is for admins only */
     private static final List<String> ADMIN_ACTIONS = Arrays.asList("adminusers", "changerole", "resetpassword", "deleteuser",
-            "admincategories", "createcategory", "renamecategory", "deletecategory");
+            "admincategories", "createcategory", "renamecategory", "deletecategory",
+            "admintags", "renametag", "deletetag", "mergetag");
 
     private static final class Expected {
         final Access access;
@@ -224,7 +229,7 @@ class CompositionRootTest {
     void testEveryActionThatChangesStateAcceptsOnlyPost() {
         for (String name : Arrays.asList("logout", "sendcomment", "sendpost", "deletecomment", "updatepost",
                 "updateprofile", "updateaccount", "changepassword", "changerole", "resetpassword", "deleteuser",
-                "createcategory", "renamecategory", "deletecategory")) {
+                "createcategory", "renamecategory", "deletecategory", "renametag", "deletetag", "mergetag")) {
             assertEquals(new HashSet<>(Arrays.asList(POST)), TABLE.get(name.toLowerCase(Locale.ROOT)).methods, name);
         }
     }

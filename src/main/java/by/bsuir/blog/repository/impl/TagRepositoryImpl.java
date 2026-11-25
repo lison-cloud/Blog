@@ -130,6 +130,18 @@ public class TagRepositoryImpl
     }
 
     @Override
+    public void copyPostTags(long fromId, long intoId) throws TagRepositoryException {
+        try {
+            // MySQL reads the SELECT into a temporary table first, so it may read the table it inserts into
+            this.entityManager.createQuery("INSERT INTO post_tag(pt_t_id, pt_p_id) SELECT ?, pt_p_id FROM post_tag"
+                    + " WHERE pt_t_id = ? AND pt_p_id NOT IN (SELECT pt_p_id FROM post_tag WHERE pt_t_id = ?);",
+                    Arrays.<Object>asList(intoId, fromId, intoId));
+        } catch (MapperException e) {
+            throw new TagRepositoryException(e);
+        }
+    }
+
+    @Override
     public void removePostTagByTagId(Object tagId) throws TagRepositoryException {
         try {
             this.entityManager.createQuery("DELETE FROM post_tag WHERE pt_t_id=?", tagId);

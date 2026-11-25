@@ -40,6 +40,12 @@ public interface TagRepository
     /** Removes every post_tag link of the post */
     void removePostTagByPostId(Object postId) throws TagRepositoryException;
 
+    /**
+     * Links every post of the tag {@code fromId} to the tag {@code intoId} as well, except the posts
+     * already linked to it; the links of {@code fromId} stay (for merging two tags)
+     */
+    void copyPostTags(long fromId, long intoId) throws TagRepositoryException;
+
     /** Removes every post_tag link of the tag */
     void removePostTagByTagId(Object tagId) throws TagRepositoryException;
 

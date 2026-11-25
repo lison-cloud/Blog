@@ -1,5 +1,6 @@
 <%-- The links between the pages of the admin area, at the top of each --%>
 <nav class="admin-nav">
     <a href="<c:url value=''><c:param name='action' value='adminUsers' /></c:url>" class="post-manage-link"><fmt:message key="blog.admin.users" /></a>${' '}
-    <a href="<c:url value=''><c:param name='action' value='adminCategories' /></c:url>" class="post-manage-link"><fmt:message key="blog.admin.categories" /></a>
+    <a href="<c:url value=''><c:param name='action' value='adminCategories' /></c:url>" class="post-manage-link"><fmt:message key="blog.admin.categories" /></a>${' '}
+    <a href="<c:url value=''><c:param name='action' value='adminTags' /></c:url>" class="post-manage-link"><fmt:message key="blog.admin.tags" /></a>
 </nav>

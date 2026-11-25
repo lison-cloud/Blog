@@ -19,6 +19,7 @@ import by.bsuir.blog.repository.FakeTransactions;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.service.exception.TagServiceException;
 import by.bsuir.blog.service.TagService;
+import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 class TagServiceImplTest {
@@ -177,6 +178,49 @@ class TagServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.update(renamed));
         assertEquals(Arrays.asList("kotlin", "scala"), titles(this.service.getAll()));
         assertEquals(kotlin.getId(), this.service.getByTitle("KOTLIN").get().getId());
+    }
+
+    // administration (U9)
+
+    @Test
+    void testRenameChangesTheTitleAndRefusesATakenOne() throws Exception {
+        long java = this.tags.add("java");
+        this.tags.add("jvm");
+
+        assertTrue(this.service.rename(java, "  Java 8 "));
+        assertEquals("Java 8", this.tags.find(java).get().getTitle());
+        assertThrows(TitleTakenException.class, () -> this.service.rename(java, "JVM"));
+        assertTrue(this.service.rename(java, "JAVA 8"), "its own title in another case is free");
+        assertThrows(ValidationException.class, () -> this.service.rename(java, " "));
+        assertThrows(ValidationException.class, () -> this.service.rename(java, new String(new char[101]).replace('\0', 'x')));
+        assertFalse(this.service.rename(999, "other"));
+    }
+
+    @Test
+    void testMergeLinksThePostsOnceAndDeletesTheMergedTag() throws Exception {
+        long java = this.tags.add("java");
+        long jvm = this.tags.add("JVM");
+        this.tags.addPostTag(java, 1);
+        this.tags.addPostTag(jvm, 1);
+        this.tags.addPostTag(jvm, 2);
+
+        assertTrue(this.service.merge(jvm, java));
+
+        assertTrue(this.tags.isLinked(java, 1));
+        assertTrue(this.tags.isLinked(java, 2));
+        assertFalse(this.tags.isLinked(jvm, 1));
+        assertFalse(this.tags.find(jvm).isPresent());
+        assertEquals(1, this.transactions.calls());
+    }
+
+    @Test
+    void testMergeOfUnknownOrEqualTags() throws Exception {
+        long java = this.tags.add("java");
+
+        assertFalse(this.service.merge(java, 999));
+        assertFalse(this.service.merge(999, java));
+        assertThrows(ValidationException.class, () -> this.service.merge(java, java));
+        assertTrue(this.tags.find(java).isPresent());
     }
 
 }

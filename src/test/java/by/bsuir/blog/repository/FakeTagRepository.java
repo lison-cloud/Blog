@@ -154,6 +154,15 @@ public final class FakeTagRepository
     }
 
     @Override
+    public void copyPostTags(long fromId, long intoId) throws TagRepositoryException {
+        for (List<Long> pt : new ArrayList<>(this.postTags)) {
+            if (pt.get(0) == fromId) {
+                this.postTags.add(Arrays.asList(intoId, pt.get(1)));
+            }
+        }
+    }
+
+    @Override
     public void removePostTagByTagId(Object tagId) throws TagRepositoryException {
         long tag = ((Number) tagId).longValue();
         this.postTags.removeIf(pt -> pt.get(0) == tag);

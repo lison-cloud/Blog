@@ -18,19 +18,23 @@ import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.AdminCategoriesAction;
+import by.bsuir.blog.action.impl.AdminTagsAction;
 import by.bsuir.blog.action.impl.AdminUsersAction;
 import by.bsuir.blog.action.impl.CreateCategoryAction;
 import by.bsuir.blog.action.impl.DeleteCategoryAction;
 import by.bsuir.blog.action.impl.RenameCategoryAction;
+import by.bsuir.blog.action.impl.RenameTagAction;
 import by.bsuir.blog.action.impl.ChangePasswordAction;
 import by.bsuir.blog.action.impl.ChangeRoleAction;
 import by.bsuir.blog.action.impl.DefaultAction;
 import by.bsuir.blog.action.impl.DeleteCommentAction;
 import by.bsuir.blog.action.impl.DeletePostAction;
+import by.bsuir.blog.action.impl.DeleteTagAction;
 import by.bsuir.blog.action.impl.DeleteUserAction;
 import by.bsuir.blog.action.impl.EditPostAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
+import by.bsuir.blog.action.impl.MergeTagAction;
 import by.bsuir.blog.action.impl.PostDetailAction;
 import by.bsuir.blog.action.impl.RelatedPostAction;
 import by.bsuir.blog.action.impl.RssAction;
@@ -181,6 +185,10 @@ public final class CompositionRoot {
         register(actions, "createcategory", post(ADMIN), new CreateCategoryAction(categoryService));
         register(actions, "renamecategory", post(ADMIN), new RenameCategoryAction(categoryService));
         register(actions, "deletecategory", post(ADMIN), new DeleteCategoryAction(categoryService));
+        register(actions, "admintags", get(ADMIN), new AdminTagsAction(tagService));
+        register(actions, "renametag", post(ADMIN), new RenameTagAction(tagService));
+        register(actions, "deletetag", post(ADMIN), new DeleteTagAction(tagService));
+        register(actions, "mergetag", post(ADMIN), new MergeTagAction(tagService));
         register(actions, "resetpassword", post(ADMIN),
                 new ResetPasswordAction(userService, new PasswordGenerator(new SecureRandom())));
 

@@ -1,6 +1,7 @@
 package by.bsuir.blog.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.repository.Failing;
 import by.bsuir.blog.repository.IntegrationDatabase;
+import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.impl.TagRepositoryImpl;
 import by.bsuir.blog.repository.impl.TransactionsImpl;
@@ -84,6 +86,44 @@ class TagServiceImplIT {
         assertThrows(ValidationException.class, () -> service(this.tags).save("java"));
 
         assertEquals(tags, this.db.count(COUNT_TAGS));
+    }
+
+    @Test
+    void testRenameDeleteAndMergeOnMySql() throws Exception {
+        TagService service = service(this.tags);
+        long java = this.tags.getByTitle("Java").get().getId();
+        long linux = this.tags.getByTitle("Linux").get().getId();
+        long nix = this.tags.getByTitle("*nix").get().getId();
+
+        assertTrue(service.rename(java, "Java 8"));
+        assertTrue(service.getByTitle("java 8").isPresent());
+        assertThrows(TitleTakenException.class, () -> service.rename(java, "LINUX"));
+
+        // post 3 has Linux and *nix; post 1 gets *nix too, then *nix is merged into Linux
+        this.tags.addPostTag(nix, 1);
+        assertTrue(service.merge(nix, linux));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.tag WHERE t_id = ?", nix));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_t_id = ?", nix));
+        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_t_id = ?", linux));
+
+        long links = this.db.count(COUNT_LINKS);
+        service.delete(linux);
+        assertEquals(links - 2, this.db.count(COUNT_LINKS));
+        assertFalse(service.get(linux).isPresent());
+    }
+
+    @Test
+    void testAMergeThatFailsAtTheDeleteLeavesBothTagsAndTheirLinks() throws Exception {
+        TagService failing = service(Failing.on(TagRepository.class, this.tags, "removeById", 1));
+        long linux = this.tags.getByTitle("Linux").get().getId();
+        long nix = this.tags.getByTitle("*nix").get().getId();
+        long links = this.db.count(COUNT_LINKS);
+        this.tags.addPostTag(nix, 1);
+
+        assertThrows(TagServiceException.class, () -> failing.merge(nix, linux));
+
+        assertEquals(links + 1, this.db.count(COUNT_LINKS));
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_t_id = ?", linux));
     }
 
 }
