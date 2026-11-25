@@ -73,6 +73,7 @@ import by.bsuir.blog.service.impl.PostServiceImpl;
 import by.bsuir.blog.service.impl.TagServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
+import by.bsuir.blog.view.NavigationMenu;
 
 /**
  * Builds the application's objects and connects them: the one place that decides which
@@ -101,7 +102,7 @@ public final class CompositionRoot {
      * @param pool
      *            the connection pool, which the caller owns and closes when the application stops
      * @return what the controller uses: the action factory, through which it reaches everything built
-     *         here, and the check of the session's account
+     *         here, the check of the session's account and the navbar's categories
      */
     public static Application build(ConnectionPool pool) {
         // persistence: the one entity manager of the application, the tables it maps, and the
@@ -160,7 +161,8 @@ public final class CompositionRoot {
         // GET only shows the confirmation page; the POST from it deletes
         register(actions, "deletepost", getAndPost(WRITER), new DeletePostAction(postService));
 
-        return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService));
+        return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService),
+                new NavigationMenu(categoryService));
     }
 
     /** Adds the action under the name, with its rule; a name can be registered once */

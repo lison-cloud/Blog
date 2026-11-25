@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
@@ -100,6 +101,43 @@ class CategoryServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.update(renamed));
         assertEquals(Arrays.asList("java", "life"),
                 this.service.getAll().stream().map(Category::getSlug).collect(Collectors.toList()));
+    }
+
+    @Test
+    void testGetAllIsCachedUntilACategoryChanges() throws Exception {
+        this.categories.insert(category("Java", "java"));
+
+        assertEquals(1, this.service.getAll().size());
+        assertEquals(1, this.service.getAll().size());
+        assertEquals(1, this.categories.getAllQueries, "the second call comes from the cache");
+
+        this.service.save(category("Life", "life"));
+        assertEquals(2, this.service.getAll().size());
+        assertEquals(2, this.categories.getAllQueries);
+
+        Category life = this.service.getBySlug("life").get();
+        life.setTitle("Living");
+        this.service.update(life);
+        assertEquals("Living", this.service.getAll().get(1).getTitle());
+
+        this.service.delete(life.getId());
+        assertEquals(1, this.service.getAll().size());
+        assertEquals(4, this.categories.getAllQueries);
+    }
+
+    @Test
+    void testGetAllListsInIdOrderAndCannotBeChanged() throws Exception {
+        Category second = category("B", "b");
+        second.setId(5);
+        this.categories.insert(second);
+        Category first = category("A", "a");
+        first.setId(2);
+        this.categories.insert(first);
+
+        List<Category> all = this.service.getAll();
+
+        assertEquals(Arrays.asList("a", "b"), all.stream().map(Category::getSlug).collect(Collectors.toList()));
+        assertThrows(UnsupportedOperationException.class, () -> all.add(category("C", "c")));
     }
 
 }

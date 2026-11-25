@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +17,8 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.dto.Account;
+import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.repository.FakeCategoryRepository;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.security.Access;
@@ -26,6 +29,8 @@ import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
+import by.bsuir.blog.service.impl.CategoryServiceImpl;
+import by.bsuir.blog.view.NavigationMenu;
 
 class ControllerTest {
 
@@ -227,6 +232,26 @@ class ControllerTest {
 
         assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, response.status());
         assertEquals(0, this.runs);
+    }
+
+    @Test
+    void testEveryRequestGetsTheNavbarsCategoriesAlsoAnUnknownAction() throws Exception {
+        FakeCategoryRepository categories = new FakeCategoryRepository();
+        Category java = new Category();
+        java.setTitle("Java");
+        java.setSlug("java");
+        categories.insert(java);
+        Controller withMenu = new Controller(this.controller.factory(), null,
+                new NavigationMenu(new CategoryServiceImpl(categories)));
+
+        FakeHttpServletRequest page = FakeHttpServletRequest.get().param("action", "page");
+        withMenu.service(page.proxy(), new FakeHttpServletResponse().proxy());
+        FakeHttpServletRequest unknown = FakeHttpServletRequest.get().param("action", "nothing");
+        withMenu.service(unknown.proxy(), new FakeHttpServletResponse().proxy());
+
+        assertEquals(Arrays.asList(java), page.attribute(NavigationMenu.CATEGORIES));
+        assertEquals(Arrays.asList(java), unknown.attribute(NavigationMenu.CATEGORIES));
+        assertEquals(1, categories.getAllQueries, "the second request uses the cache");
     }
 
 }

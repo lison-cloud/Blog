@@ -20,6 +20,7 @@ import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.AccountCheck;
 import by.bsuir.blog.service.exception.UserServiceException;
+import by.bsuir.blog.view.NavigationMenu;
 
 public class Controller
     extends HttpServlet {
@@ -29,19 +30,27 @@ public class Controller
     private ActionFactory factory;
     /** Brings the session's account up to date before the access check; null in tests that need none */
     private AccountCheck accountCheck;
+    /** Gives every request the navbar's categories; null in tests that need none */
+    private NavigationMenu navigationMenu;
 
     public Controller() {
     }
 
     /** A controller over this factory, without a ServletContext and without account checks; for tests */
     Controller(ActionFactory factory) {
-        this(factory, null);
+        this(factory, null, null);
     }
 
     /** A controller over this factory and account check, without a ServletContext; for tests */
     Controller(ActionFactory factory, AccountCheck accountCheck) {
+        this(factory, accountCheck, null);
+    }
+
+    /** A controller over these, without a ServletContext; for tests */
+    Controller(ActionFactory factory, AccountCheck accountCheck, NavigationMenu navigationMenu) {
         this.factory = factory;
         this.accountCheck = accountCheck;
+        this.navigationMenu = navigationMenu;
     }
 
     /** The action factory; for tests */
@@ -62,6 +71,7 @@ public class Controller
         Application application = (Application) attribute;
         this.factory = application.getActionFactory();
         this.accountCheck = application.getAccountCheck();
+        this.navigationMenu = application.getNavigationMenu();
     }
 
     /**
@@ -76,6 +86,9 @@ public class Controller
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         try {
+            if (this.navigationMenu != null) {
+                this.navigationMenu.addTo(request);
+            }
             if (this.accountCheck != null) {
                 this.accountCheck.check(request);
             }

@@ -1,5 +1,6 @@
 package by.bsuir.blog.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import by.bsuir.blog.dto.Category;
@@ -20,6 +21,15 @@ public final class FakeCategoryRepository
     @Override
     protected void setId(Category row, long id) {
         row.setId(id);
+    }
+
+    /** Counts the calls of {@link #getAll}, for tests of the category service's cache */
+    public int getAllQueries;
+
+    @Override
+    public List<Category> getAll() throws RepositoryException {
+        this.getAllQueries++;
+        return super.getAll();
     }
 
     /** Like the unique key on c_slug, which compares without case */
