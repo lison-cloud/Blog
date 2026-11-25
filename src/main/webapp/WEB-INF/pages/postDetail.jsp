@@ -103,7 +103,8 @@
                 </c:when>
                 <c:otherwise>
                     <c:forEach items="${post.comments}" var="comment">
-                        <div class="comment">
+                        <%-- the id is the target of the links on the user's "Comments" tab --%>
+                        <div class="comment" id="comment-<c:out value='${comment.id}' />">
                             <div class="comment-meta">
                                 <div class="meta-info">
                                     <span class="meta-info-user">

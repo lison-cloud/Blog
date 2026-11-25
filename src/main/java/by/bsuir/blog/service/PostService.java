@@ -17,6 +17,11 @@ public interface PostService {
 
     List<Post> getCategoryPost(String categoryTitle) throws ValidationException, PostServiceException;
 
+    /**
+     * The posts the user commented on, each once and newest first, with the title, slug, author,
+     * published flag and that user's comments on it; drafts included, which the
+     * caller filters with {@code PostVisibility}
+     */
     List<Post> getWithUserComment(String login) throws ValidationException, PostServiceException;
 
     List<Post> getUserPost(String login) throws ValidationException, PostServiceException;

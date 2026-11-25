@@ -2,6 +2,7 @@ package by.bsuir.blog.action.impl;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -10,12 +11,19 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.PostVisibility;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
+/**
+ * The "Comments" tab of a user page: the posts the user commented on, each once, with the user's
+ * comments on it. A draft is listed only for a viewer who may open it ({@link PostVisibility}); an
+ * unknown user is 404.
+ */
 public class UserCommentAction
         implements Action {
 
@@ -38,7 +46,11 @@ public class UserCommentAction
             user = this.userService.getByLogin(userLogin);
             if (!user.isPresent())
                 return Action.notFound(response);
-            posts = this.postService.getWithUserComment(userLogin);
+            // drafts only for the viewers who may open them; the others would get 404 from the link
+            Optional<SessionUser> viewer = SessionUser.of(request);
+            posts = this.postService.getWithUserComment(userLogin).stream()
+                    .filter(post -> PostVisibility.isVisible(post, viewer))
+                    .collect(Collectors.toList());
         } catch (ValidationException e) {
             return Action.notFound(response);
         } catch (UserServiceException | PostServiceException e) {

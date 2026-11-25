@@ -109,11 +109,15 @@ public class PostServiceImpl
                 Post post = new Post();
                 post.setTitle(p.getTitle());
                 post.setSlug(p.getSlug());
+                // what the action needs to leave out drafts the viewer may not see
+                post.setPublished(p.isPublished());
+                post.setUserLogin(this.userRepository.find(p.getUserId())
+                        .orElseThrow(PostServiceException::new).getLogin());
                 post.setComments(
                         this.postCommentService.getPostUserComment(p.getId(), login));
                 posts.add(post);
             }
-        } catch (PostRepositoryException | PostCommentServiceException e) {
+        } catch (RepositoryException | PostCommentServiceException e) {
             throw new PostServiceException(e);
         }
         return posts;

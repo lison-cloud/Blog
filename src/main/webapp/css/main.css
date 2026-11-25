@@ -369,3 +369,10 @@ span.post-draft {
     font-size: 0.8em;
     text-transform: uppercase;
 }
+
+/* one box per post on the "Comments" tab of a user page */
+div.comment-post {
+    margin-bottom: 10px;
+    padding: 5px 10px;
+    background-color: #ffffff;
+}
