@@ -11,8 +11,8 @@ public class LogoutAction
 
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        HttpSession session = request.getSession();
-        if (session.getAttribute(LOGIN_PARAM) != null) {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
             session.invalidate();
         }
         return "/blog";

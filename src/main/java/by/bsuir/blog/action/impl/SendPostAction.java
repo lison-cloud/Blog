@@ -5,10 +5,10 @@ import java.util.Optional;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.CategoryService;
@@ -33,9 +33,7 @@ public class SendPostAction
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        HttpSession session = request.getSession();
-
-        String login = (String) session.getAttribute(LOGIN_PARAM);
+        String login = SessionUser.of(request).map(SessionUser::getLogin).orElse(null);
 
         if(login==null) {
             return "/blog";

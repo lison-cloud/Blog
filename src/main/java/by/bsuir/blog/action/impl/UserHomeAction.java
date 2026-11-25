@@ -8,6 +8,7 @@ import javax.servlet.http.HttpServletResponse;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -24,7 +25,7 @@ public class UserHomeAction
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        String userLogin = (String) request.getSession().getAttribute(LOGIN_PARAM);
+        String userLogin = SessionUser.of(request).map(SessionUser::getLogin).orElse(null);
         if (userLogin == null) {
             return "/blog/controller?action=login";
         }

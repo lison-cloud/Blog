@@ -2,11 +2,11 @@ package by.bsuir.blog.action.impl;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.EmailTakenException;
 import by.bsuir.blog.service.exception.LoginTakenException;
@@ -25,9 +25,7 @@ public class SignUpAction
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        HttpSession session = request.getSession();
-
-        if (session.getAttribute(LOGIN_PARAM) != null) {
+        if (SessionUser.of(request).isPresent()) {
             return "/blog";
         }
 
@@ -54,8 +52,7 @@ public class SignUpAction
         }
 
         // the session is logged in only now, after the account exists, and under a new id
-        request.changeSessionId();
-        session.setAttribute(LOGIN_PARAM, user.getLogin());
+        SessionUser.logIn(request, user);
         return "/blog";
     }
 

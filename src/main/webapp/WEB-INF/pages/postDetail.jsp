@@ -47,7 +47,7 @@
     <div class="content-comment">
         <div class="write-comment">
             <c:choose>
-                <c:when test="${login==null}">
+                <c:when test="${empty account}">
                     <p><fmt:message key='blog.cantwritecomment' /></p>
                 </c:when>
                 <c:otherwise>

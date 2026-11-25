@@ -9,6 +9,7 @@ public interface Action {
 
     String EMAIL_PARAM = "email";
     String PASSWD_PARAM = "password";
+    /** The login field of the sign-up form (the logged-in user is {@code SessionUser} in the session) */
     String LOGIN_PARAM = "login";
     String USER_LOGIN = "userLogin";
     String CATEGORY_SLUG = "category";

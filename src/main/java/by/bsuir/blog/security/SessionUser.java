@@ -1,0 +1,103 @@
+package by.bsuir.blog.security;
+
+import java.io.Serializable;
+import java.util.Objects;
+import java.util.Optional;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpSession;
+
+import by.bsuir.blog.dto.User;
+
+/**
+ * The logged-in user, as the session keeps it under {@link #ATTRIBUTE}: id, login and role, copied
+ * from the account when the user logs in or signs up. Nothing else from the account is kept, and the
+ * copy is not refreshed: a role or login changed in the database takes effect at the next log-in.
+ * <p>
+ * Views read it as {@code ${account}} ({@code ${account.login}}, {@code ${account.admin}},
+ * {@code ${account.writer}}); a request without it is anonymous.
+ */
+public final class SessionUser
+        implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    /** The session attribute that holds the logged-in user */
+    public static final String ATTRIBUTE = "account";
+
+    /** The values of {@code user_role.ur_role} that grant something */
+    public static final String ADMIN = "admin";
+    public static final String WRITER = "writer";
+
+    private final long id;
+    private final String login;
+    private final String role;
+
+    public SessionUser(long id, String login, String role) {
+        this.id = id;
+        this.login = Objects.requireNonNull(login, "login");
+        this.role = Objects.requireNonNull(role, "role");
+    }
+
+    /** The session copy of an account that has just logged in or signed up */
+    public static SessionUser of(User user) {
+        return new SessionUser(user.getId(), user.getLogin(), user.getUserRole());
+    }
+
+    /** The logged-in user of the request's session; empty if there is no session or no one logged in */
+    public static Optional<SessionUser> of(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return Optional.empty();
+        }
+        Object user = session.getAttribute(ATTRIBUTE);
+        return user instanceof SessionUser ? Optional.of((SessionUser) user) : Optional.empty();
+    }
+
+    /**
+     * Logs the user in: the session gets a new id first, so an id planted before the log-in is worth
+     * nothing afterwards.
+     */
+    public static void logIn(HttpServletRequest request, User user) {
+        HttpSession session = request.getSession();
+        request.changeSessionId();
+        session.setAttribute(ATTRIBUTE, SessionUser.of(user));
+    }
+
+    public long getId() {
+        return this.id;
+    }
+
+    public String getLogin() {
+        return this.login;
+    }
+
+    public String getRole() {
+        return this.role;
+    }
+
+    public boolean isAdmin() {
+        return ADMIN.equals(this.role);
+    }
+
+    /** True for writers and admins: the users who may write posts */
+    public boolean isWriter() {
+        return WRITER.equals(this.role) || this.isAdmin();
+    }
+
+    /** True if this user wrote the post or comment whose author has this login */
+    public boolean isAuthor(String authorLogin) {
+        return this.login.equals(authorLogin);
+    }
+
+    /** True if this user may delete content by this author: their own, or anything for an admin */
+    public boolean mayDelete(String authorLogin) {
+        return this.isAuthor(authorLogin) || this.isAdmin();
+    }
+
+    @Override
+    public String toString() {
+        return "SessionUser [id=" + this.id + ", login=" + this.login + ", role=" + this.role + "]";
+    }
+
+}

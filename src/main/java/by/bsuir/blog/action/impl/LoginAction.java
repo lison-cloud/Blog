@@ -4,11 +4,11 @@ import java.util.Optional;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -25,9 +25,7 @@ public class LoginAction
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        HttpSession session = request.getSession();
-
-        if (session.getAttribute(LOGIN_PARAM) != null) {
+        if (SessionUser.of(request).isPresent()) {
             return "/blog";
         }
 
@@ -55,9 +53,7 @@ public class LoginAction
             return "/WEB-INF/pages/login.jsp";
         }
 
-        // a new session id, so an id planted before the log-in is worth nothing afterwards
-        request.changeSessionId();
-        session.setAttribute(LOGIN_PARAM, user.get().getLogin());
+        SessionUser.logIn(request, user.get());
         return "/blog";
     }
 

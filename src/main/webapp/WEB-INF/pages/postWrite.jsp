@@ -5,9 +5,9 @@
                 <span class="meta-info-user">
                     <a href="<c:url value=''>
                         <c:param name='action' value='userProfile' />
-                        <c:param name='userLogin' value='${post.userLogin}' />
+                        <c:param name='userLogin' value='${account.login}' />
                         </c:url>" class="user-login-link">
-                        <c:out value="${login}" />
+                        <c:out value="${account.login}" />
                     </a>
                 </span>
             </div>
