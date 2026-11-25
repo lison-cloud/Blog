@@ -74,6 +74,27 @@ class PostCommentRepositoryImplIT {
     }
 
     @Test
+    void testFindersListCommentsOldestFirstThenById() throws Exception {
+        // added after the seed comment "Cool" (2014) but dated earlier, and two of the same second
+        PostCommentEntity earlier = comment(1, "writer", "earlier");
+        earlier.setPublishedAt(Timestamp.valueOf("2010-01-01 00:00:00"));
+        this.comments.add(earlier);
+        this.comments.add(comment(1, "alexey", "same second, first"));
+        this.comments.add(comment(1, "alexey", "same second, second"));
+        this.comments.add(comment(3, "Andrey2008", "older on post 3"));
+        PostCommentEntity old = this.comments.getByUserLogin("Andrey2008").get(2);
+        old.setPublishedAt(Timestamp.valueOf("2001-01-01 00:00:00"));
+        this.comments.update(old);
+
+        assertEquals(Arrays.asList("earlier", "Cool", "same second, first", "same second, second"),
+                texts(this.comments.getByPostId(1)));
+        assertEquals(Arrays.asList("same second, first", "same second, second"),
+                texts(this.comments.getByPostIdAndUserLogin(1, "alexey")));
+        assertEquals(Arrays.asList("older on post 3", "Cool", "Thanks, the dual-boot part was exactly what I needed."),
+                texts(this.comments.getByUserLogin("Andrey2008")));
+    }
+
+    @Test
     void testAddAllowsSeveralCommentsByOneUser() throws Exception {
         long first = this.comments.add(comment(2, "alexey", "first"));
         long second = this.comments.add(comment(2, "alexey", "second"));

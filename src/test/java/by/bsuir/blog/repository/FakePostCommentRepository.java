@@ -1,11 +1,15 @@
 package by.bsuir.blog.repository;
 
+import java.sql.Timestamp;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.repository.exception.PostCommentRepositoryException;
 
-/** The {@code post_comment} table in memory; like the real queries, it lists comments in id order */
+/** The {@code post_comment} table in memory; like the real queries, it lists comments oldest first, then by id */
 public final class FakePostCommentRepository
         extends FakeBaseRepository<PostCommentEntity>
         implements PostCommentRepository {
@@ -18,6 +22,15 @@ public final class FakePostCommentRepository
     @Override
     protected void setId(PostCommentEntity row, long id) {
         row.setId(id);
+    }
+
+    /** ORDER BY pc_publishedAt, pc_id */
+    private static final Comparator<PostCommentEntity> OLDEST_FIRST = Comparator
+            .comparing(PostCommentEntity::getPublishedAt, Comparator.nullsFirst(Comparator.<Timestamp>naturalOrder())).thenComparing(PostCommentEntity::getId);
+
+    @Override
+    protected List<PostCommentEntity> where(Predicate<PostCommentEntity> condition) {
+        return super.where(condition).stream().sorted(OLDEST_FIRST).collect(Collectors.toList());
     }
 
     @Override

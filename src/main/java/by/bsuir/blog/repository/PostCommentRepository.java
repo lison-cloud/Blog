@@ -5,6 +5,7 @@ import java.util.List;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.repository.exception.PostCommentRepositoryException;
 
+/** The finders list comments oldest first: by {@code pc_publishedAt}, then by id */
 public interface PostCommentRepository
         extends BaseRepository<PostCommentEntity> {
 
