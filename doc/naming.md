@@ -4,7 +4,7 @@
 
 This document records how things are named in the code today, so that new code can be named the same way. It covers Java, the web tier, resources, the database and the build. Where the code disagrees with itself, both patterns and their counts are given. The dominant pattern is the default for new code. Recommendations appear only where the code gives no clear answer, and they are labelled **Recommendation**. Section 8 lists every inconsistency in one place, and section 9 records the corrections this document asked for in `CLAUDE.md` and the other docs.
 
-**Path conventions.**
+**Path conventions.* **Phase 5 part 1** (8424e22..71bc8e5, 2026-11-25) changed the names listed in section 3.3 and the new web names in sections 4 and 5; its notes are marked so, and the counts elsewhere are those of phase 2 unless a note says otherwise.*
 - Java files are cited by file name only. All 148 Java file names are unique; they live under `src/main/java/by/bsuir/blog/`.
 - `pages/`, `fragment/`, `tags/` and `tld/` mean `src/main/webapp/WEB-INF/pages/`, `.../fragment/`, `.../tags/template/` and `.../tld/`. `web.xml` is `src/main/webapp/WEB-INF/web.xml`.
 - `css/` and `index.jsp` are under `src/main/webapp/`.
@@ -227,6 +227,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
 | `get<Qualifier><Entity>`, returns `List<T>` | `getLatestPost` (`PostRepository.java:16`) | 1 |
 | `get<Entity>With<Relation>`, returns `List<T>` | `getPostWithUserComment` (`PostRepository.java:18`) | 1 |
 
+- **Phase 5 part 1:** `PostRepository` lost `getLatestPost`, `getByTag`, `getByCategorySlug` and `getPublishedByUserId`. The post lists use `getPage(PostFilter, offset, limit)` (a `List<PostRow>`) and `count(PostFilter)` (a `long`): one finder and one count for every list, with the conditions in a value object named after what it filters (`repository.PostFilter`, built by `published(now)` or `any()` and refined by `with<Condition>` methods: `withOwner`, `withAuthor`, `withCategory`, `withTag`, `withText`). `TagRepository` gained `getByPostIds(Collection<Long>)`, a `getBy<Column>s` for several keys at once (a list of `PostTagRow`). Rows that span tables are `<Entity>Row` classes in `entities/` (`PostRow`, `PostTagRow`, `CountRow`) mapped by `<Row>Metadata` projections (`ProjectionTable`).
 - **Dominant.** `get` (17 of 17). `find…` survives only as the inherited `BaseRepository.find(Object id)`.
 - **Single results.** All 8 single-result repository methods, including the inherited `find`, return `Optional`.
 - **Result size is not in the name.** `getBy<Column>` returns an `Optional` in 7 methods and a `List` in 7. No custom finder uses `All` any more, and no name uses a plural noun.
@@ -242,6 +243,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
 - **Dominant.** `get` (14 of 14).
 - **The two forms split by result size.** All 5 `getBy<Key>` finders return an `Optional`, and all 9 others return lists.
 - **Plurals.** Service and repository finder names never use a plural noun for list results.
+- **Phase 5 part 1:** the five `PostService` list finders keep their names but take a page number (`int page`, from 1) and return `Optional<Page<Post>>` (empty: no such page). Search is a domain operation with a plain verb, `search(text, viewerId, page)`. `PostServiceImpl` gained `now()` (its clock in whole seconds), `isScheduled(...)` (a boolean query) and a private `page(filter, number)`; the list conversion is an overload `convertToPost(PostRow, tags, now)`.
 
 ### 3.4 Converters and validators
 
@@ -306,7 +308,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
 - **Metadata constants are lowerCamel.** In `metadata`, 29 `static final` fields use lowerCamel: `table`, `idField`, `fields`, `col` in each of the 7 `*Metadata` classes (e.g. `TagMetadata.java:16-22`), plus `metadata` (`BlogMetadata.java:28`). This is consistent inside that package.
 - **Every UPPER_SNAKE constant is final on develop.** Main had 10 `static` but non-final parameter fields spread over the actions. Develop moved all request-parameter names into the `Action` interface (`Action.java:10-23`), where fields are implicitly `public static final`.
   - **Recommendation:** declare other new constants `private static final`, as the rest of the code does.
-- **Request-parameter constants.** All 14 are in `Action` and visible to every action. Their names follow no single rule:
+- **Request-parameter constants.** All 14 (17 since phase 5 part 1) are in `Action` and visible to every action. Their names follow no single rule:
 
   | Name | Value | Name matches value? |
   |---|---|---|
@@ -316,6 +318,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
   | `CATEGORY_SLUG`, `TAG_TITLE` | `category`, `tag` | no: named after what the value means |
   | `POST_TITLE`, `POST_BODY`, `POST_CATEGORY`, `POST_TYPE`, `POST_TAG`, `COMMENT_CONTENT` | `title`, `content`, `category`, `type`, `tag`, `comment-content` | no: `<FORM>_<FIELD>`, naming the form the field belongs to |
   | `TARGET_PARAM` (phase 4) | `target` | yes, plus a `_PARAM` suffix |
+  | `PAGE_PARAM`, `SEARCH_TEXT`, `POST_PUBLISHED_AT` (phase 5) | `page`, `q`, `publishedAt` | the first with a suffix, the others named after the meaning and after `<FORM>_<FIELD>`; the field matches the `Post` property |
 
   - The `_PARAM` suffix appears in 4 constants; 10 have no suffix. Dominant: no suffix.
   - Two pairs share a value: `CATEGORY_SLUG` and `POST_CATEGORY` are both `"category"`, and `TAG_TITLE` and `POST_TAG` are both `"tag"` (`Action.java:14-15,19,21`).
@@ -415,6 +418,9 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | `postId`, `commentId` | Ids of the post being updated or deleted and of the comment being deleted (phase 4) | hidden fields in `postWrite.jsp`, `postDelete.jsp`, `postDetail.jsp` | `POST_ID`, `COMMENT_ID` with `Action.idParameter`: `UpdatePostAction`, `DeletePostAction`, `DeleteCommentAction` |
 | `csrf` | The session's CSRF token, in every POST form (phase 4) | `fragment/csrfField.jspf` | `CsrfToken.PARAMETER`: `CsrfToken.matches` |
 | `target` | The page to return to after logging in (phase 4), on the post's log-in link | `postDetail.jsp` | `TARGET_PARAM`: `LoginAction`, checked by `AccessControl.safeTarget` |
+| `page` | Number of a page of a post list, from 1; page 1 has none (phase 5) | `blog:pageUrl` in `pagination.jspf` | `PAGE_PARAM` with `Action.pageParameter` (1 if missing, 0 if not a positive number): the list actions |
+| `q` | The searched text (phase 5); a one-letter name, as search boxes conventionally use | the navbar's search form | `SEARCH_TEXT`: `SearchAction` |
+| `publishedAt` | The editor's publication date and time in UTC (phase 5), named after the property | `postWrite.jsp` | `POST_PUBLISHED_AT`: `PostEditor.read` |
 | `comment-content` | Comment text (develop) | `postDetail.jsp:59` | `COMMENT_CONTENT`: `SendCommentAction.java:44` |
 
 - **Rule.** Parameter names are lowerCamel. A bare field name is used when the owner is obvious (`email`, `login`, `password`). Otherwise the owner noun is prefixed (`postSlug`, `userLogin`).
@@ -431,7 +437,9 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   | Attribute | Holds | Set at |
   |---|---|---|
   | `post` | One `Post` | `PostDetailAction.java:55` |
-  | `posts` | `List<Post>` | `DefaultAction.java:45`, `RelatedPostAction.java:70`, `UserPostAction.java:73`, `UserCommentAction.java:64` |
+  | `posts` | `List<Post>` | `DefaultAction.java:45`, `RelatedPostAction.java:70`, `UserPostAction.java:73`, `UserCommentAction.java:64`; since phase 5 the list actions set it with `postPage` through `PostList.show` |
+  | `postPage` | The `dto.Page<Post>` of a list (phase 5), for `pagination.jspf`; not `page`, which reads like the JSP implicit object | `PostList.show` |
+  | `searchText` | The trimmed search text (phase 5) | `SearchAction` |
   | `user` | One `User` | `UserProfileAction.java:55`, `UserHomeAction.java:58`, `UserPostAction.java:72`, `UserCommentAction.java:63` |
   | `login_failure` | Error flag | `LoginAction.java:67` |
   | `signup_failure` | Error flag (`signin_failure` on develop; renamed in 7cd9bab) | `SignUpAction.java:77` |
@@ -451,12 +459,12 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 
 ### 4.4 Views, fragments and tag files
 
-- **Pages.** Pages are `/WEB-INF/pages/<name>.jsp` with lowerCamel names (14 files since phase 4, which added `forbidden.jsp`, `methodNotAllowed.jsp` and `postDelete.jsp`; the last follows the reversed `postWrite` pattern). An action that has its own page uses the action value as the page name: `postDetail`, `userProfile`, `userPost`, `userComment`, `userHome`, `login`, `signUp` (7 of 8; `signin.jsp` became `signUp.jsp` in 7cd9bab).
+- **Pages.** Pages are `/WEB-INF/pages/<name>.jsp` with lowerCamel names (14 files since phase 4, which added `forbidden.jsp`, `methodNotAllowed.jsp` and `postDelete.jsp`; the last follows the reversed `postWrite` pattern; 15 since phase 5 part 1 added `search.jsp`, named after its action). `RssAction` has no page: it writes the XML itself and returns `Action.RESPONSE_WRITTEN`. An action that has its own page uses the action value as the page name: `postDetail`, `userProfile`, `userPost`, `userComment`, `userHome`, `login`, `signUp` (7 of 8; `signin.jsp` became `signUp.jsp` in 7cd9bab).
   - Deviation: `WritePostAction` returns `postWrite.jsp` (`WritePostAction.java:36`), with the words reversed.
   - The shared post-list page is `main.jsp`. It is returned 2 times (`DefaultAction.java:46`, `RelatedPostAction.java:71`); on develop it was returned 13 times, mostly as the page for errors and missing objects.
   - **Error pages (phase 1)** are named after the situation, not an action (phase 4 added `forbidden.jsp` for 403, returned by `Action.forbidden`, and `methodNotAllowed.jsp` for 405): `notFound.jsp` (04bddb2), returned by `Action.notFound` (`Action.java:33`) and mapped to 404 in `web.xml:98-101`, and `error.jsp` (fb0266c), mapped to 500 (`web.xml:104-107`). `notFound` is lowerCamel; `error` is one word.
 - **View strings.** Actions return either a full path `"/WEB-INF/pages/<name>.jsp"` (forward) or a redirect that starts with `/blog`: the literal `"/blog"` 8 times (e.g. `LoginAction.java:75`) and `"/blog/controller?action=login"` once (`UserHomeAction.java:43`, 845b994).
-- **Fragments.** Fragments are `/WEB-INF/fragment/<component>.jspf`, named in lowerCamel after the UI part they render: `base`, `csrfField` (phase 4), `header`, `language`, `navbar`, `post`, `style`, `tag`, `userDetail` (9 files). `style.jspf` replaced the static prelude `style.html` in 0ac36f1, so every fragment now has the `.jspf` extension. They are always included by absolute path (17 `include file=` directives, e.g. `base.tag:13`; develop removed the two commented-out language includes from the log-in and sign-up pages, and 0ac36f1 added the three `style.jspf` includes).
+- **Fragments.** Fragments are `/WEB-INF/fragment/<component>.jspf`, named in lowerCamel after the UI part they render: `base`, `csrfField` (phase 4), `feedLink`, `header`, `language`, `navbar`, `pagination` (both phase 5), `post`, `style`, `tag`, `userDetail` (11 files). `style.jspf` replaced the static prelude `style.html` in 0ac36f1, so every fragment now has the `.jspf` extension. They are always included by absolute path (17 `include file=` directives, e.g. `base.tag:13`; develop removed the two commented-out language includes from the log-in and sign-up pages, and 0ac36f1 added the three `style.jspf` includes).
   - Deviation: `post.jspf` and `tag.jspf` render lists (`items="${posts}"`, `items="${post.tags}"`) but have singular names.
 - **Tag files.** Since phase 4 part 2 there are two tag directories, each used with its name as the prefix: `template` for the layout and `format` for tags that print one value for the reader (`date.tag`, `category.tag`, attributes named after what they take: `value`, `category`). Layout tag files live in `/WEB-INF/tags/template/` and are used with the prefix `template` (the directory name), so `base.tag` becomes `<template:base>` (`main.jsp:1`). Attributes are lowerCamel: `htmlTitle` (`base.tag:2`).
 - **The name `base`** is used for the prelude fragment `base.jspf`, the layout tag `base.tag` and the CSS class `base-content-width`.
@@ -506,6 +514,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - Every key is `blog.<word>`; the prefix is the application name. 42 of the 43 keys are lowercase after the prefix. Multi-word keys are run together without separators (`blog.notregistered`, `blog.accountcreate`, added on develop; phase 1's `blog.cantwritecomment`, `blog.notfoundtext`, `blog.servererror`, `blog.loginfailed`, `blog.signupinvalid` and others).
   - Both files have the same 43 keys in the same order, and every key is used in a JSP or as a `failure_message` value in an action. `MessageBundlesTest` (6197baa) checks the first half and that every `blog.*` key the code uses exists.
   - Phase 1 added 23 keys: the 13 that develop's pages used without defining (6197baa), and `blog.notfound`, `blog.notfoundtext`, `blog.tohome` (04bddb2), `blog.servererror`, `blog.servererrortext` (fb0266c), `blog.noposts` (845b994), `blog.loginfailed` (4868ab0), `blog.emailtaken`, `blog.logintaken`, `blog.signupinvalid` (f291ff4). Message keys for errors name the situation (`notfound`, `emailtaken`), not the page or action.
+  - **Phase 5 part 1:** 76 keys each. The new keys follow the run-together rule: `blog.newer`, `blog.older`, `blog.pageof`, `blog.publishat`, `blog.publishathint`, `blog.scheduled`, `blog.baddate`, `blog.search`, `blog.searchplaceholder`, `blog.searchhint`, `blog.searchresults`, `blog.markdownhint`, `blog.rss`, `blog.rssdescription`. `blog.rssdescription` and `blog.name` are also read in Java (`RssAction`, through `ResourceBundle`).
   - **Phase 4 part 2:** the bundles have 62 keys each. The category keys became `blog.category.<slug>` (`blog.category.develop`, `.admin`, `.design`), the first keys with a second dot: they are looked up from data (`format:category`), and the group keeps a category slug from colliding with another key. `MessageBundlesTest` checks dotted keys too.
   - Nav and category keys reuse the action value or category slug: `blog.login`, `blog.signup` (`blog.signin` until 7cd9bab), `blog.logout` (develop), and `blog.develop`/`blog.admin`/`blog.design`, which match the `c_slug` values (`create.sql:156-158`).
   - Both files start with a comment that names the rule they must follow (`messages_en:1`, `messages_ru:1-3`, 6197baa); the Russian file is ASCII with `\uXXXX` escapes.
