@@ -28,6 +28,7 @@ import by.bsuir.blog.repository.FakeTransactions;
 import by.bsuir.blog.repository.FakeUserRepository;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 class PostServiceImplTest {
@@ -221,6 +222,26 @@ class PostServiceImplTest {
         assertEquals("connection-pools-2", second.getSlug());
         assertEquals("connection-pools-3", third.getSlug());
         assertEquals(3, this.posts.rows().size());
+    }
+
+    @Test
+    void testSaveRefusesATakenTitleWhateverItsCase() throws Exception {
+        this.service.save(titled("Connection pools"));
+
+        assertThrows(TitleTakenException.class, () -> this.service.save(titled("Connection pools")));
+        assertThrows(TitleTakenException.class, () -> this.service.save(titled("CONNECTION POOLS")));
+        assertEquals(1, this.posts.rows().size());
+    }
+
+    @Test
+    void testSaveRefusesABlankOrTooLongTitle() {
+        assertThrows(ValidationException.class, () -> this.service.save(titled("   ")));
+        StringBuilder longTitle = new StringBuilder();
+        for (int i = 0; i < 76; i++) {
+            longTitle.append('x');
+        }
+        assertThrows(ValidationException.class, () -> this.service.save(titled(longTitle.toString())));
+        assertTrue(this.posts.rows().isEmpty());
     }
 
     @Test
@@ -429,10 +450,25 @@ class PostServiceImplTest {
     }
 
     @Test
+    void testUpdateRefusesAnotherPostsTitleButKeepsItsOwn() throws Exception {
+        seedFeed();
+        Post post = edited("old");
+        post.setTitle("title of NEWEST");
+
+        assertThrows(TitleTakenException.class, () -> this.service.update(post));
+
+        Post same = edited("old");
+        same.setTitle("TITLE OF OLD");
+        this.service.update(same);
+        assertEquals("TITLE OF OLD", this.posts.getBySlug("old").get().getTitle());
+    }
+
+    @Test
     void testUpdateOfUnknownPostFails() throws Exception {
         seedFeed();
         Post post = edited("old");
         post.setId(999);
+        post.setTitle("A title no post has");
 
         assertThrows(PostServiceException.class, () -> this.service.update(post));
     }

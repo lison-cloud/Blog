@@ -25,6 +25,7 @@ import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.util.SlugUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
@@ -193,7 +194,8 @@ public class PostServiceImpl
      * {@code publishedAt} to now, a published post keeps its date, and taking a post back to draft
      * clears it, as drafts have none. Everything in one transaction.
      *
-     * @throws ValidationException also if another post has the title or the slug
+     * @throws TitleTakenException if another post has the title
+     * @throws ValidationException also if another post has the slug
      * @throws PostServiceException if no post has that id, or the database fails
      */
     @Override
@@ -202,6 +204,7 @@ public class PostServiceImpl
         ValidationUtil.isZeroLength(post.getSlug());
         ValidationUtil.isZeroOrLess(post.getId());
         List<String> tags = TagServiceImpl.validTitles(tagsOf(post));
+        this.checkTitleFree(post.getTitle(), post.getId());
 
         Timestamp now = new Timestamp(Instant.now().toEpochMilli());
         boolean found;
@@ -248,13 +251,15 @@ public class PostServiceImpl
      * The slug is made from the title ({@link SlugUtil}), whatever {@code post} carries, with "-2",
      * "-3", ... appended while another post has it; {@code post} gets the id and the slug.
      *
-     * @throws ValidationException also if another post has the title, or took the slug between the
-     *             check and the insert
+     * @throws TitleTakenException if another post has the title
+     * @throws ValidationException if the title is blank or over 75 characters, a tag is invalid, or
+     *             another post took the title or the slug between the check and the insert
      */
     @Override
     public void save(Post post) throws ValidationException, PostServiceException {
         this.validate(post);
         List<String> tags = TagServiceImpl.validTitles(tagsOf(post));
+        this.checkTitleFree(post.getTitle(), 0);
 
         Timestamp stamp = new Timestamp(Instant.now().toEpochMilli());
         if (post.isPublished()) {
@@ -294,8 +299,24 @@ public class PostServiceImpl
      */
     private void validate(Post post) throws ValidationException {
         ValidationUtil.isPresented(post);
-        ValidationUtil.isZeroLength(post.getTitle());
+        ValidationUtil.isValidPostTitle(post.getTitle());
         ValidationUtil.isPresented(post.getCategory());
+    }
+
+    /**
+     * Refuses a title that another post than the one with {@code postId} (0 for a new post) has;
+     * MySQL compares titles without case. The unique key still catches a post saved in between.
+     */
+    private void checkTitleFree(String title, long postId) throws TitleTakenException, PostServiceException {
+        Optional<PostEntity> holder;
+        try {
+            holder = this.postRepository.getByTitle(title);
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+        if (holder.isPresent() && holder.get().getId() != postId) {
+            throw new TitleTakenException("post title is taken");
+        }
     }
 
     private static List<String> tagsOf(Post post) {

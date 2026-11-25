@@ -55,12 +55,13 @@ public final class FakePostRepository
 
     @Override
     public Optional<PostEntity> getByTitle(String title) throws PostRepositoryException {
-        return first(p -> p.getTitle().equals(title));
+        // utf8mb4_unicode_ci compares without case
+        return first(p -> p.getTitle().equalsIgnoreCase(title));
     }
 
     @Override
     public Optional<PostEntity> getBySlug(String slug) throws PostRepositoryException {
-        return first(p -> p.getSlug().equals(slug));
+        return first(p -> p.getSlug().equalsIgnoreCase(slug));
     }
 
     @Override

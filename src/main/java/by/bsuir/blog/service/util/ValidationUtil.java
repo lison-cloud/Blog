@@ -9,6 +9,8 @@ public class ValidationUtil {
     /** u_email and u_login are VARCHAR(50); MySQL counts characters (code points), not bytes */
     private static final int MAX_EMAIL_LENGTH = 50;
     private static final int MAX_LOGIN_LENGTH = 50;
+    /** p_title is VARCHAR(75) */
+    private static final int MAX_POST_TITLE_LENGTH = 75;
 
     /** something@something without whitespace; deliberately loose */
     private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+");
@@ -53,6 +55,20 @@ public class ValidationUtil {
             throw new ValidationException("login starts or ends with whitespace");
         if (login.codePoints().anyMatch(Character::isISOControl))
             throw new ValidationException("login contains a control character");
+    }
+
+    /** At least one character that is not whitespace, and at most 75 characters */
+    public static void isValidPostTitle(String title) throws ValidationException {
+        ValidationUtil.isNotBlank(title);
+        if (title.codePointCount(0, title.length()) > MAX_POST_TITLE_LENGTH)
+            throw new ValidationException("post title longer than " + MAX_POST_TITLE_LENGTH);
+    }
+
+    /** Rejects null, the empty string and a string of whitespace only */
+    public static void isNotBlank(String str) throws ValidationException {
+        ValidationUtil.isPresented(str);
+        if (str.codePoints().allMatch(ValidationUtil::isBlank))
+            throw new ValidationException("blank");
     }
 
     private static boolean isBlank(int codePoint) {

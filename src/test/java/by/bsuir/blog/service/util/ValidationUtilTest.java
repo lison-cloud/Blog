@@ -156,4 +156,14 @@ class ValidationUtilTest {
         assertRejected("login starts or ends with whitespace", () -> ValidationUtil.isValidLogin(" admin"));
         assertRejected("login contains a control character", () -> ValidationUtil.isValidLogin("ad\nmin"));
     }
+
+    @Test
+    void testPostTitleMustNotBeBlankAndAtMost75Characters() {
+        assertDoesNotThrow(() -> ValidationUtil.isValidPostTitle("Пулы соединений"));
+        assertDoesNotThrow(() -> ValidationUtil.isValidPostTitle(repeat("щ", 75)));
+        assertRejected("null reference", () -> ValidationUtil.isValidPostTitle(null));
+        assertRejected("blank", () -> ValidationUtil.isValidPostTitle(""));
+        assertRejected("blank", () -> ValidationUtil.isValidPostTitle(" \t\u00a0"));
+        assertRejected("post title longer than 75", () -> ValidationUtil.isValidPostTitle(repeat("щ", 76)));
+    }
 }

@@ -27,6 +27,7 @@ import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 /** {@link PostServiceImpl} on the real repositories and MySQL: writing posts with their tags */
@@ -170,9 +171,10 @@ class PostServiceImplIT {
     void testTakenTitleIsAValidationErrorAndStoresNothing() throws Exception {
         long tagCount = this.db.count(COUNT_TAGS);
         Post sameTitle = post("new-slug", "Kotlin");
-        sameTitle.setTitle("The most interesting C# / .NET blogs and websites");
+        sameTitle.setTitle("THE MOST INTERESTING C# / .NET BLOGS AND WEBSITES");
 
-        assertThrows(ValidationException.class, () -> service().save(sameTitle));
+        // MySQL compares titles without case
+        assertThrows(TitleTakenException.class, () -> service().save(sameTitle));
 
         assertEquals(4, this.db.count(COUNT_POSTS));
         assertEquals(tagCount, this.db.count(COUNT_TAGS));
