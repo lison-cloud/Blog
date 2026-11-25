@@ -36,7 +36,7 @@ class CompositionRootTest {
     /** Every action name the views link to or post to, as they spell it */
     private static final String[] VIEW_ACTIONS = { "latestPost", "login", "logout", "signUp", "postDetail",
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
-            "deleteComment", "relatedPost" };
+            "deleteComment", "editPost", "updatePost", "relatedPost" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -60,6 +60,8 @@ class CompositionRootTest {
         expect("deletecomment", MEMBER, POST);
         expect("writepost", WRITER, GET);
         expect("sendpost", WRITER, POST);
+        expect("editpost", WRITER, GET);
+        expect("updatepost", WRITER, POST);
     }
 
     private static final class Expected {
@@ -179,7 +181,7 @@ class CompositionRootTest {
 
     @Test
     void testEveryActionThatChangesStateAcceptsOnlyPost() {
-        for (String name : Arrays.asList("logout", "sendcomment", "sendpost", "deletecomment")) {
+        for (String name : Arrays.asList("logout", "sendcomment", "sendpost", "deletecomment", "updatepost")) {
             assertEquals(new HashSet<>(Arrays.asList(POST)), TABLE.get(name.toLowerCase(Locale.ROOT)).methods, name);
         }
     }

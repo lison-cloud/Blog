@@ -338,3 +338,18 @@ button.link-button {
 button.link-button:hover {
     color: #00f0ee;
 }
+
+/* Edit and Delete under a post, for its author and admins */
+div.post-manage {
+    padding: 10px 0;
+}
+
+a.post-manage-link {
+    margin-right: 14px;
+    color: #909090;
+    text-decoration: underline;
+}
+
+a.post-manage-link:hover {
+    color: #00f0ee;
+}

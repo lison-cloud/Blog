@@ -1,6 +1,11 @@
-<%-- The post editor. Request attributes: categories (from the database); post, postTags,
-     write_failure and failure_message when a sent post comes back with an error. --%>
-<fmt:message key="blog.wpost" var="editorTitle" />
+<%-- The post editor, for a new post or, when post has an id, for editing that post. Request
+     attributes: categories (from the database); post and postTags when editing or when a sent post
+     comes back with an error; write_failure and failure_message for that error. --%>
+<c:set var="editing" value="${not empty post and post.id > 0}" />
+<c:choose>
+    <c:when test="${editing}"><fmt:message key="blog.editpost" var="editorTitle" /></c:when>
+    <c:otherwise><fmt:message key="blog.wpost" var="editorTitle" /></c:otherwise>
+</c:choose>
 <template:base htmlTitle="${editorTitle}">
     <div class="post-write-area">
         <div class="post-content-meta" style="padding: 0 0 10px;">
@@ -15,15 +20,19 @@
                 </span>
             </div>
         </div>
+        <h2 class="post-title"><c:out value="${editorTitle}" /></h2>
         <c:if test="${write_failure}">
             <div class="form-failure-content">
                 <fmt:message key="${failure_message}" />
             </div>
         </c:if>
         <form class="post-write" action="<c:url value=''>
-            <c:param name='action' value='sendPost' />
+            <c:param name='action' value="${editing ? 'updatePost' : 'sendPost'}" />
             </c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+            <c:if test="${editing}">
+                <input type="hidden" name="postId" value="<c:out value='${post.id}' />">
+            </c:if>
             <div style="padding: 0 0 10px;">
                 <label for="type">
                     <fmt:message key="blog.type" />:

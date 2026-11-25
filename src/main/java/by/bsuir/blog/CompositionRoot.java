@@ -16,6 +16,7 @@ import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.DefaultAction;
 import by.bsuir.blog.action.impl.DeleteCommentAction;
+import by.bsuir.blog.action.impl.EditPostAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
 import by.bsuir.blog.action.impl.PostDetailAction;
@@ -23,6 +24,7 @@ import by.bsuir.blog.action.impl.RelatedPostAction;
 import by.bsuir.blog.action.impl.SendCommentAction;
 import by.bsuir.blog.action.impl.SendPostAction;
 import by.bsuir.blog.action.impl.SignUpAction;
+import by.bsuir.blog.action.impl.UpdatePostAction;
 import by.bsuir.blog.action.impl.UserCommentAction;
 import by.bsuir.blog.action.impl.UserHomeAction;
 import by.bsuir.blog.action.impl.UserPostAction;
@@ -128,6 +130,8 @@ public final class CompositionRoot {
         register(actions, "deletecomment", post(MEMBER), new DeleteCommentAction(postCommentService));
         register(actions, "writepost", get(WRITER), new WritePostAction(categoryService));
         register(actions, "sendpost", post(WRITER), new SendPostAction(postService, categoryService));
+        register(actions, "editpost", get(WRITER), new EditPostAction(postService, categoryService));
+        register(actions, "updatepost", post(WRITER), new UpdatePostAction(postService, categoryService));
 
         return new ActionFactoryImpl(actions);
     }

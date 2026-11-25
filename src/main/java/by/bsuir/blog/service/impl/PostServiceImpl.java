@@ -169,10 +169,27 @@ public class PostServiceImpl
     @Override
     public Optional<Post> getBySlug(String slug) throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(slug);
+        try {
+            return this.toFullPost(this.postRepository.getBySlug(slug));
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
 
+    @Override
+    public Optional<Post> getById(long postId) throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(postId);
+        try {
+            return this.toFullPost(this.postRepository.find(postId));
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
+
+    /** The post with its author's login and its comments */
+    private Optional<Post> toFullPost(Optional<PostEntity> eOptional) throws ValidationException, PostServiceException {
         Post post = null;
         try {
-            Optional<PostEntity> eOptional = this.postRepository.getBySlug(slug);
             if (!eOptional.isPresent())
                 return Optional.empty();
             PostEntity entity = eOptional.get();
