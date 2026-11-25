@@ -35,6 +35,10 @@
                                     <c:param name='postSlug' value='${post.slug}' />
                                     </c:url>" class="post-manage-link"><fmt:message key="blog.edit" /></a>
                             </c:if>
+                            <a href="<c:url value=''>
+                                <c:param name='action' value='deletePost' />
+                                <c:param name='postSlug' value='${post.slug}' />
+                                </c:url>" class="post-manage-link"><fmt:message key="blog.delete" /></a>
                         </div>
                     </c:if>
                     <div class="post-content-footer">

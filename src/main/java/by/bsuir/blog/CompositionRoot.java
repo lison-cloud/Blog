@@ -16,6 +16,7 @@ import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.DefaultAction;
 import by.bsuir.blog.action.impl.DeleteCommentAction;
+import by.bsuir.blog.action.impl.DeletePostAction;
 import by.bsuir.blog.action.impl.EditPostAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
@@ -132,6 +133,8 @@ public final class CompositionRoot {
         register(actions, "sendpost", post(WRITER), new SendPostAction(postService, categoryService));
         register(actions, "editpost", get(WRITER), new EditPostAction(postService, categoryService));
         register(actions, "updatepost", post(WRITER), new UpdatePostAction(postService, categoryService));
+        // GET only shows the confirmation page; the POST from it deletes
+        register(actions, "deletepost", getAndPost(WRITER), new DeletePostAction(postService));
 
         return new ActionFactoryImpl(actions);
     }
