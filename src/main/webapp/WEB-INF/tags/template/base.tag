@@ -4,7 +4,7 @@
 <%@ include file="/WEB-INF/fragment/base.jspf" %>
 
 <!DOCTYPE html>
-<html>
+<html lang="${pageLang}">
     <head>
         <title><c:out value="${fn:trim(htmlTitle)}" /></title>
         <%@ include file="/WEB-INF/fragment/style.jspf" %>
@@ -21,7 +21,7 @@
         </div>
         <div class="footer">
             <div class="footer-title base-content-width">
-                <h1><a href="<c:url value='' />" class="title-link">Blog</a></h1>
+                <h1><a href="<c:url value='' />" class="title-link"><fmt:message key="blog.name" /></a></h1>
             </div>
         </div>
     </body>

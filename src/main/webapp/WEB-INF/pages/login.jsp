@@ -1,7 +1,7 @@
 <%@ include file="/WEB-INF/fragment/base.jspf" %>
 
     <!DOCTYPE html>
-    <html>
+    <html lang="${pageLang}">
 
 
     <head>
@@ -17,6 +17,9 @@
             <div class="container">
                 <div class="form-container">
                     <div class="form-container-title">
+                        <div class="form-language">
+                            <%@ include file="/WEB-INF/fragment/language.jspf" %>
+                        </div>
                         <span class="form-title">
                             <fmt:message key="blog.login" />
                         </span>
@@ -24,7 +27,7 @@
                     <form action="<c:url value='' ><c:param name='action' value='login' /></c:url>" method="post">
                         <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                         <label for="email"><fmt:message key="blog.email" /></label>
-                        <input type="email" id="email" name="email" placeholder="Email" required>
+                        <input type="email" id="email" name="email" placeholder="<fmt:message key='blog.email' />" required>
                         <label for="passwd">
                             <fmt:message key="blog.passwd" />
                         </label>

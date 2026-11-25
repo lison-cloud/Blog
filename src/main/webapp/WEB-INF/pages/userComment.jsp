@@ -21,7 +21,7 @@
                             </c:if>
                         </h3>
                         <div class="meta-info">
-                            <fmt:message key="blog.postby" />
+                            <fmt:message key="blog.postby" />${' '}
                             <a href="<c:url value=''>
                                 <c:param name='action' value='userProfile' />
                                 <c:param name='userLogin' value='${post.userLogin}' />

@@ -51,13 +51,13 @@
                             <%@ include file="/WEB-INF/fragment/tag.jspf" %>
                         </div>
                         <div class="post-content-category">
-                            <b><fmt:message key="blog.category" /></b>
+                            <b><fmt:message key="blog.category" />:</b>
                             <span class="post-category">
                                 <a href="<c:url value=''>
                                                             <c:param name='action' value='relatedPost' />
                                                             <c:param name='category' value='${post.category.slug}' />
                                                             </c:url>">
-                                    <c:out value="${post.category.title}" />
+                                    <format:category category="${post.category}" />
                                 </a>
                             </span>
                         </div>
@@ -99,7 +99,7 @@
             </c:choose>
         </div>
         <div class="content-comment-info">
-            <fmt:message key="blog.comments" />:${fn:length(post.comments)}
+            <fmt:message key="blog.comments" />: ${fn:length(post.comments)}
         </div>
         <div class="content-comment-list">
             <c:choose>

@@ -1,9 +1,9 @@
 <c:choose>
                                                     <c:when test="${fn:length(post.tags)==0}">
-                                                        <b>No tags</b>>
+                                                        <b><fmt:message key="blog.notags" /></b>>
                                                     </c:when>
                                                     <c:otherwise>
-                                                        <b>Tags:</b>
+                                                        <b><fmt:message key="blog.tags" />:</b>
                                                         <c:forEach items="${post.tags}" var="tag">
                                                             <span class="post-tag">
                                                                 <a href="<c:url value=''>

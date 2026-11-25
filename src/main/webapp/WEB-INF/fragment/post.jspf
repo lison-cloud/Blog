@@ -47,7 +47,7 @@
                                                     <c:param name='action' value='relatedPost' />
                                                     <c:param name='category' value='${post.category.slug}' />
                                                     </c:url>" class="post-category-link">
-                                                            <c:out value="${post.category.title}" />
+                                                            <format:category category="${post.category}" />
                                                         </a>
                                                     </span>
                                                 </div>

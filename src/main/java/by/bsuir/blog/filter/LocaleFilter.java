@@ -45,7 +45,10 @@ public class LocaleFilter implements Filter {
             // without the query string, which can hold a password
             LOGGER.debug("Latest page: {}", request.getRequestURL());
         } else {
-            session.setAttribute("lang", locale);
+            // only the languages there are bundles for; <html lang> is printed from this value
+            if ("en".equals(locale) || "ru".equals(locale)) {
+                session.setAttribute("lang", locale);
+            }
             String latest = (String) session.getAttribute("latest");
             if(latest==null) {
                 StringBuilder builder = new StringBuilder(request.getRequestURL());

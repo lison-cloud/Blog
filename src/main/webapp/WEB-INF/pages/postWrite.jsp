@@ -53,7 +53,7 @@
                 <select id="category" name="category">
                     <c:forEach items="${categories}" var="category">
                         <option value="<c:out value='${category.slug}' />" ${category.id == post.category.id ? 'selected' : ''}>
-                            <c:out value="${category.title}" />
+                            <format:category category="${category}" />
                         </option>
                     </c:forEach>
                 </select>
