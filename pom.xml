@@ -83,11 +83,11 @@
     </dependency>
     <dependency>
       <!-- Markdown in post bodies (view.Markdown), with raw HTML escaped and unsafe link schemes
-           refused. 0.21.0 is the last release built for Java 8 (its classes are Java 7 bytecode,
-           version 51); 0.22.0 and later need Java 11 (version 55). No dependencies of its own. -->
+           refused by the project's own UrlSanitizer. Java 11 bytecode since 0.22.0. No
+           dependencies of its own. -->
       <groupId>org.commonmark</groupId>
       <artifactId>commonmark</artifactId>
-      <version>0.21.0</version>
+      <version>0.32.0</version>
     </dependency>
     <dependency>
       <!-- StringUtils.abbreviate for the excerpts of view.Markdown -->

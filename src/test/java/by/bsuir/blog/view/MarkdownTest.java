@@ -141,6 +141,26 @@ class MarkdownTest {
     }
 
     @Test
+    void testAReferenceDefinitionForAnImageIsCheckedToo() {
+        String html = Markdown.html("![picture][x]\n\n[x]: data:image/svg+xml;base64,PHN2Zz4=");
+
+        assertHarmless(html);
+        assertTrue(html.contains("<img src=\"\" alt=\"picture\" />"), html);
+    }
+
+    @Test
+    void testDeeplyNestedInputIsRenderedWithoutOverflowingTheStack() {
+        // commonmark-java caps inline nesting (100 levels by default since 0.30.0); a post body
+        // like this once overflowed the stack while rendering
+        String emphasis = "*".repeat(20_000) + "x" + "*".repeat(20_000);
+        String images = "![".repeat(20_000) + "x" + "](javascript:alert(1))".repeat(20_000);
+
+        assertTrue(Markdown.html(emphasis).contains("x"));
+        assertHarmless(Markdown.html(images));
+        assertTrue(Markdown.text(images).contains("x"));
+    }
+
+    @Test
     void testNullAndEmptyGiveNothing() {
         assertEquals("", Markdown.html(null));
         assertEquals("", Markdown.html(""));
