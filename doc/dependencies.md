@@ -1,4 +1,4 @@
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources, and reconciled with `develop` (28e5c76) the same day. The audit describes the develop POM (`git show 28e5c76:pom.xml`), i.e. the state at the start of phase 0; `pom.xml` line numbers are the develop ones. The phase 0 build commit 3f4978e on `finish-blog` then applied most of section 6, and the phase 0 work built the WAR and ran the app (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16); what that changed or observed is marked **Phase 0** and **Observed (2026-11-16)**. Updated the same day for phases 1 and 2 (commits e28a6a4..52b1bc8 and 503a917..2b11202, 2026-11-16): phase 2 replaced the driver with `com.mysql:mysql-connector-j` 26.10.0 without `protobuf-java` (de8d0db) and moved `create.sql` out of the WAR (30f3756), and its runs used Tomcat 9.0.123 via Cargo, JDK 25.0.4.1 and MySQL 8.4.13 started from `compose.yaml`. Those changes are marked **Phase 1** or **Phase 2** with the commit that made them; what the runs showed is marked **Observed**. Line references outside the develop-POM citations were re-checked against the code after phase 2.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources, and reconciled with `develop` (28e5c76) the same day. The audit describes the develop POM (`git show 28e5c76:pom.xml`), i.e. the state at the start of phase 0; `pom.xml` line numbers are the develop ones. The phase 0 build commit 3f4978e on `finish-blog` then applied most of section 6, and the phase 0 work built the WAR and ran the app (Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13, Connector/J 8.0.16); what that changed or observed is marked **Phase 0** and **Observed (2026-11-16)**. Updated the same day for phases 1 and 2 (commits e28a6a4..52b1bc8 and 503a917..2b11202, 2026-11-16): phase 2 replaced the driver with `com.mysql:mysql-connector-j` 26.10.0 without `protobuf-java` (de8d0db) and moved `create.sql` out of the WAR (30f3756), and its runs used Tomcat 9.0.123 via Cargo, JDK 25.0.4.1 and MySQL 8.4.13 started from `compose.yaml`. Those changes are marked **Phase 1** or **Phase 2** with the commit that made them; what the runs showed is marked **Observed**. Line references outside the develop-POM citations were re-checked against the code after phase 2. **Updated on 2026-11-29 for phase 6 part 1** (abeb653..ec5d507): Java 17, the Jakarta namespace on Tomcat 11, and the upgrades the Java 8 target held back. The dependency set since then is in "Phase 6 part 1" after the summary table, and its WAR at the end of section 4; versions were taken from Maven Central's `maven-metadata.xml` and `Last-Modified` headers, and advisories from OSV, on 2026-11-29.*
 
 # Dependency and build-plugin audit: Blog (`by.bsuir:blog`)
 
@@ -51,6 +51,46 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 | 13 | Roboto Slab web font (phase 5 part 3, a87f81d; not a Maven artifact) | 2.002 (upstream files of 2023-10-12) | static files in the WAR, `fonts/roboto-slab/` | Yes: headings and controls, weights 400 and 600 (`css/main.css`). | **Keep** self-hosted (plan decision 6), replacing the Google Fonts request (§12). | — |
 | P1 | `org.apache.tomcat.maven:tomcat7-maven-plugin` | 2.2 (2013) | build plugin | `deploy` and `redeploy` (per `CLAUDE.md`). | **Keep for deploy only.** Take the credentials out of the POM, and never use `tomcat7:run`. | Credentials removed; `tomcat7:redeploy` observed to work against Tomcat 9.0.123 |
 | P2 | Lifecycle plugins (compiler, resources, surefire, war) | not declared | build | Bound implicitly. | **Pin** compiler 3.16.0, resources 3.5.0, surefire 3.6.1 and war 3.5.1, and use `maven.compiler.release` 8. | Pinned as proposed, plus clean 3.5.0, install 3.2.0, deploy 3.2.0 and dependency 3.11.0; `release` 8. Cargo 1.10.30 added. Phase 2 moved `create.sql` out of `src/main/resources`, so the WAR no longer carries it (30f3756). Phase 3 pinned `maven-failsafe-plugin` 3.6.1 (the Surefire release) and `exec-maven-plugin` 3.6.4 and binds them only in the profile `it` for the integration tests (22c00cb); no dependency was added, and the WAR is unchanged |
+
+### Phase 6 part 1 (2026-11-29)
+
+The POM after ec5d507. Every version is the newest release at least two weeks old, except where the last column says otherwise; OSV lists no advisory for any of them (queried 2026-11-29).
+
+| Artifact | Version (published) | Scope | Change and why |
+|---|---|---|---|
+| `jakarta.servlet:jakarta.servlet-api` | 6.1.0 (2024-05-24) | provided | Replaces `javax.servlet-api` 3.1.0: Servlet 6.1 is what Tomcat 11 implements (7e5d423) |
+| `jakarta.servlet.jsp:jakarta.servlet.jsp-api` | 4.0.0 (2024-05-09) | provided | Replaces `javax.servlet.jsp-api` 2.3.1; Pages 4.0, Tomcat 11's level. IDE support only: no Java class uses it. Its POM declares Servlet 6.1 and EL 6.0 as provided, so no EL API is declared |
+| `org.glassfish.web:jakarta.servlet.jsp.jstl` | 3.0.1 (2022-09-29) | compile | Replaces 1.2.6. The latest Jakarta Tags 3.0 implementation; its POM declares its API as provided, hence the next row. Still shades Xalan and BCEL, now under `org.eclipse.tags.shaded` (1,501 classes) |
+| `jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api` | 3.0.2 (2024-08-22) | compile, with exclusions | Replaces the 1.2.7 pin. Its POM declares `jakarta.servlet-api` 6.0.0 and `jakarta.el-api` 5.0.0 without a scope, so both are excluded (they would otherwise be packaged; Tomcat provides them). 3.1.0 is still a milestone |
+| `com.mysql:mysql-connector-j` | 26.10.0 (2026-10-20) | runtime | Unchanged; current |
+| `org.mindrot:jbcrypt` | 0.4 (2017) | compile | Unchanged; no later release |
+| `org.commonmark:commonmark` | **0.32.0** (2026-11-01) | compile | Was 0.21.0, the last Java 8 build (948b629). 0.33.0 (2026-11-20) is too recent. §11 |
+| `org.apache.commons:commons-lang3` | 3.21.0 (2026-09-25) | compile | Unchanged. Not held back by Java 8: 3.22.0 (2026-11-08) also targets Java 8, and nothing is listed against 3.21.0, so the optional move stays optional |
+| `org.apache.logging.log4j:log4j-api`, `log4j-core` | 2.26.1 (2026-06-29) | compile, runtime | Unchanged; the latest 2.x. 3.0.0 is still a beta |
+| `org.apache.logging.log4j:log4j-jakarta-web` | 2.26.1 (2026-06-29) | runtime | Replaces `log4j-web`, which is for `javax.servlet`. Same classes (`org.apache.logging.log4j.web.Log4jServletContextListener`, `Log4jServletFilter`) and the same `isLog4jAutoInitializationDisabled` parameter, so `web.xml` keeps them |
+| `org.junit.jupiter:junit-jupiter` | **6.1.3** (2026-08-07) | test | Was 5.14.4, the last line for Java 8 (8cb2634). JUnit 6 needs Java 17; 6.2.0 is a milestone. It adds `org.jspecify:jspecify` 1.0.0 to the test classpath |
+| `cargo-maven3-plugin` | 1.10.30 (2026-10-31) | plugin | Unchanged version; container `tomcat11x` with Tomcat 11.0.29 (2026-11-09), the JVM options of Tomcat's `catalina.sh` (ec5d507), and the execution `manager` for remote deploys (6e6f33c) |
+| `tomcat7-maven-plugin` | — | — | **Removed** (6e6f33c); see P1 |
+| `exec-maven-plugin` | 3.6.4 | plugin (profile `it`) | Unchanged. 3.7.0 (2026-11-09) is not held back by Java 8 and not needed |
+| Lifecycle plugins | clean 3.5.0, resources 3.5.0, compiler 3.16.0, surefire and failsafe 3.6.1, war 3.5.1, install 3.2.0, deploy 3.2.0, dependency 3.11.0 | plugin | Unchanged; all are the newest 3.x releases and work at `release` 17 and with JUnit 6. The 4.0.0 betas were not considered |
+
+`./mvnw dependency:tree` since then (test dependencies shortened):
+
+```
+by.bsuir:blog:war:1.0-SNAPSHOT
++- jakarta.servlet:jakarta.servlet-api:jar:6.1.0:provided
++- jakarta.servlet.jsp:jakarta.servlet.jsp-api:jar:4.0.0:provided
++- org.glassfish.web:jakarta.servlet.jsp.jstl:jar:3.0.1:compile
++- jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api:jar:3.0.2:compile
++- com.mysql:mysql-connector-j:jar:26.10.0:runtime
++- org.mindrot:jbcrypt:jar:0.4:compile
++- org.commonmark:commonmark:jar:0.32.0:compile
++- org.apache.commons:commons-lang3:jar:3.21.0:compile
++- org.apache.logging.log4j:log4j-api:jar:2.26.1:compile
++- org.apache.logging.log4j:log4j-core:jar:2.26.1:runtime
++- org.apache.logging.log4j:log4j-jakarta-web:jar:2.26.1:runtime
+\- org.junit.jupiter:junit-jupiter:jar:6.1.3:test (api, params, engine, platform 6.1.3; opentest4j 1.3.0, apiguardian 1.1.2, jspecify 1.0.0)
+```
 
 **Transitive artifacts that end up in `WEB-INF/lib` on develop** (section 4):
 
@@ -389,6 +429,7 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
   - `log4j2.xml:5,11` writes `blog.log` to `${sys:catalina.base}/logs`, falling back to `<java.io.tmpdir>/blog/logs` outside Tomcat, instead of develop's hardcoded Windows path (a8cdd0b, review H5).
   - `web.xml:33-40` disables `log4j-web`'s automatic initialisation (`isLog4jAutoInitializationDisabled`) and declares `Log4jServletContextListener` as the first listener, and `web.xml:73-86` maps `Log4jServletFilter` (ae07432). Otherwise `log4j-web` registers its listener after `PersistenceListener` and stops logging before that listener's shutdown messages are written.
   - The last `System.out` call went to a Log4j logger (aba1c02). After phase 2, 9 classes declare a logger. Of the actions only `WritePostAction` still does: the others now throw `ActionException`, and the controller logs it (fb0266c).
+- **Phase 6 part 1:** `log4j-web` became `log4j-jakarta-web` 2.26.1 (7e5d423), its `jakarta.servlet` twin with the same class names and parameters; `web.xml` is unchanged apart from its schema. **Observed** on Tomcat 11.0.29: `PersistenceListener`'s shutdown messages are logged, and Tomcat's leak checks report nothing at undeploy.
 
 ### §11 `org.commonmark:commonmark` 0.21.0, compile (added in phase 5 part 1, 7b76ba7)
 
@@ -400,6 +441,7 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
 - **Safety configuration:** raw HTML blocks and inline HTML are escaped, not passed through; link and image addresses go through `Markdown.SchemeSanitizer` (only http, https, mailto; images only http, https; addresses without a scheme allowed), which removes whitespace and control characters before reading the scheme; the renderer escapes text and attributes and adds `rel="nofollow"` to links. `MarkdownTest` covers script elements, HTML blocks, event handlers, `javascript:`/`data:`/`vbscript:` links (also entity-encoded, with a tab, upper case, as autolinks and as reference definitions), attribute break-outs and entities.
 - **Alternative considered:** a hand-written renderer for a documented subset, escaping first. Rejected because a maintained CommonMark implementation with raw HTML escaped handles nesting, code spans and link syntax correctly, and a Java-8-compatible release exists; the hand-written parts that matter for safety (the scheme check) are small and tested.
 - **Verdict:** keep 0.21.0 while the build targets Java 8; it receives no fixes on that line. Phase 6 (Java 17) should move to the current release, whose API for this use is the same.
+- **Phase 6 part 1** (948b629): **0.32.0** (2026-11-01), the newest release at least two weeks old (0.33.0 came out on 2026-11-20); Java 11 bytecode (version 55), a module descriptor, still no dependencies, 221,729 bytes. OSV lists no advisory for any version. The changelog between 0.21.0 and 0.32.0 changes nothing `view.Markdown` uses: `escapeHtml`, `sanitizeUrls`, `urlSanitizer`, `softbreak`, `nodeRendererFactory`, `attributeProviderFactory` and `AbstractVisitor` are unchanged. Three changes matter: 0.23.0 lets the *default* `UrlSanitizer` allow `data:` (the project's `SchemeSanitizer` still refuses it); 0.23.0 makes `LinkReferenceDefinition` a `Block` (it has no children, so the excerpt does not separate it); 0.30.0 caps inline nesting at 100 levels and fixes several quadratic and stack-overflow inputs. **Observed:** on 0.21.0 a body of 20,000 nested emphasis markers or image brackets threw `StackOverflowError` (a 500 for the post page); on 0.32.0 it renders. `MarkdownTest` passes unchanged and has two new tests (the nesting, and a `data:` image through a reference definition).
 
 ### §12 Roboto Slab 2.002, web font (static files, added in phase 5 part 3, a87f81d)
 
@@ -439,6 +481,7 @@ The WAR contents in section 4 were first **derived**. Phase 0 then built both th
     - put the credentials in `~/.m2/settings.xml` under `<server><id>tomcatserver</id>`.
 - **Vulnerabilities:** OSV has none for the plugin itself. The embedded Tomcat 7.0.47 is an unsupported server with many published Tomcat CVEs; they were not enumerated, because it should only ever run locally, if at all.
 - **Licence:** Apache-2.0.
+- **Phase 6 part 1: removed** (6e6f33c). **Observed (2026-11-29):** `tomcat7:deploy` and `tomcat7:redeploy` still work against a Tomcat 11.0.29 manager (a scratch Tomcat with a `manager-script` user). It was replaced anyway, because it is unmaintained, its `run` goal is a trap and it falls back to `admin` with an empty password, while Cargo 1.10.30, already in the POM, has a maintained `tomcat11x` remote deployer: `./mvnw package cargo:redeploy@manager` (also `deploy` and `undeploy`), against `tomcat.manager.url` (default `http://localhost:8080/manager/text`). The credentials are still not in the POM: `<server><id>tomcatserver</id>` in `~/.m2/settings.xml`, now with `<configuration><cargo.remote.username>` and `<cargo.remote.password>` (Cargo's `cargo.server.settings`; a server entry without `<configuration>` makes Cargo 1.10.30 fail with a `NullPointerException`). Deploy, redeploy and undeploy under `/blog` were observed to work, and a wrong or missing password fails the build.
 - **Verdict:** keep it for `deploy` and `redeploy` only, without credentials in the POM.
   - **Option:** `org.codehaus.cargo:cargo-maven3-plugin` 1.10.30 (2026-10-31) is maintained, if a maintained deployer is wanted. Its Tomcat-manager support was not examined here.
 - **Phase 0:** credentials removed, plugin kept for deploy; Cargo 1.10.30 added for local runs (`./mvnw verify cargo:run`, Tomcat 9.0.123, observed).
@@ -592,6 +635,22 @@ The driver upgrade of phase 2 would replace the first two rows with `mysql-conne
 ### WAR after phase 5
 
 **Observed** (`target/blog.war` built from 73269a3): 9,227,033 bytes, the same 9 jars as after phase 5 part 1, plus `fonts/roboto-slab/` (§12).
+
+### WAR after phase 6 part 1
+
+**Observed** (`target/blog.war` built from ec5d507): 9,294,820 bytes, 9 jars totalling 9,769,188 bytes (9,694,560 before), and no Servlet, Pages or EL API jar.
+
+| Jar | Size (bytes) | Before phase 6 |
+|---|---|---|
+| `mysql-connector-j-26.10.0.jar` (`runtime`) | 2,618,793 | same |
+| `jakarta.servlet.jsp.jstl-3.0.1.jar` | 3,711,043 | `jakarta.servlet.jsp.jstl-1.2.6.jar`, 3,689,362 |
+| `jakarta.servlet.jsp.jstl-api-3.0.2.jar` | 46,093 | `jakarta.servlet.jsp.jstl-api-1.2.7.jar`, 44,343 |
+| `jbcrypt-0.4.jar` | 17,429 | same |
+| `commons-lang3-3.21.0.jar` | 749,083 | same |
+| `commonmark-0.32.0.jar` | 221,729 | `commonmark-0.21.0.jar`, 170,750 |
+| `log4j-api-2.26.1.jar` | 351,428 | same |
+| `log4j-core-2.26.1.jar` | 2,015,459 | same |
+| `log4j-jakarta-web-2.26.1.jar` | 38,131 | `log4j-web-2.26.1.jar`, 37,913 |
 
 ## 5. Claims in `doc/review.md` section H, checked (applied)
 
@@ -753,6 +812,8 @@ This is the conservative path: stay on the `javax` namespace and keep Java 8+ co
 - **Log4j (develop's addition, not in the block above):** `log4j-api` 2.26.1, `log4j-core` 2.26.1 in `runtime` scope and `log4j-web` 2.26.1 in `runtime` scope (§10).
 
 ### Jakarta-namespace variant
+
+**Applied in phase 6 part 1** (7e5d423, for Tomcat 11), with these differences: Servlet 6.1.0 and Pages 4.0.0; the JSTL API 3.0.2 with the exclusions described below; `release` 17; JUnit 6.1.3 and commonmark 0.32.0 as well; the taglib URIs moved to `jakarta.tags.*` (0582336) although the old ones still work; `tomcat7-maven-plugin` replaced by Cargo's remote deployer (6e6f33c). The current set is under "Phase 6 part 1" in section 1. The text below is the variant as written in phase 0.
 
 This variant is for Tomcat 10.1 or 11. It needs Java 11 or 17 respectively; `doc/stack.md` covers that. It differs in these places only:
 - **Servlet API:** `jakarta.servlet:jakarta.servlet-api` 6.0.0 for Tomcat 10.1, or 6.1.0 for Tomcat 11, provided.
