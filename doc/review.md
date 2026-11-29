@@ -120,6 +120,15 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 | Fixed | B7 (the session per visitor: `LocaleFilter` and the RSS feed create none; a session is made by the language switch or by a page that renders, as JSPs do by default) |
 | Unchanged | B7 (one `latest` URL per session rather than per tab); B5 |
 
+**Changed by phase 6, part 1** (abeb653..ec5d507, 2026-11-29; Java 17, Jakarta EE 11 on Tomcat 11.0.29; observed in a scripted run of 112 HTTP checks in English and Russian against Tomcat 11.0.29 and MySQL 8.4.13, recorded in `doc/plan.md`, phase 6):
+
+| Status after phase 6 part 1 | Findings |
+|---|---|
+| Fixed | H2 (the last old artifact, `tomcat7-maven-plugin` 2.2, is gone: Cargo deploys) |
+| Changed in form | H5 and H7 (`log4j-web` is now `log4j-jakarta-web`, same classes; the listener order fix holds, observed at shutdown); B7 (the bundles are UTF-8 again, on purpose: Java 17 reads them so, and `MessageBundlesTest` fails on a file that is not valid UTF-8) |
+| New in phase 6 part 1 and fixed | H9 |
+| Unchanged | B5 (the `/blog` context path) |
+
 ### A. Authentication, identity, security
 
 **A1. A failed sign-up still logs you in as the requested login, which allows account impersonation.** *Defect, high.*
@@ -304,7 +313,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Fixed on develop: `signin_failure` is now set (`SignInAction.java:65,73`); `sendPost` no longer answers empty input with the log-in page.
   - The editor's hardcoded "Today 15:34" is still in the page (the phase 0 run saw it), but on develop it sits inside an HTML comment (`postWrite.jsp:13-15`): it is in the HTML source and a browser does not display it. Remove it.
   - The new quirks of the write screens are in B11.
-- **Russian bundle encoding:** `Blog-messages_ru.properties` is UTF-8 with no escapes. That works on a Java 9+ runtime (observed on JDK 25, 2026-11-16) but shows garbled text on a Java 8 JVM, which is the declared target.
+- **Russian bundle encoding:** `Blog-messages_ru.properties` is UTF-8 with no escapes. That works on a Java 9+ runtime (observed on JDK 25, 2026-11-16) but shows garbled text on a Java 8 JVM, which is the declared target. **After phase 6 part 1:** Java 17 is the minimum, so both bundles are UTF-8 without escapes again, deliberately (058bcba); `MessageBundlesTest` checks that they are valid UTF-8, since `PropertyResourceBundle` would silently read an invalid file as ISO-8859-1.
 
 **B8. The sign-up form cannot register anyone.** *New on develop. Defect, high (functional).*
 - **After phase 1: fixed** (033e0f1).
@@ -641,7 +650,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - It is in range of five Connector/J CVEs: CVE-2020-2934, CVE-2021-2471 (≤ 8.0.26), CVE-2022-21363 (≤ 8.0.27), CVE-2023-21971 and CVE-2023-22102 (8.3 High). Its transitive `protobuf-java` 3.6.1 is in range of five more. None is practically reachable here (`doc/dependencies.md` §2).
   - Upgrade only after fixing D2: the NULL behaviour changes at exactly 8.0.17.
 - `commons-lang3 3.3.2` and `junit 3.8.1` are old (2014, 2005).
-- `tomcat7-maven-plugin 2.2` (unreleased since 2013) is fine for deploying to an external Tomcat 8+, but its embedded `tomcat7:run` only supports Servlet 3.0.
+- `tomcat7-maven-plugin 2.2` (unreleased since 2013) is fine for deploying to an external Tomcat 8+, but its embedded `tomcat7:run` only supports Servlet 3.0. **After phase 6 part 1: removed** (6e6f33c). It still deployed to a Tomcat 11.0.29 manager (observed); Cargo's `tomcat11x` remote deployer (`cargo:redeploy@manager`) does it now.
 - **Phase 0:** commons-lang3 is 3.21.0 and JUnit is JUnit Jupiter 5.14.4. The driver stays at 8.0.16, now in `runtime` scope, until D2 is fixed in phase 2. **Observed (2026-11-16):** Connector/J 8.0.16 connects to MySQL 8.4.13 (`caching_sha2_password` over TLS), and `tomcat7:redeploy` works against a Tomcat 9.0.123 manager. The plugin is kept for deploy only; local runs use Cargo.
 
 **H3. Configuration is baked into the WAR.** *Weakness.* **On develop: unchanged.**
@@ -666,7 +675,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - The Log4j security page (logging.apache.org, read 2026-11-16) lists eight Log4j 2 advisories whose ranges include 2.16.0. Six concern the two declared modules: `log4j-core` CVE-2021-45105 (fixed in 2.17.0), CVE-2021-44832 (fixed in 2.17.1), CVE-2025-68161 (2.25.3), CVE-2026-34477 and CVE-2026-34480 (2.25.4); `log4j-api` CVE-2026-49844 (2.25.5). The other two are in modules the project does not use (`log4j-1.2-api`, `log4j-layout-template-json`). OSV gives the same set, but attributes the `log4j-1.2-api` one to `log4j-core` as well.
   - **Exposure: none found.** 45105 needs a pattern with context lookups (`${ctx:…}`) and attacker-controlled Thread Context data; `log4j2.xml` uses `%X{…}` converters and the code never writes the Thread Context. 44832 needs an attacker who can change the configuration. The others concern the Socket appender, TLS settings, `XmlLayout`, the Log4j 1 bridge and `MapMessage` JSON, none of which is used. 2.16.0 already disables the Log4Shell lookups. Scanners still flag it.
   - The latest 2.x release is 2.26.1 (2026-06-29); neither the Log4j page nor OSV lists anything against it, and its `log4j-api` jar is Java 8 bytecode (checked).
-  - **Phase 0** upgraded to 2.26.1, made `log4j-core` `runtime` scope and added `log4j-web` (3f4978e).
+  - **Phase 0** upgraded to 2.26.1, made `log4j-core` `runtime` scope and added `log4j-web` (3f4978e). **Phase 6 part 1** replaced `log4j-web` with `log4j-jakarta-web` 2.26.1, its `jakarta.servlet` twin (7e5d423).
 - **Configuration (still open):**
   - `log4j2.xml:4` sets the log directory to `d:\study\training_by\apache-tomcat-9.0.58\logs`. **Observed (2026-11-16):** on Linux this creates a directory with that literal name, backslashes included, in Tomcat's working directory, with `application.log` inside. (The path also shows that the author ran Tomcat 9.0.58.)
   - The pattern references `%X{id}` and `%X{username}` (`:12`), which nothing sets.
@@ -682,11 +691,15 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 
 **H7. Log4j stopped before the application's own listener.** *New in phase 2. Weakness; fixed.*
 - `log4j-web` registers `Log4jServletContextListener` from its `ServletContainerInitializer`, and Tomcat 9.0.123 adds it after the listeners declared in `web.xml`, so it is destroyed first. **Observed (2026-11-16):** the shutdown messages of `PersistenceListener` (pool closed, driver deregistered, cleanup thread stopped) were missing from the log, although the work was done.
-- **Fixed** (ae07432): `web.xml` declares Log4j's listener first and sets `isLog4jAutoInitializationDisabled`, as the Log4j manual describes, and maps `Log4jServletFilter`; the messages now appear on every undeploy.
+- **Fixed** (ae07432): `web.xml` declares Log4j's listener first and sets `isLog4jAutoInitializationDisabled`, as the Log4j manual describes, and maps `Log4jServletFilter`; the messages now appear on every undeploy. **Phase 6 part 1:** the same declarations work with `log4j-jakarta-web` (same class names); observed on Tomcat 11.0.29 at shutdown.
 
 **H8. The integration tests are opt-in, and the fakes only approximate MySQL.** *New in phase 3. Weakness, accepted.*
 - `./mvnw clean verify` runs only the unit tests, so that it needs no Docker; the 78 `*IT` tests run only with `-Pit` (22c00cb), which needs the `docker` CLI and port 3307. A change can pass the default build and break them. **Fix:** run `-Pit` in CI (plan phase 6).
 - The in-memory fakes store the objects they are given (a test that changes a returned object changes the "row"), check no foreign keys, and, for users and posts, compare logins, slugs and titles with case, while MySQL's `utf8mb4_unicode_ci` does not. The category and tag fakes do compare without case (61abac1). Behaviour that depends on these belongs in an integration test.
+
+**H9. Deeply nested Markdown overflowed the stack.** *Found in phase 6 part 1. Defect, low; fixed.*
+- commonmark-java 0.21.0, kept for Java 8 (phase 5 part 1), parses and renders nested emphasis and image brackets recursively. **Observed (2026-11-29):** a post body of 20,000 nested `*` or `![` threw `StackOverflowError` in `Markdown.html`, so the post page answered 500. Only writers and admins write posts, which limits it to a nuisance.
+- **Fixed** (948b629) by commonmark-java 0.32.0, which caps inline nesting at 100 levels (0.30.0); `MarkdownTest.testDeeplyNestedInputIsRenderedWithoutOverflowingTheStack` fails on 0.21.0 and passes now.
 
 ## 3. Roadmap
 
@@ -767,7 +780,7 @@ This section listed twelve corrections to `doc/arch.md`. All were applied to `do
   - Library behaviour was checked with `javap` against the jars in `~/.m2`: jBCrypt's `hashpw`/`checkpw`, Connector/J's `getObject` and `setAutoCommit`, the JSTL POM, and the contents of `javaee-api`.
 - **Compilation.** The develop sources compile with the JDK 25 `javac` at `--release` 8, 11, 17, 21 and 25 into a scratch directory, with `javax.servlet-api` 3.1.0, jBCrypt 0.4, `log4j-api` 2.16.0 and the JSTL 1.2.6 jar on the classpath (H6). The phase 0 build (`./mvnw clean verify`) compiles them with `--release 8` and runs the 32 tests.
 - **Environment-dependent behaviour not checked:**
-  - how a Tomcat version other than 9.0.123 handles the WAR;
+  - how a Tomcat version other than 9.0.123 handles the WAR (since phase 6 part 1: other than 11.0.29; Tomcat 10.1 was not tried);
   - the time zone of the MySQL server: checked in phase 1 with a `+03:00` server and in phase 2 with a JVM in UTC+3, both with the time zone now set on the connection;
   - the Linux kernel version for `getInstanceStrong()`.
 - **Dependency CVEs.** The Connector/J and protobuf figures come from the NVD/OSV check in `doc/dependencies.md`; the Log4j figures from OSV on 2026-11-16. No scanner was run.
