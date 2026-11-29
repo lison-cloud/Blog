@@ -129,6 +129,15 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 | New in phase 6 part 1 and fixed | H9 |
 | Unchanged | B5 (the `/blog` context path) |
 
+**Changed by phase 6, part 2** (7a0de86..a452603, 2026-11-29; CI, JDK 17 and Tomcat 10.1 verified, the pages checked in Chromium, Firefox and WebKit, recorded in `doc/plan.md`, phase 6):
+
+| Status after phase 6 part 2 | Findings |
+|---|---|
+| Fixed | H8, first half (CI runs the integration tests on every push and pull request; not yet observed on GitHub) |
+| New in phase 6 part 2 and fixed | B12 |
+| New in phase 6 part 2, open | B13 |
+| Unchanged | H8, second half (the fakes); B5 |
+
 ### A. Authentication, identity, security
 
 **A1. A failed sign-up still logs you in as the requested login, which allows account impersonation.** *Defect, high.*
@@ -356,6 +365,14 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - Success redirects to the home page (`:65`), not back to the post.
   - The text area starts with "..." (`postDetail.jsp:66`), and the form is rendered under the comments block even when the post is missing.
 - **Fix:** show the failure flags next to the fields, redirect to the post after saving, and use `placeholder` rather than default content.
+
+**B12. Placeholders and the admin table rendered worse outside Chromium.** *Found in phase 6 part 2. Defect, low (accessibility); fixed.*
+- Placeholders had no colour of their own, so each engine used its default. **Observed (2026-11-29)** in the screenshots of the comment box: Chromium #757575 (4.6:1 on white), Firefox the text colour at 54 % opacity (3.5:1), WebKit darkgray #a9a9a9 (2.4:1). axe-core does not check placeholder contrast, so phase 5's Chromium run passed. **Fixed** (ef5849d): one `::placeholder` rule with `--muted` (6.4:1) and `opacity: 1`.
+- The admin's users table was wider than the 60rem column at 1280 px: by 8 px in Chromium and Firefox and by 16 px in WebKit, whose native selects are wider, so its scroll box scrolled on a desktop and WebKit cut the last column's buttons. **Fixed** (f15dcda): 8 px of side padding in admin table cells instead of 10; measured equal to the column in all three engines.
+
+**B13. Repeated controls do not say what they act on.** *Found in phase 6 part 2. Weakness, low (accessibility); open.*
+- The ARIA snapshots show every comment's button as "Delete", the post's links as "Edit" and "Delete", and in the admin's users table each row's "Change", "Reset password" and "Delete" without the user. Read in place (or with table navigation) the context is clear; in a screen reader's list of buttons or links they cannot be told apart. WCAG 2.4.6 and 2.4.9 (AAA for links out of context) concern this; axe-core reports nothing.
+- **Fix:** a visually hidden suffix from a message key with the comment's author or the user's login (for example "Delete comment by writer"), or `aria-describedby` pointing at the row's login; decide after the manual screen-reader walk (`doc/screen-reader-checklist.md`, steps 7 and 10). Plan phase 7.
 
 ### C. Connection pool and query executor
 
@@ -694,7 +711,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - **Fixed** (ae07432): `web.xml` declares Log4j's listener first and sets `isLog4jAutoInitializationDisabled`, as the Log4j manual describes, and maps `Log4jServletFilter`; the messages now appear on every undeploy. **Phase 6 part 1:** the same declarations work with `log4j-jakarta-web` (same class names); observed on Tomcat 11.0.29 at shutdown.
 
 **H8. The integration tests are opt-in, and the fakes only approximate MySQL.** *New in phase 3. Weakness, accepted.*
-- `./mvnw clean verify` runs only the unit tests, so that it needs no Docker; the 78 `*IT` tests run only with `-Pit` (22c00cb), which needs the `docker` CLI and port 3307. A change can pass the default build and break them. **Fix:** run `-Pit` in CI (plan phase 6).
+- `./mvnw clean verify` runs only the unit tests, so that it needs no Docker; the 78 `*IT` tests run only with `-Pit` (22c00cb), which needs the `docker` CLI and port 3307. A change can pass the default build and break them. **Fix:** run `-Pit` in CI (plan phase 6). **Phase 6 part 2: done** (7a0de86): the workflow's integration-test job runs `./mvnw -B clean verify -Pit` on every push and pull request; its commands passed in a container, and the first run on GitHub comes with the owner's push.
 - The in-memory fakes store the objects they are given (a test that changes a returned object changes the "row"), check no foreign keys, and, for users and posts, compare logins, slugs and titles with case, while MySQL's `utf8mb4_unicode_ci` does not. The category and tag fakes do compare without case (61abac1). Behaviour that depends on these belongs in an integration test.
 
 **H9. Deeply nested Markdown overflowed the stack.** *Found in phase 6 part 1. Defect, low; fixed.*
@@ -780,9 +797,9 @@ This section listed twelve corrections to `doc/arch.md`. All were applied to `do
   - Library behaviour was checked with `javap` against the jars in `~/.m2`: jBCrypt's `hashpw`/`checkpw`, Connector/J's `getObject` and `setAutoCommit`, the JSTL POM, and the contents of `javaee-api`.
 - **Compilation.** The develop sources compile with the JDK 25 `javac` at `--release` 8, 11, 17, 21 and 25 into a scratch directory, with `javax.servlet-api` 3.1.0, jBCrypt 0.4, `log4j-api` 2.16.0 and the JSTL 1.2.6 jar on the classpath (H6). The phase 0 build (`./mvnw clean verify`) compiles them with `--release 8` and runs the 32 tests.
 - **Environment-dependent behaviour not checked:**
-  - how a Tomcat version other than 9.0.123 handles the WAR (since phase 6 part 1: other than 11.0.29; Tomcat 10.1 was not tried);
+  - how a Tomcat version other than 9.0.123 handles the WAR (since phase 6 part 1: other than 11.0.29; phase 6 part 2 ran Tomcat 10.1.62 too, which runs it with a warning about the 6.1 descriptor);
   - the time zone of the MySQL server: checked in phase 1 with a `+03:00` server and in phase 2 with a JVM in UTC+3, both with the time zone now set on the connection;
   - the Linux kernel version for `getInstanceStrong()`.
 - **Dependency CVEs.** The Connector/J and protobuf figures come from the NVD/OSV check in `doc/dependencies.md`; the Log4j figures from OSV on 2026-11-16. No scanner was run.
-- **CSS** was only checked for external references; the two CSS files have none. Every page does load Google Fonts through the `style.html` prelude (`style.html:1-3`). Visual rendering was not reviewed. **Phase 5 part 3:** the font is served by the application (no external reference is left, `ViewStructureTest` checks it), and the pages were rendered and looked at in Chromium at 360 and 1280 px (`doc/features.md` 3.6, 3.7); other browsers were not tried.
+- **CSS** was only checked for external references; the two CSS files have none. Every page does load Google Fonts through the `style.html` prelude (`style.html:1-3`). Visual rendering was not reviewed. **Phase 5 part 3:** the font is served by the application (no external reference is left, `ViewStructureTest` checks it), and the pages were rendered and looked at in Chromium at 360 and 1280 px (`doc/features.md` 3.6, 3.7); other browsers were not tried. **Phase 6 part 2:** also in Firefox and WebKit (Playwright's builds on Linux), which found B12; Safari itself and screen readers were not tried.
 - **Git history.** Develop has 35 commits (main's two plus 33, dated 2022-01-20 to 2022-01-25). The reconciliation compared main with develop's final state; individual commits were not examined, so it could not be determined which intermediate states ever worked.
