@@ -233,7 +233,9 @@ class MarkdownTest {
         List<String> contents = new ArrayList<>();
         while (insert.find()) {
             // the values are (user, category, 'title', 'content', ...): the second string literal
-            Matcher literal = Pattern.compile("'((?:[^'\\\\]|''|\\\\.)*)'", Pattern.DOTALL).matcher(insert.group(1));
+            // runs of plain characters are matched possessively, so that the regex engine does not
+            // recurse once per character of a long post (it overflowed the stack now and then)
+            Matcher literal = Pattern.compile("'((?:[^'\\\\]++|''|\\\\.)*+)'", Pattern.DOTALL).matcher(insert.group(1));
             literal.find();
             literal.find();
             contents.add(literal.group(1).replace("''", "'").replaceAll("\\\\(.)", "$1"));
