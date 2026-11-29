@@ -10,8 +10,9 @@
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-    <!-- Java 8 bytecode, checked against the Java 8 API; building needs JDK 9 or later -->
-    <maven.compiler.release>8</maven.compiler.release>
+    <!-- Java 17 bytecode, checked against the Java 17 API; building and running need JDK 17 or
+         later (Tomcat 11 needs 17 too) -->
+    <maven.compiler.release>17</maven.compiler.release>
 
     <log4j.version>2.26.1</log4j.version>
     <junit.version>5.14.4</junit.version>
