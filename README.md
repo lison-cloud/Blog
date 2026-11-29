@@ -1,10 +1,10 @@
 # Blog Web Application
 
-A Java servlet/JSP blog (WAR) backed by MySQL. The application is unfinished; `doc/plan.md` describes the state and the plan.
+A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. The application is unfinished; `doc/plan.md` describes the state and the plan.
 
 ## Build and run
 
-You need a JDK 9 or newer (the code is compiled for Java 8 with `--release 8`; the build was verified with JDK 25). Maven is not needed: the wrapper downloads Maven 3.9.16 on first use. On Windows use `mvnw.cmd` instead of `./mvnw`.
+You need a JDK 17 or newer (the code is compiled with `--release 17`, and Tomcat 11 needs Java 17; the build was verified with JDK 25). Maven is not needed: the wrapper downloads Maven 3.9.16 on first use. On Windows use `mvnw.cmd` instead of `./mvnw`.
 
 ```bash
 ./mvnw clean verify        # compile, run the unit tests, build target/blog.war
@@ -39,25 +39,31 @@ Give real credentials that way (on a standalone Tomcat, for example in `bin/sete
 ### Run locally
 
 ```bash
-./mvnw verify cargo:run    # Tomcat 9.0.123 at http://localhost:8080/blog/
+./mvnw verify cargo:run    # Tomcat 11.0.29 at http://localhost:8080/blog/
 ```
 
 Stop it with Ctrl-C. The first run downloads Tomcat from Maven Central into `target/cargo`. The context path must be `/blog`, because the application hardcodes it in its redirects.
 
 ### Deploy to an existing Tomcat
 
-`./mvnw tomcat7:redeploy` (or `tomcat7:deploy`) uploads the WAR through the Tomcat manager at `http://localhost:8080/manager/text` under `/blog`. The manager user needs the `manager-script` role, and its credentials go in `~/.m2/settings.xml`, not in the POM:
+The application runs on Tomcat 11 (Servlet 6.1, `jakarta.*`); it does not run on Tomcat 9 or older.
+
+```bash
+./mvnw package cargo:redeploy@manager    # or cargo:deploy@manager, cargo:undeploy@manager
+```
+
+uploads the WAR through the Tomcat manager at `http://localhost:8080/manager/text` under `/blog` (another manager: add `-Dtomcat.manager.url=https://host/manager/text`). The manager user needs the `manager-script` role, and its credentials go in `~/.m2/settings.xml`, not in the POM:
 
 ```xml
 <settings>
   <servers>
     <server>
       <id>tomcatserver</id>
-      <username>your-manager-user</username>
-      <password>your-manager-password</password>
+      <configuration>
+        <cargo.remote.username>your-manager-user</cargo.remote.username>
+        <cargo.remote.password>your-manager-password</cargo.remote.password>
+      </configuration>
     </server>
   </servers>
 </settings>
 ```
-
-Do not use `tomcat7:run`: it starts an embedded Tomcat 7.
