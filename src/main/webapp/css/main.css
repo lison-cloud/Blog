@@ -955,7 +955,9 @@ textarea {
 
 .admin-table th,
 .admin-table td {
-    padding: 8px 10px;
+    /* 8 px, not 10, at the sides: with 10 the users table was 8 px (Chromium, Firefox) to 16 px
+       (WebKit, whose selects are wider) wider than the 60rem column, and scrolled on a desktop */
+    padding: 8px;
     text-align: left;
     vertical-align: top;
     border-bottom: 1px solid var(--line);
