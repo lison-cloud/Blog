@@ -18,6 +18,8 @@
     <junit.version>6.1.3</junit.version>
     <!-- Tomcat started by `cargo:run` -->
     <tomcat.version>11.0.29</tomcat.version>
+    <!-- Manager of the running Tomcat that `cargo:redeploy@manager` deploys to -->
+    <tomcat.manager.url>http://localhost:8080/manager/text</tomcat.manager.url>
   </properties>
 
   <dependencies>
@@ -217,20 +219,30 @@
             </deployable>
           </deployables>
         </configuration>
-      </plugin>
-      <plugin>
-        <!-- Deploy to an already running Tomcat through its manager. The manager user
-             (role manager-script) comes from <server><id>tomcatserver</id> in
-             ~/.m2/settings.xml; a <username> here would override it.
-             Do not use tomcat7:run: it embeds Tomcat 7. Use cargo:run instead. -->
-        <groupId>org.apache.tomcat.maven</groupId>
-        <artifactId>tomcat7-maven-plugin</artifactId>
-        <version>2.2</version>
-        <configuration>
-          <url>http://localhost:8080/manager/text</url>
-          <server>tomcatserver</server>
-          <path>/blog</path>
-        </configuration>
+        <executions>
+          <execution>
+            <!-- Deploy to an already running Tomcat 11 through its manager's text interface:
+                 `./mvnw package cargo:redeploy@manager` (or cargo:deploy@manager,
+                 cargo:undeploy@manager). Bound to no phase. The manager user (role
+                 manager-script) comes from <server><id>tomcatserver</id> in ~/.m2/settings.xml,
+                 as <configuration><cargo.remote.username> and <cargo.remote.password> (README),
+                 never from this file; -Dtomcat.manager.url=... points it at another server. -->
+            <id>manager</id>
+            <configuration>
+              <container combine.self="override">
+                <containerId>tomcat11x</containerId>
+                <type>remote</type>
+              </container>
+              <configuration combine.self="override">
+                <type>runtime</type>
+                <properties>
+                  <cargo.tomcat.manager.url>${tomcat.manager.url}</cargo.tomcat.manager.url>
+                  <cargo.server.settings>tomcatserver</cargo.server.settings>
+                </properties>
+              </configuration>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>
