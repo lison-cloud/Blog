@@ -5,7 +5,7 @@
    Colours, with their contrast ratios (WCAG 2.x formula; text needs 4.5:1, large text and the
    borders of form controls 3:1):
      --text      #1f2328  on --surface 15.8, on --page 14.2
-     --muted     #57606a  on --surface 6.4,  on --page 5.8
+     --muted     #57606a  on --surface 6.4,  on --page 5.8 (also the placeholders)
      --link      #0b5f66  on --surface 7.4,  on --page 6.7, on --current 6.5 (links are underlined
                           where they sit in text, so colour is not the only cue)
      --link-hover #063f44 on --surface 11.7
@@ -746,6 +746,14 @@ textarea {
     background-color: var(--surface);
     border: 1px solid var(--control);
     border-radius: 4px;
+}
+
+/* Each engine has its own placeholder colour, and only Chromium's reaches 4.5:1 on white (measured
+   in phase 6: Chromium #757575 4.6, Firefox the text colour at 54 % opacity 3.5, WebKit darkgray
+   #a9a9a9 2.4); --muted is 6.4 and still lighter than typed text */
+::placeholder {
+    color: var(--muted);
+    opacity: 1;
 }
 
 input[type="search"] {
