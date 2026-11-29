@@ -205,6 +205,10 @@
             <type>standalone</type>
             <properties>
               <cargo.servlet.port>8080</cargo.servlet.port>
+              <!-- What Tomcat 11's catalina.sh adds and Cargo does not: without the add-opens
+                   options Tomcat cannot check for memory leaks when the application stops, and
+                   Java 22+ warns about the native access of Tomcat's APR loader -->
+              <cargo.jvmargs>--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.rmi/sun.rmi.transport=ALL-UNNAMED --enable-native-access=ALL-UNNAMED</cargo.jvmargs>
             </properties>
           </configuration>
           <deployables>
