@@ -497,7 +497,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 ### 4.5 Taglib prefixes and EL
 
 - **Prefixes.** All six are declared once (`format` since phase 4), in `base.jspf:1-6`, which `web.xml` includes as the prelude of every JSP (`web.xml:19`):
-  - `c`, `fn`, `fmt` for the standard JSTL prefixes;
+  - `c`, `fn`, `fmt` for the standard JSTL prefixes; since phase 6 part 1 (0582336) their URIs are the Jakarta Tags 3.0 names `jakarta.tags.core`, `jakarta.tags.functions` and `jakarta.tags.fmt`;
   - `blog` for the custom TLD (`tld/blog.tld`: `short-name` `blog`, URI `http://www.blog.com/jsp/tld/blog`);
   - `template` and `format` for the tag directories.
 - **TLD functions** keep the name of the Java method they expose: `abbreviate` → `StringUtils.abbreviate` (`blog.tld:16-20`) and, since phase 4, `paragraphs` → `TextFormat.paragraphs`; the exception is `csrfToken` → `CsrfToken.of` (phase 4 part 1).
@@ -536,6 +536,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 - The two listeners, Log4j's `Log4jServletContextListener` and `PersistenceListener` (`web.xml:38-46`, ae07432), have no names; `web.xml` does not name listeners.
 - The servlet's URL pattern is `/controller`, which is also the class name. The filters map to `/*`, except `localeFilter`, which maps to `/controller`.
 - The one `context-param` added in phase 2, `isLog4jAutoInitializationDisabled` (`web.xml:33-36`), is Log4j's own name.
+- **Phase 6 part 1:** the Log4j listener and filter now come from `log4j-jakarta-web`, with the same class names, so the names above are unchanged; the commented JSTL parameter is `jakarta.servlet.jsp.jstl.fmt.localizationContext`.
 
 ## 5. Resources and data
 
@@ -551,7 +552,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - **Phase 5 part 1:** 76 keys each. The new keys follow the run-together rule: `blog.newer`, `blog.older`, `blog.pageof`, `blog.publishat`, `blog.publishathint`, `blog.scheduled`, `blog.baddate`, `blog.search`, `blog.searchplaceholder`, `blog.searchhint`, `blog.searchresults`, `blog.markdownhint`, `blog.rss`, `blog.rssdescription`. `blog.rssdescription` and `blog.name` are also read in Java (`RssAction`, through `ResourceBundle`).
   - **Phase 4 part 2:** the bundles have 62 keys each. The category keys became `blog.category.<slug>` (`blog.category.develop`, `.admin`, `.design`), the first keys with a second dot: they are looked up from data (`format:category`), and the group keeps a category slug from colliding with another key. `MessageBundlesTest` checks dotted keys too.
   - Nav and category keys reuse the action value or category slug: `blog.login`, `blog.signup` (`blog.signin` until 7cd9bab), `blog.logout` (develop), and `blog.develop`/`blog.admin`/`blog.design`, which match the `c_slug` values (`create.sql:156-158`).
-  - Both files start with a comment that names the rule they must follow (`messages_en:1`, `messages_ru:1-3`, 6197baa); the Russian file is ASCII with `\uXXXX` escapes.
+  - Both files start with a comment that names the rule they must follow (`messages_en:1`, `messages_ru:1-3`, 6197baa); the Russian file was ASCII with `\uXXXX` escapes until phase 6 part 1, and since then both are UTF-8 and write every character as itself (058bcba).
 - **Deviations.**
   - `blog.userLogin` is camelCase (`messages_en:14`).
   - Three keys are abbreviated: `blog.wpost` (write post, `:9`), `blog.profsettings` (`:10`) and `blog.passwd` (`:15`).
@@ -651,7 +652,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 
 - **Maven coordinates.** `groupId` is `by.bsuir`, `artifactId` is `blog`, `version` is `1.0-SNAPSHOT` and `packaging` is `war` (`pom.xml:3-6`). The `<name>` is the archetype default, `Blog Maven Webapp` (`pom.xml:7`).
 - **Version properties (phase 0).** Shared versions are properties named `<library>.version`: `log4j.version`, `junit.version`, `tomcat.version` (`pom.xml:16-19`).
-- **`blog` everywhere.** The final name is `blog` (`pom.xml:111`), and the context path is `/blog` for both Cargo and the Tomcat plugin (`pom.xml:188,205`). The same word is:
+- **`blog` everywhere.** The final name is `blog` (`pom.xml:111`), and the context path is `/blog` for Cargo (`pom.xml:188`; the Tomcat plugin, which also named it, was removed in phase 6 part 1). The same word is:
   - the database name (`create.sql:24-29`, `db.properties:20`);
   - the application's database account (`create.sql:38-39`, `db.properties:22`; 561d1c0);
   - the redirect literal `"/blog"` in actions (8 times, plus `"/blog/controller?action=login"` once; section 4.4);
@@ -661,7 +662,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - the metadata registry name `BlogMetadata`;
   - the Log4j appender `BlogFileAppender` (`log4j2.xml:11`, develop) and, since a8cdd0b, its file `blog.log` in Tomcat's `logs` directory (falling back to `<java.io.tmpdir>/blog/logs`, `log4j2.xml:5,11`);
   - the prefix `BLOG_DB_` of the database environment variables (section 5.2).
-- **Deploy server id.** The Tomcat server id is `tomcatserver` (`pom.xml:204`).
+- **Deploy server id.** The Tomcat server id is `tomcatserver` (`pom.xml:204`). Since phase 6 part 1 Cargo reads it (`cargo.server.settings`), in the Cargo execution `manager` (named after the Tomcat application it talks to; `cargo:redeploy@manager`), whose address is the property `tomcat.manager.url`; the Tomcat plugin and its `<path>` are gone (6e6f33c).
 - **Compose (phase 0).** The MySQL service is `db` and its volume `blog-db-data` (`compose.yaml:16,24`).
 - **`src/main/sql` (phase 2, 30f3756).** `create.sql` lives in a directory named after the file type, beside `java`, `resources` and `webapp`, so that Maven does not package it.
 
@@ -696,6 +697,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - test doubles shared by several tests are top-level `final` classes named `Fake<Interface>`. Those used only inside one package are package-private: `FakeConnection` and `FakeConnectionFactory` in `mapper/impl` (fa53cb2). The in-memory repositories in `src/test/java/by/bsuir/blog/repository/` are **public** (b97259d), because the service tests in `service/impl` and an action test in `action/impl` use them: `FakeBaseRepository` (abstract) and `FakeUserRepository`, `FakePostRepository`, …, one per repository interface, plus `FakeTransactions` (phase 3). Doubles used by one test class are private nested classes named after their role: `RecordingPool` (`QueryExecutorImplTest.java:43`), `Borrower` (`ConnectionPoolImplTest.java:47`), `StubTransactionManager` (`TransactionsImplTest`);
   - test helpers shared by the integration tests are public classes in the same `repository` test package, named after what they provide: `IntegrationDatabase` (the reloaded database and a pool on it, phase 3) and `Failing` (a repository whose given method fails, used as `Failing.on(TagRepository.class, tags, "addPostTag", 2)`);
   - test resources are named `<main resource>-test`: `log4j2-test.xml` (a8cdd0b, which Log4j picks up before `log4j2.xml`) and `pool-factory-test.properties`. The integration tests' database is the Compose service `db-it` and the Maven profile `it`, whose port property is `it.db.port`;
+  - since phase 6 part 1 the tests run on JUnit 6 (8cb2634); the Jupiter API, and so every name above, is unchanged. `MessageBundlesTest.testBundlesAreAscii` and `testRussianTextSurvivesJava8Decoding` became `testBundlesAreUtf8WithoutEscapes` and `testRussianTextIsReadAsUtf8` (058bcba);
   - **Recommendation:** keep the `test` prefix for consistency with these tests. JUnit 5 finds tests by `@Test`, so the prefix is now a convention only (JUnit 3 needed it), and dropping it would be equally valid if done everywhere at once.
 - **Commits.** Develop has 35 commits. All are short lowercase phrases without a prefix or issue number, and 34 are imperative ("add AuthenticationFilter", "map latestpost to DefaultAction"); one is a fragment ("not used"). The commits on `finish-blog` since then use a Conventional-Commits type prefix (`docs:`, `build:`, `test:`); since phase 1 most also name a scope (`fix(auth):`, `feat(pool):`, `docs(review):`; 40 of the 49 commits on `finish-blog` after develop when this was counted).
 
