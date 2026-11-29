@@ -1,10 +1,10 @@
 # Blog Web Application
 
-A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. The application is unfinished; `doc/plan.md` describes the state and the plan.
+A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. Phases 0–6 of `doc/plan.md` are done (phase 7 is optional); the plan describes the state and what is left.
 
 ## Build and run
 
-You need a JDK 17 or newer (the code is compiled with `--release 17`, and Tomcat 11 needs Java 17; the build was verified with JDK 25). Maven is not needed: the wrapper downloads Maven 3.9.16 on first use. On Windows use `mvnw.cmd` instead of `./mvnw`.
+You need a JDK 17 or newer (the code is compiled with `--release 17`, and Tomcat 11 needs Java 17). The build and the tests are verified on JDK 17 and 25, by CI on every push. Maven is not needed: the wrapper downloads Maven 3.9.16 on first use. On Windows use `mvnw.cmd` instead of `./mvnw`.
 
 ```bash
 ./mvnw clean verify        # compile, run the unit tests, build target/blog.war
@@ -46,7 +46,7 @@ Stop it with Ctrl-C. The first run downloads Tomcat from Maven Central into `tar
 
 ### Deploy to an existing Tomcat
 
-The application runs on Tomcat 11 (Servlet 6.1, `jakarta.*`); it does not run on Tomcat 9 or older.
+The application targets Tomcat 11 (Servlet 6.1, `jakarta.*`) on Java 17 or newer; Tomcat 11.0.29 was verified on JDK 17 and 25. Tomcat 10.1 (Servlet 6.0) also runs it (10.1.62 on JDK 17 was verified, with one startup warning that the descriptor's version 6.1 is unknown), but nothing tests it there regularly, so prefer Tomcat 11. It does not run on Tomcat 9 or older.
 
 ```bash
 ./mvnw package cargo:redeploy@manager    # or cargo:deploy@manager, cargo:undeploy@manager
@@ -67,3 +67,24 @@ uploads the WAR through the Tomcat manager at `http://localhost:8080/manager/tex
   </servers>
 </settings>
 ```
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on GitHub Actions for every push and pull request:
+
+- **Build and unit tests (JDK 17)** and **(JDK 25)**: `./mvnw -B clean verify` on Temurin 17, the minimum, and 25, the newest LTS;
+- **Integration tests**: `./mvnw -B clean verify -Pit` on Temurin 17, which starts the throwaway MySQL (`db-it`) through the runner's Docker.
+
+A run is green when all three jobs pass. When one fails, open it in the repository's **Actions** tab: the step "Build and run …" shows Maven's output, and the run's summary page lists an artifact (`unit-test-reports-jdk17`, `…-jdk25` or `integration-test-reports`) with the Surefire and Failsafe reports of every test class. A newer push to the same branch cancels a run still in progress. The actions are pinned to commit SHAs (the version is in a comment); to update one, take the SHA of a newer release tag and change both.
+
+## Browser checks
+
+`src/test/browser/` checks the pages in Chromium, Firefox and WebKit (Safari's engine) with Playwright and axe-core: screenshots of the main pages in both languages at phone and desktop width, no horizontal scrolling, no axe-core violation, ARIA snapshots (one `<h1>`, landmarks, named controls, announced form errors), a keyboard walk and no request leaving the machine. They are not part of the Maven build or CI; run them after changing a view or the CSS. They need Docker only (they run in Microsoft's Playwright image):
+
+```bash
+docker compose down -v && docker compose up -d --wait db   # fresh seed data
+./mvnw verify cargo:run                                    # in another terminal
+src/test/browser/run.sh                                    # or: src/test/browser/run.sh firefox webkit
+```
+
+They add two long posts and a comment as `writer` on their first run. Results are in `target/browser-checks/`: `summary.json` (every failure, the form and keyboard results) and, per engine, the screenshots and ARIA snapshots; look at the screenshots too. The script exits non-zero when a check fails. No screen reader runs there; `doc/screen-reader-checklist.md` is the manual walk.
