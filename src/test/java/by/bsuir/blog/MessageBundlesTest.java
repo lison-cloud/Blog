@@ -8,13 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.PropertyResourceBundle;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -52,11 +58,18 @@ class MessageBundlesTest {
         }
     }
 
+    /**
+     * The bundle as ResourceBundle.getBundle (and so fmt:message) reads it: PropertyResourceBundle,
+     * which decodes UTF-8 since Java 9 (Properties.load(InputStream) would still decode ISO-8859-1)
+     */
     private static Properties load(String resource) throws IOException {
-        Properties properties = new Properties();
+        PropertyResourceBundle bundle;
         try (InputStream in = MessageBundlesTest.class.getClassLoader().getResourceAsStream(resource)) {
-            // Properties.load(InputStream) always decodes ISO-8859-1, as Java 8 reads bundles
-            properties.load(in);
+            bundle = new PropertyResourceBundle(in);
+        }
+        Properties properties = new Properties();
+        for (String key : bundle.keySet()) {
+            properties.setProperty(key, bundle.getString(key));
         }
         return properties;
     }
@@ -83,19 +96,35 @@ class MessageBundlesTest {
         assertEquals(new TreeSet<>(load(EN).stringPropertyNames()), new TreeSet<>(load(RU).stringPropertyNames()));
     }
 
+    /**
+     * The bundles are UTF-8 and write every character as itself. PropertyResourceBundle silently
+     * falls back to ISO-8859-1 for a file that is not valid UTF-8, which would garble all of its
+     * Cyrillic, so an invalid byte must fail here rather than in the page.
+     */
     @Test
-    void testBundlesAreAscii() throws IOException {
+    void testBundlesAreUtf8WithoutEscapes() throws IOException {
         for (String resource : new String[] { EN, RU }) {
             byte[] bytes = read(resource);
-            for (int i = 0; i < bytes.length; i++) {
-                assertTrue(bytes[i] >= 0, resource + ": non-ASCII byte at offset " + i + "; use a \\uXXXX escape");
+            String text;
+            try {
+                text = StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(bytes))
+                        .toString();
+            } catch (CharacterCodingException e) {
+                throw new AssertionError(resource + " is not valid UTF-8", e);
             }
+            assertFalse(text.startsWith("\uFEFF"), resource + " starts with a byte order mark");
+            assertFalse(text.contains("\\u"), resource + ": write the character itself, not a \\uXXXX escape");
         }
     }
 
     @Test
-    void testRussianTextSurvivesJava8Decoding() throws IOException {
-        assertEquals("Войти", load(RU).getProperty("blog.login"));
+    void testRussianTextIsReadAsUtf8() {
+        assertEquals("Войти", ResourceBundle.getBundle("Blog-messages", Locale.forLanguageTag("ru")).getString("blog.login"));
+        assertEquals("Results for “{0}”: {1}",
+                ResourceBundle.getBundle("Blog-messages", Locale.ENGLISH).getString("blog.searchresults"));
     }
 
     @Test
