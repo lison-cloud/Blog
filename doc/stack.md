@@ -1,4 +1,4 @@
-*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources, and reconciled with `develop` (28e5c76) the same day. This document describes the develop code. The build is described as it was on develop, i.e. at the start of phase 0, with what the phase 0 build commits on `finish-blog` (6ecc9c0 to 2f8a349) changed marked as such. This review itself only compiled the Java sources into a scratch directory outside the project (see "Method"); the phase 0 work then built the WAR and ran the app on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16, and what it saw is marked **[O]**. Updated the same day for phases 1 and 2 (commits e28a6a4..52b1bc8 and 503a917..2b11202, 2026-11-16), which changed the code: statements those phases made false now give the current state and the commit that changed it, and develop's state where it explains a finding. Their runs used Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 from `compose.yaml` and, after phase 2, Connector/J 26.10.0; what they saw is marked **[O]** too. Counts and line references in the sections touched by the update were re-checked against the code after phase 2; where a count is still develop's, the text says so.*
+*Originally written against `main` (aec5da2) on 2026-11-16 by a Claude Code agent, by reading the project and checking external sources, and reconciled with `develop` (28e5c76) the same day. This document describes the develop code. The build is described as it was on develop, i.e. at the start of phase 0, with what the phase 0 build commits on `finish-blog` (6ecc9c0 to 2f8a349) changed marked as such. This review itself only compiled the Java sources into a scratch directory outside the project (see "Method"); the phase 0 work then built the WAR and ran the app on Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 8.0.16, and what it saw is marked **[O]**. Updated the same day for phases 1 and 2 (commits e28a6a4..52b1bc8 and 503a917..2b11202, 2026-11-16), which changed the code: statements those phases made false now give the current state and the commit that changed it, and develop's state where it explains a finding. Their runs used Tomcat 9.0.123 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 from `compose.yaml` and, after phase 2, Connector/J 26.10.0; what they saw is marked **[O]** too. Counts and line references in the sections touched by the update were re-checked against the code after phase 2; where a count is still develop's, the text says so. **Updated on 2026-11-29 for phase 6 part 1** (abeb653..ec5d507), which moved the platform: Java 17, Jakarta EE 11 on Tomcat 11.0.29, Jakarta Tags 3.0, commonmark-java 0.32.0, JUnit 6 and UTF-8 message bundles. Section 2.0 and section 3.0 give the stack and the requirements since then; the rest of sections 2–4 still describe the `javax` stack of phases 0–5 where they say "since phase N" without mentioning phase 6. Its runs used Tomcat 11.0.29 via Cargo, JDK 25.0.4.1, MySQL 8.4.13 and Connector/J 26.10.0 [O].*
 
 # Technology stack: Blog (`by.bsuir:blog`)
 
@@ -60,6 +60,7 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
   - All core plugins are left at Maven's defaults.
 - **Tooling on develop:** a logging library (Log4j 2.16.0) and nothing else: no tests, linter, CI, container files or Maven wrapper.
 - **Phase 0 added** a Maven wrapper (Maven 3.9.16), pinned plugins and `maven.compiler.release` 8, 32 JUnit 5 tests, Cargo for a local Tomcat 9.0.123, and a Compose file for MySQL 8.4.13 that has not been run (section 2.6).
+- **Phase 6 part 1 (2026-11-29)** moved the platform: `maven.compiler.release` 17, the `jakarta.*` namespace (Servlet 6.1, Pages 4.0, EL 6.0, Jakarta Tags 3.0), Tomcat 11.0.29 through Cargo, `log4j-jakarta-web`, commonmark-java 0.32.0, JUnit 6.1.3, UTF-8 message bundles, and Cargo's remote deployer instead of `tomcat7-maven-plugin` (sections 2.0 and 5.2).
 - **Phases 1 and 2** fixed the platform-level defects found below: UTF-8 request decoding, an escaped Russian bundle, a `utf8mb4` schema, explicit UTC and UTF-8 on the JDBC connection, error pages, Connector/J 26.10.0, a driver that is deregistered on undeploy, and database settings that the environment can override. The Compose file was run for the first time and works [O], and there are 110 tests.
 
 **Main findings:**
@@ -67,6 +68,7 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
    - The WAR runs as written on Tomcat 9.0.x (Servlet 4.0), and would on its planned 9.1.x successor.
    - Tomcat 10.0 and later need a namespace migration [P][E1][E4].
    - Tomcat 9.0.x support ends on **31 March 2027**. A 9.1.x branch will get releases until **31 December 2030** [E3].
+   - **Settled in phase 6 part 1:** the code is on `jakarta.*` and runs on Tomcat 11; it no longer runs on Tomcat 9, so the 2027 date no longer applies to it.
 2. **The versions the project was built around are out of support, except Java 8 itself.**
    - The containers that implement exactly Servlet 3.1 (Tomcat 8.0 and 8.5) are end-of-life.
    - So is the Tomcat 7 that `tomcat7:run` embeds.
@@ -83,9 +85,29 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
      - A Servlet 4.0 `web.xml` with UTF-8 request encoding — the UTF-8 decoding is **done in phase 1** with a filter (75a8826); the Servlet 4.0 descriptor is still to do.
      - Docker Compose for MySQL, and Cargo for a local Tomcat — **done in phase 0**; the Compose file was first run in phase 2 and works [O].
      - MySQL 8.4 LTS with a supported driver — **done in phase 2** (de8d0db).
-   - **Then,** once the app works and before Tomcat 9.0 support ends: a mechanical migration to Jakarta EE on Tomcat 11 (Java 17+).
+   - **Then,** once the app works and before Tomcat 9.0 support ends: a mechanical migration to Jakarta EE on Tomcat 11 (Java 17+). **Done in phase 6 part 1** (section 5.2).
 
 ## 2. Stack inventory as actually used
+
+### 2.0 Since phase 6 part 1
+
+*Phase 6 part 1 (abeb653..ec5d507, 2026-11-29). The subsections after this one describe the `javax` stack before it, with their own history.*
+
+| Item | Now | Basis |
+|---|---|---|
+| Language | `maven.compiler.release` 17 (abeb653); class files major version 61. The code compiled unchanged at 17, with no compiler or deprecation warning; it uses no Java 9+ language feature yet | [P] |
+| Namespace | `jakarta.servlet` only: 140 import lines in 77 files (113 in 53 main files, 27 in 24 test files), and the two function signatures of `blog.tld` (7e5d423). No `javax.servlet` is left; `javax.xml` in `RssFeedTest` is the JDK's | [P] |
+| Servlet API | `jakarta.servlet-api` 6.1.0, `provided`; `web.xml` on the Servlet 6.1 schema (`https://jakarta.ee/xml/ns/jakartaee`, `web-app_6_1.xsd`) | [P] |
+| Pages (JSP) and EL | `jakarta.servlet.jsp-api` 4.0.0, `provided`, for the IDE only (no Java class uses it); EL comes from Tomcat (6.0), no API declared. `blog.tld` on the Pages 4.0 TLD schema (`web-jsptaglibrary_4_0.xsd`) | [P] |
+| Jakarta Tags (JSTL) | `org.glassfish.web:jakarta.servlet.jsp.jstl` 3.0.1 and `jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api` 3.0.2 (with the Servlet and EL APIs its POM declares in compile scope excluded), packaged. URIs `jakarta.tags.core`, `jakarta.tags.fmt`, `jakarta.tags.functions` (`base.jspf:1-3`, 0582336); the jar also registers the `java.sun.com` URIs, on copies of its JSTL 1.1/1.2 descriptors | [P] |
+| Logging | `log4j-jakarta-web` 2.26.1 instead of `log4j-web`; same listener and filter classes, same `isLog4jAutoInitializationDisabled` parameter, so `web.xml` keeps them | [P]; [O] |
+| Markdown | commonmark-java 0.32.0 (948b629), class-file version 55 | [P] |
+| Tests | JUnit 6.1.3 (8cb2634): 561 unit tests, 107 integration tests | [O] |
+| Message bundles | UTF-8 with no escapes (058bcba); read as UTF-8 by `PropertyResourceBundle` since Java 9 [E13] | [P]; [O] |
+| Container | Tomcat 11.0.29 (2026-11-09) through Cargo 1.10.30, `tomcat11x`, with the JVM options of Tomcat's `catalina.sh` (ec5d507) | [O] |
+| Deploy | Cargo's `tomcat11x` remote deployer, execution `manager`: `./mvnw package cargo:redeploy@manager` (6e6f33c); `tomcat7-maven-plugin` removed | [O] |
+
+**Effective levels:** Servlet 6.1 is declared; the code calls nothing newer than Servlet 3.1 (`changeSessionId`), so Tomcat 10.1 (Servlet 6.0) would probably run it too, but its 6.1 descriptor and its Java 17 bytecode were tried only on Tomcat 11 [I].
 
 ### 2.1 Language and JDK
 
@@ -234,8 +256,8 @@ Apart from `changeSessionId`, these predate Servlet 3.0 [I].
 |---|---|---|---|
 | jBCrypt | `org.mindrot:jbcrypt` 0.4 (`pom.xml:55-59`) | On develop, 2 of its 5 public static methods: `BCrypt.gensalt(int, SecureRandom)` (`AuthenticationUtilImpl.java:32`) and `BCrypt.checkpw` (`:27`); `hashpw` was never called directly, which is the A2 defect. **Since phase 1**, 3: `BCrypt.hashpw(passwd, BCrypt.gensalt(10, RANDOM))` (`AuthenticationUtilImpl.java:47`) and `BCrypt.checkpw` (`:36`), where a hash jBCrypt cannot parse counts as a failed log-in (cf9aa7d). Cost factor 10 (`:19`); randomness from `SecureRandom.getInstanceStrong()` (`:18,23`; review A9) | [P] (bytecode on develop; sources after phase 1) |
 | Apache Commons Lang | `commons-lang3` 3.3.2 on develop (`pom.xml:60-65`); 3.21.0 since phase 0 | No Java import at all. One method, `StringUtils.abbreviate(String,int)`, is exposed as the EL function `blog:abbreviate` (`blog.tld:16-20`) and called once (`post.jspf:49`). The 3.3.2 jar has 217 class files. **Phase 5 part 1:** the EL function is gone; `view.Markdown.excerpt` calls the same method from Java | [P] |
-| commonmark-java | `org.commonmark:commonmark` 0.21.0 (phase 5 part 1) | `Parser`, `HtmlRenderer` with raw HTML escaped and a project `UrlSanitizer`, and the node visitor, in `view.Markdown`. 0.21.0 is the last release built for Java 8 (class-file version 51; 0.22.0 and later need Java 11), so phase 6 can move to the current one (`doc/dependencies.md` §11) | [P] |
-| Log4j 2 | `log4j-api` and `log4j-core` 2.16.0, compile scope, on develop (`pom.xml:66-75`). Phase 0: 2.26.1, `log4j-core` in `runtime` scope, plus `log4j-web` | On develop, from the bytecode: `LogManager.getLogger` (13 call sites), `Logger.error` (11) and `Logger.warn` (1). After phase 2, from the sources: `getLogger` in 9 classes, with `error` 4, `warn` 6, `info` 7, `debug` 4 and `fatal` 1 calls; most actions stopped logging when they started to throw `ActionException` (fb0266c). Configured by `src/main/resources/log4j2.xml`, which since phase 1 writes `blog.log` under `${sys:catalina.base}/logs` (review H5, a8cdd0b). Since phase 2 `web.xml` starts and stops Log4j with its own listener and filter (ae07432) | [P] |
+| commonmark-java | `org.commonmark:commonmark` 0.21.0 (phase 5 part 1) | `Parser`, `HtmlRenderer` with raw HTML escaped and a project `UrlSanitizer`, and the node visitor, in `view.Markdown`. 0.21.0 is the last release built for Java 8 (class-file version 51; 0.22.0 and later need Java 11). **Phase 6 part 1:** 0.32.0 (948b629) | [P] |
+| Log4j 2 | `log4j-api` and `log4j-core` 2.16.0, compile scope, on develop (`pom.xml:66-75`). Phase 0: 2.26.1, `log4j-core` in `runtime` scope, plus `log4j-web` | On develop, from the bytecode: `LogManager.getLogger` (13 call sites), `Logger.error` (11) and `Logger.warn` (1). After phase 2, from the sources: `getLogger` in 9 classes, with `error` 4, `warn` 6, `info` 7, `debug` 4 and `fatal` 1 calls; most actions stopped logging when they started to throw `ActionException` (fb0266c). Configured by `src/main/resources/log4j2.xml`, which since phase 1 writes `blog.log` under `${sys:catalina.base}/logs` (review H5, a8cdd0b). Since phase 2 `web.xml` starts and stops Log4j with its own listener and filter (ae07432); since phase 6 part 1 they come from `log4j-jakarta-web` | [P] |
 | JDK crypto | — | `java.security.SecureRandom` only | [P] |
 
 No other security mechanism is part of the stack [P]:
@@ -299,6 +321,15 @@ Phase 1 added two measures in the application code: the session id is changed on
 
 ## 3. Runtime requirements and compatibility
 
+### 3.0 Since phase 6 part 1
+
+- **To build:** a JDK 17 or newer in `JAVA_HOME` (`maven.compiler.release` 17, JUnit 6). Verified with JDK 25.0.4.1 only [O]; no JDK 17 was run.
+- **To run:** a Jakarta EE 11 web container with Java 17 or newer. Tomcat 11.0.29 on JDK 25.0.4.1 is observed [O]. Tomcat 10.1 (Servlet 6.0, Java 11+) was not tried; it would need Java 17 for the bytecode and would have to accept the 6.1 descriptor [I]. Tomcat 9 and older cannot run it (`javax`).
+- **Database:** unchanged, MySQL 8.4 or later with Connector/J 26.10.0.
+- **Locally:** `docker compose up -d db` and `./mvnw verify cargo:run` (Tomcat 11.0.29).
+
+The subsections below describe the requirements before phase 6.
+
 ### 3.1 What a machine needs today
 
 **To build (develop):**
@@ -339,10 +370,10 @@ Phase 1 added two measures in the application code: the session id is changed on
 | **9.0.x** | 4.0 / 2.3 / 3.0 | 8 | **Supported.** Latest 9.0.124 (2026-11-13). **Support ends 2027-03-31** | **Yes.** The only supported line that does [I]; observed on 9.0.123 [O] |
 | 9.1.x (planned) | as 9.0 | as 9.0 | Releases start shortly before 2027-03-31 and continue until **2030-12-31**. It differs from 9.0 only by dropping the APR/native connectors | Yes [I]; the app configures no connectors |
 | 10.0.x | 5.0 / 3.0 / 4.0 | 8 | EOL 2022-10-31 | **No.** The first `jakarta` version |
-| 10.1.x | 6.0 / 3.1 / 5.0 | 11 | Supported. Latest 10.1.61 (2026-10-12). No end date set | No; only after migration (section 5.2) |
-| 11.0.x | 6.1 / 4.0 / 6.0 | 17 | Supported and the current focus of development. Latest 11.0.29 (2026-11-13). No end date set | No; only after migration |
+| 10.1.x | 6.0 / 3.1 / 5.0 | 11 | Supported. Latest 10.1.61 (2026-10-12); 10.1.62 by 2026-11-29. No end date set | No; only after migration (section 5.2). **Since phase 6 part 1:** probably, on Java 17+ [I, not tried] |
+| 11.0.x | 6.1 / 4.0 / 6.0 | 17 | Supported and the current focus of development. Latest 11.0.29 (2026-11-13). No end date set | No; only after migration. **Since phase 6 part 1: yes,** observed on 11.0.29 [O]; the target |
 
-**Where exactly the line falls.** Tomcat 9.0.x and 9.1.x run this WAR; 10.0.0 and later do not.
+**Where exactly the line falls.** Before phase 6, Tomcat 9.0.x and 9.1.x ran this WAR and 10.0.0 and later did not; since phase 6 part 1 it is the other way round (Tomcat 11 observed, 10.1 inferred).
 - **The failure on Tomcat 10+ would not even be a clean `ClassNotFoundException`** [I]:
   - The WAR bundles `javax.servlet` classes, from `javaee-api` and from `jakarta.servlet-api` 4.0.2 (section 4.1).
   - Tomcat 10+ no longer reserves that package for the container.
@@ -415,15 +446,16 @@ Phase 1 added two measures in the application code: the session id is changed on
 
 | Component | In this project | Status on 2026-11-16 | Source |
 |---|---|---|---|
-| Java SE | 8 (target); the builds and runs of phases 0 to 2 used JDK 25 | Temurin builds until at least Dec 2030 | [E12] |
+| Java SE | 8 (target) until phase 5; **17 since phase 6 part 1**. The builds and runs used JDK 25 | Temurin 8 builds until at least Dec 2030, 17 until at least Oct 2027, 25 until at least Sep 2031 | [E12] |
 | Servlet 3.1 containers | Tomcat 8.0 / 8.5 | EOL 2018-06-30 / 2024-03-31 | [E1] |
 | Tomcat 7 (used by `tomcat7:run`) | 7.0.x | EOL 2021-03-31 | [E1] |
-| `tomcat7-maven-plugin` | 2.2 | Last release 2013-11-11; nothing newer announced | [E2] |
-| Tomcat 9 (the realistic target) | — | 9.0.x supported until 2027-03-31; 9.1.x until 2030-12-31 | [E3] |
+| `tomcat7-maven-plugin` | 2.2 until phase 5; removed in phase 6 part 1 (Cargo deploys) | Last release 2013-11-11; nothing newer announced | [E2] |
+| Tomcat 9 (the realistic target until phase 5) | 9.0.123 through Cargo until phase 5 | 9.0.x supported until 2027-03-31; 9.1.x until 2030-12-31. No longer relevant: the code is on `jakarta` | [E3] |
+| Tomcat 11 (the target since phase 6) | 11.0.29 through Cargo | Supported, current focus of development, no end date set. The next release, 11.0.30, fixes CVE-2026-133325 (cluster TLS-PSK with TLS 1.3), which does not concern an application without clustering | [E1]; tomcat.apache.org security page, read 2026-11-29 |
 | MySQL servers supported by the driver | Develop to phase 1: 5.6 / 5.7 / 8.0. Since phase 2: 8.4 and later; the project uses 8.4.13 | 5.6, 5.7 and 8.0 are out of support, 8.0 since 2026-04-21. 8.4 LTS is supported (premier and extended support for 5 and 3 years) | [E14][E15][E19][E22] |
 | MySQL Connector/J | 8.0.16 (released 2019-04-25) until phase 2; **26.10.0** since (de8d0db) | 8.0.16 is superseded by the 9.x and 26.x lines. 26.10 is the current release (2026-10-21) and needs MySQL 8.4 or later | [E19][E22][E23] |
 | `utf8mb3` character set | `utf8` in develop's `create.sql:3-4`; since phase 1 `utf8mb4` (`create.sql:26-27`, e28a6a4) | `utf8mb3` is deprecated: supported for the lives of 8.0 and 8.4, removal expected. No longer used here | [E17] |
-| JSTL 1.2 (`javax`) | 1.2.6 | Java EE 8 generation. Jakarta's JSTL 3.0 targets Jakarta EE 10. Maintenance status of 1.2.x not checked | [E11] |
+| JSTL 1.2 (`javax`) | 1.2.6 until phase 5; Jakarta Tags 3.0.1 (API 3.0.2) since phase 6 part 1 | Java EE 8 generation. Jakarta Tags 3.0 is the level of Jakarta EE 10 and 11 | [E11] |
 | Maven | Not pinned on develop; 3.9.16 through the wrapper since phase 0 | 3.10.1 and 3.9.16 current; both run on JDK 8+ | [E24] |
 | Log4j 2 | 2.16.0 on develop; 2.26.1 since phase 0 | 2.16.0 is in range of known CVEs (review H5); 2.26.1 is the latest 2.x release | logging.apache.org |
 
@@ -498,8 +530,8 @@ Who provides each web API:
 | HTML | No `<meta charset>` | Relies on the header. Fine while every page goes through a JSP | [P] |
 | Query strings (GET) | Tomcat's `URIEncoding` default is UTF-8 | Fine | [E9] |
 | Request bodies (POST) | On develop nothing calls `setCharacterEncoding`. Tomcat 9's `conf/web.xml` has no `<request-character-encoding>`; Tomcat 10.1's sets UTF-8. **Since phase 1**, `EncodingFilter`, the first filter in `web.xml` (`:62-70`), sets UTF-8 on every request whose client named no charset (`EncodingFilter.java:28-30`, 75a8826) | On develop, POST forms are decoded as ISO-8859-1 on Tomcat 9 (review B2). Fixed: they are decoded as UTF-8 | [E7]; the Tomcat 10 change is also in [E4]; [P] |
-| Message bundles | On develop `Blog-messages_ru.properties` is raw UTF-8 with no `\u` escapes; `_en` is ASCII. **Since phase 1** both are ASCII, the Russian text written as `\uXXXX` escapes (6197baa) | On develop: correct on Java 9+, which reads property bundles as UTF-8, and garbled on Java 8 (review B7). Now the same on every Java version; `MessageBundlesTest` checks that both bundles are ASCII and decode correctly as ISO-8859-1 | [P][E13] |
-| TLD | Declares ISO-8859-1 (`blog.tld:1`); the content is ASCII | Harmless | [P] |
+| Message bundles | On develop `Blog-messages_ru.properties` is raw UTF-8 with no `\u` escapes; `_en` is ASCII. **Since phase 1** both are ASCII, the Russian text written as `\uXXXX` escapes (6197baa) | On develop: correct on Java 9+, which reads property bundles as UTF-8, and garbled on Java 8 (review B7). Now the same on every Java version; `MessageBundlesTest` checks that both bundles are ASCII and decode correctly as ISO-8859-1. **Since phase 6 part 1** (Java 17 minimum) both are UTF-8 without escapes again (058bcba), and `MessageBundlesTest` checks that they are valid UTF-8, because `PropertyResourceBundle` falls back to ISO-8859-1 for a file that is not | [P][E13] |
+| TLD | Declares ISO-8859-1 (`blog.tld:1`); the content is ASCII. UTF-8 since phase 6 part 1 | Harmless | [P] |
 | JDBC connection | No `characterEncoding` on develop (`db.properties:2`). **Since phase 1** `characterEncoding=UTF-8` (5cec53c; `db.properties:20`) | On develop, with 8.0.16, it followed `character_set_server`: safe on MySQL 8.x defaults, not on `latin1`. Now `utf8mb4` whatever the server's default. **Observed** with 26.10.0 on MySQL 8.4.13: `character_set_client` and `character_set_connection` `utf8mb4`, `collation_connection` `utf8mb4_0900_ai_ci` | [E21][E18]; [O] |
 | Database and tables | On develop `utf8` (= `utf8mb3`) with `utf8_unicode_ci`. **Since phase 1** `utf8mb4` with `utf8mb4_unicode_ci` (`create.sql:26-27`, e28a6a4) | On develop: Cyrillic is fine; emoji and other 4-byte characters are not (review F5), and `utf8mb3` is deprecated. Now Cyrillic and a 4-byte emoji both round-trip through the app [O] | [E17]; [O] |
 | `create.sql` file | UTF-8, with Cyrillic seed text. Since phase 1 it starts with `SET NAMES utf8mb4` (`create.sql:22`) | On develop the `mysql` client had to be told to load it as `utf8mb4`; now the script sets the client character set itself | [P]; client default [I] |
@@ -586,6 +618,8 @@ The options below concern the platform. The functional fixes in review §3 (Stag
 
 ### 5.2 Migrate to Jakarta EE (Tomcat 10.1 or 11)
 
+**Done in phase 6 part 1 (2026-11-29), on Tomcat 11** (section 2.0; `doc/plan.md` phase 6). How it differed from the plan below: the imports had grown to 140 lines in 77 files (tests included); the JSTL URIs moved to `jakarta.tags.*` although the old ones still work; `web.xml` and `blog.tld` moved to the Servlet 6.1 and Pages 4.0 schemas (the TLD had to change anyway, two signatures name servlet types); `tomcat7-maven-plugin` deploys to Tomcat 11.0.29 (`tomcat7:deploy` and `redeploy` were observed to work) but was replaced by Cargo's remote deployer. The text below is the plan as written before.
+
 **What must change in this code:**
 - **Java:** 66 import lines in 21 files after phase 2 (58 in 19 on develop), `javax.servlet` → `jakarta.servlet` (section 2.2). Nothing else in the Java code touches a Java EE API [P]. The unused import of the JSTL jar's shaded Xalan class (review H6), which had to go first, was removed in phase 1 (52b1bc8).
 - **Logging:** `log4j-web` → `log4j-jakarta-web`.
@@ -624,7 +658,7 @@ The options below concern the platform. The functional fixes in review §3 (Stag
 - **The code is ready.** It compiles cleanly from `--release 8` to `--release 25` and uses no JDK internals [P].
 - **Running on 21 or 25 fixed B7 on develop** [E13]; since phase 1 the escaped bundle fixes it on every JDK (6197baa). Java 17+ is needed anyway for Tomcat 11 [E1].
 - **Raising `maven.compiler.release` beyond 8 buys only language features**, such as `var`, text blocks for the raw SQL, records for the DTOs and switch expressions. The platform needs none of them.
-  - [R] Raise it to 17 together with the move to Tomcat 11.
+  - [R] Raise it to 17 together with the move to Tomcat 11. **Done in phase 6 part 1** (abeb653).
 - **Temurin 25 has the longest horizon,** at least until Sep 2031 [E12].
 
 ### 5.4 Running it locally without installing Tomcat and MySQL by hand
@@ -651,7 +685,7 @@ The Compose sketch that stood here was implemented in phase 0 as `compose.yaml` 
 
    *Why:* on develop the app does not work yet (review §1) and has no tests, so the first goal is a reproducible environment that matches production. None of these steps touches Java code.
 2. **Then the driver upgrade,** after review D2, to a Connector/J that supports MySQL 8.4 (see `doc/dependencies.md`). **Done in phase 2:** D2 fixed (5d2ee8b), then Connector/J 26.10.0 (de8d0db).
-3. **Then Jakarta EE on Tomcat 11 with JDK 21 or 25** (section 5.2), ideally before 2027-03-31.
+3. **Then Jakarta EE on Tomcat 11 with JDK 21 or 25** (section 5.2), ideally before 2027-03-31. **Done in phase 6 part 1** (Tomcat 11.0.29, `maven.compiler.release` 17, run on JDK 25).
    - If that date slips, Tomcat 9.1.x covers the gap until 2030-12-31 [E3].
    - Raise `maven.compiler.release` to 17 at the same time.
 
@@ -690,6 +724,7 @@ This section listed corrections to the other documents. All were applied during 
   - every other "runs on" cell in section 3, including Tomcat 10+;
   - which EL implementation Tomcat chooses (read from its source);
   - the response charsets beyond what the pages showed.
+- **Phase 6 part 1.** Only Tomcat 11.0.29 on JDK 25.0.4.1 was run. Not tried: a JDK 17 runtime or build, Tomcat 10.1, and Cargo's remote deployer against anything but a local Tomcat 11.0.29 manager.
 - **Java 8 runtime.** No run used Java 8. That the escaped Russian bundle reads correctly there rests on `MessageBundlesTest`, which decodes it as ISO-8859-1.
 - **The WAR.** On develop it holds 14 jars, after phase 0 9 and after phase 2 8, all seen in built WARs [O]; `doc/dependencies.md` §4 lists them.
 - **Untested server combinations.** Connector/J 8.0.16 was not tested against MySQL 9.7, 26.x or MariaDB, and MySQL does not document those combinations. Connector/J 26.10.0 was tested only against MySQL 8.4.13; its documentation covers 9.7 and 26.x as "8.4 and higher" [E22], but they were not tried, and MariaDB is not documented.
