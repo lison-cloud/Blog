@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<web-app xmlns="http://xmlns.jcp.org/xml/ns/javaee" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee
-         http://xmlns.jcp.org/xml/ns/javaee/web-app_3_1.xsd" version="3.1">
+<!-- Servlet 6.1 (Jakarta EE 11), the level Tomcat 11 implements -->
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
+         https://jakarta.ee/xml/ns/jakartaee/web-app_6_1.xsd" version="6.1">
 
   <session-config>
     <session-timeout>30</session-timeout>
@@ -23,12 +25,12 @@
   </jsp-config>
 
 <!-- <context-param>
-  <param-name>javax.servlet.jsp.jstl.fmt.localizationContext</param-name>
+  <param-name>jakarta.servlet.jsp.jstl.fmt.localizationContext</param-name>
   <param-value>Blog-messages</param-value>
 </context-param> -->
 
   <!-- Log4j is started by the first listener and stopped after all the others, so that they can
-       log while the application stops. Without these declarations log4j-web registers its
+       log while the application stops. Without these declarations log4j-jakarta-web registers its
        listener after the ones below and stops logging before they run. -->
   <context-param>
     <param-name>isLog4jAutoInitializationDisabled</param-name>

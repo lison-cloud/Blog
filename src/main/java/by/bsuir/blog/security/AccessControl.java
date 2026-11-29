@@ -3,8 +3,8 @@ package by.bsuir.blog.security;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 /**
  * The central check the controller makes before it runs an action: it compares the request with the

@@ -17,42 +17,49 @@
     <log4j.version>2.26.1</log4j.version>
     <junit.version>5.14.4</junit.version>
     <!-- Tomcat started by `cargo:run` -->
-    <tomcat.version>9.0.123</tomcat.version>
+    <tomcat.version>11.0.29</tomcat.version>
   </properties>
 
-  <dependencyManagement>
-    <dependencies>
-      <!-- JSTL 1.2.6 pulls jstl-api 1.2.4, whose POM puts jakarta.servlet-api 4.0.2 and
-           jakarta.el-api 3.0.2 into compile scope (and so into WEB-INF/lib).
-           1.2.7 has the same javax classes and declares those APIs as provided. -->
-      <dependency>
-        <groupId>jakarta.servlet.jsp.jstl</groupId>
-        <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
-        <version>1.2.7</version>
-      </dependency>
-    </dependencies>
-  </dependencyManagement>
-
   <dependencies>
-    <!-- Provided by the container; never packaged -->
+    <!-- Provided by the container (Tomcat 11: Servlet 6.1, Pages 4.0, EL 6.0); never packaged.
+         The Pages API is here for the IDE only: no Java class uses it. -->
     <dependency>
-      <groupId>javax.servlet</groupId>
-      <artifactId>javax.servlet-api</artifactId>
-      <version>3.1.0</version>
+      <groupId>jakarta.servlet</groupId>
+      <artifactId>jakarta.servlet-api</artifactId>
+      <version>6.1.0</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
-      <groupId>javax.servlet.jsp</groupId>
-      <artifactId>javax.servlet.jsp-api</artifactId>
-      <version>2.3.1</version>
+      <groupId>jakarta.servlet.jsp</groupId>
+      <artifactId>jakarta.servlet.jsp-api</artifactId>
+      <version>4.0.0</version>
       <scope>provided</scope>
     </dependency>
 
     <!-- Packaged into WEB-INF/lib -->
     <dependency>
+      <!-- Jakarta Tags (JSTL) 3.0: Tomcat does not provide it. The implementation declares its
+           API as provided, so the API is declared here too. -->
       <groupId>org.glassfish.web</groupId>
       <artifactId>jakarta.servlet.jsp.jstl</artifactId>
-      <version>1.2.6</version>
+      <version>3.0.1</version>
+    </dependency>
+    <dependency>
+      <!-- Its POM puts jakarta.servlet-api 6.0.0 and jakarta.el-api 5.0.0 into compile scope,
+           which would package them; Tomcat provides both -->
+      <groupId>jakarta.servlet.jsp.jstl</groupId>
+      <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+      <version>3.0.2</version>
+      <exclusions>
+        <exclusion>
+          <groupId>jakarta.servlet</groupId>
+          <artifactId>jakarta.servlet-api</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>jakarta.el</groupId>
+          <artifactId>jakarta.el-api</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <!-- MySQL Connector/J 26.10 supports MySQL 8.4 and later and runs on Java 8 or later
@@ -100,9 +107,10 @@
       <scope>runtime</scope>
     </dependency>
     <dependency>
-      <!-- Starts and stops Log4j with the web application (Servlet 3.0+ initializer) -->
+      <!-- Starts and stops Log4j with the web application (the jakarta.servlet variant of
+           log4j-web, same class names) -->
       <groupId>org.apache.logging.log4j</groupId>
-      <artifactId>log4j-web</artifactId>
+      <artifactId>log4j-jakarta-web</artifactId>
       <version>${log4j.version}</version>
       <scope>runtime</scope>
     </dependency>
@@ -184,7 +192,7 @@
         <version>1.10.30</version>
         <configuration>
           <container>
-            <containerId>tomcat9x</containerId>
+            <containerId>tomcat11x</containerId>
             <artifactInstaller>
               <groupId>org.apache.tomcat</groupId>
               <artifactId>tomcat</artifactId>

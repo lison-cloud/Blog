@@ -1,6 +1,6 @@
 package by.bsuir.blog.action.impl;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;

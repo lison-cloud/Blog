@@ -5,7 +5,7 @@ import java.net.URLEncoder;
 import java.util.Map;
 import java.util.StringJoiner;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * The addresses of the "newer" and "older" links under a list of posts (the EL function

@@ -112,7 +112,7 @@ class LocaleFilterTest {
 
         // the page needed a session, e.g. for the CSRF token of a form
         new LocaleFilter().doFilter(request.proxy(), new FakeHttpServletResponse().proxy(),
-                (req, resp) -> ((javax.servlet.http.HttpServletRequest) req).getSession());
+                (req, resp) -> ((jakarta.servlet.http.HttpServletRequest) req).getSession());
 
         assertEquals("http://localhost:8080/blog/controller?action=tags", request.session().attribute("latest"));
     }

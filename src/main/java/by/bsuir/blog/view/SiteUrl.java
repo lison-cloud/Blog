@@ -1,6 +1,6 @@
 package by.bsuir.blog.view;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Absolute addresses of this application, for what leaves the browser's page: the RSS feed's links

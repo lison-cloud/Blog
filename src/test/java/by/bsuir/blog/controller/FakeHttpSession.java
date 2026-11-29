@@ -4,7 +4,7 @@ import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
 
-import javax.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpSession;
 
 /**
  * An {@link HttpSession} in memory: attributes, an id that {@link FakeHttpServletRequest} can change,
