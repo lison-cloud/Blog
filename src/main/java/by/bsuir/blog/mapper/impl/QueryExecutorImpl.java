@@ -55,8 +55,6 @@ public class QueryExecutorImpl
      */
     private static final List<String> STATEMENT_ERROR_CLASSES = Arrays.asList("21", "22", "23", "40", "42", "44");
 
-    private static QueryExecutor instance;
-
     private final ConnectionPool pool;
     /** Whose transactions this executor joins; null for none */
     private final TransactionManagerImpl transactions;
@@ -73,18 +71,6 @@ public class QueryExecutorImpl
     public QueryExecutorImpl(ConnectionPool pool, TransactionManagerImpl transactions) {
         this.pool = pool;
         this.transactions = transactions;
-    }
-
-    /** A shared executor that never runs in a transaction */
-    public static QueryExecutor newInstance(ConnectionPool pool) {
-        if (instance == null) {
-            synchronized (QueryExecutorImpl.class) {
-                if (instance == null) {
-                    instance = new QueryExecutorImpl(pool);
-                }
-            }
-        }
-        return instance;
     }
 
     @Override

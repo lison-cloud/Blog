@@ -13,27 +13,12 @@ import by.bsuir.blog.mapper.TransactionManager;
 public class EntityManagerFactoryImpl
         implements EntityManagerFactory {
 
-    private static EntityManagerFactory instance;
-
     private final TransactionManagerImpl transactionManager;
     private final EntityManager entityManager;
 
-    /** A factory of its own, for callers that wire their objects themselves instead of using {@link #newInstance} */
     public EntityManagerFactoryImpl(ConnectionPool pool) {
         this.transactionManager = new TransactionManagerImpl(pool);
         this.entityManager = new EntityManagerImpl(new QueryExecutorImpl(pool, this.transactionManager));
-    }
-
-    /** The shared factory: built with the pool of the first call, which later calls ignore */
-    public static EntityManagerFactory newInstance(ConnectionPool pool) {
-        if (instance == null) {
-            synchronized (EntityManagerFactoryImpl.class) {
-                if (instance == null) {
-                    instance = new EntityManagerFactoryImpl(pool);
-                }
-            }
-        }
-        return instance;
     }
 
     @Override

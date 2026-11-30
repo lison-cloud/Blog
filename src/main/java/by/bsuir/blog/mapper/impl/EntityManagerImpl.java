@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Set;
 
 import by.bsuir.blog.mapper.BaseQuery;
-import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaDelete;
 import by.bsuir.blog.mapper.CriteriaInsert;
@@ -38,14 +37,13 @@ public class EntityManagerImpl
     private final CriteriaBuilder criteriaBuilder;
     private final QueryExecutor queryExecutor;
 
-    public EntityManagerImpl(ConnectionPool pool) {
-        this(QueryExecutorImpl.newInstance(pool));
-    }
-
-    /** For tests, and for a factory that builds its own executor */
+    /**
+     * Built by {@link EntityManagerFactoryImpl}, which gives it an executor that joins its
+     * transactions; package-private, so tests can give it one of their own
+     */
     EntityManagerImpl(QueryExecutor queryExecutor) {
         this.queryExecutor = queryExecutor;
-        this.criteriaBuilder = CriteriaBuilderImpl.newInstance();
+        this.criteriaBuilder = new CriteriaBuilderImpl();
     }
 
     @Override
