@@ -123,4 +123,17 @@
         </function-signature>
     </function>
 
+    <function>
+        <description>
+            The name of an archive month in the page's language, with a capital letter: "December
+            2021", "Декабрь 2021" (view.MonthName). Not escaped, but it holds only the month's name
+            and digits.
+        </description>
+        <name>monthName</name>
+        <function-class>by.bsuir.blog.view.MonthName</function-class>
+        <function-signature>
+            java.lang.String of(int,int,java.lang.String)
+        </function-signature>
+    </function>
+
 </taglib>

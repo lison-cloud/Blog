@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
@@ -274,6 +275,10 @@ class PostServiceImplIT {
         assertEquals(4, this.db.statements());
         assertEquals(10, service.getFeed(1).get().getItems().size());
         assertEquals(4, this.db.statements());
+        // the 22 posts saved now are this month's
+        assertEquals(2, service.getMonthPost(Instant.now().atZone(ZoneOffset.UTC).getYear(),
+                Instant.now().atZone(ZoneOffset.UTC).getMonthValue(), 3).get().getItems().size());
+        assertEquals(4, this.db.statements());
         assertEquals(10, service.getUserPost("writer", 1).get().getItems().size());
         assertEquals(4, this.db.statements());
         assertEquals(3, service.getPublishedUserPost("writer", 3).get().getItems().size());
@@ -379,6 +384,44 @@ class PostServiceImplIT {
         assertTrue(service.setPinned(post.getId(), false));
         assertFalse(service.getBySlug("599503").get().isPinned());
         assertEquals("C# and .NET reading list", service.getBySlug("599503").get().getTitle());
+    }
+
+
+    @Test
+    void testAMonthListsItsVisiblePostsOnMySqlInUtc() throws Exception {
+        // the seed publishes 2021-01-07 14:00 (599503), 2021-12-29 19:11 (597959), 2022-01-01 11:43
+        // (596679) and 2014-?? (post 1); add one at the first and one at the last second of December 2021
+        Post first = post("december-first");
+        first.setPublishedAt(Timestamp.from(Instant.parse("2021-12-01T00:00:00Z")));
+        service().save(first);
+        Post last = post("december-last");
+        last.setPublishedAt(Timestamp.from(Instant.parse("2021-12-31T23:59:59Z")));
+        service().save(last);
+        Post draft = post("december-draft");
+        draft.setPublished(false);
+        service().save(draft);
+        PostService service = service();
+        this.db.statements();
+
+        List<Post> december = service.getMonthPost(2021, 12, 1).get().getItems();
+
+        assertEquals(4, this.db.statements());
+        assertEquals(Arrays.asList("december-last", "597959", "december-first"), slugs(december));
+        assertEquals(Arrays.asList("596679"), slugs(service.getMonthPost(2022, 1, 1).get().getItems()));
+        assertEquals(0, service.getMonthPost(2021, 11, 1).get().getTotal());
+        // December 9999 has no upper bound, which MySQL would refuse as the year 10000
+        assertEquals(0, service.getMonthPost(PostService.MAX_YEAR, 12, 1).get().getTotal());
+    }
+
+    @Test
+    void testAScheduledPostIsInItsMonthOnlyFromItsDate() throws Exception {
+        Post scheduled = post("next-month");
+        scheduled.setPublishedAt(tomorrow());
+        service().save(scheduled);
+        int year = tomorrow().toInstant().atZone(ZoneOffset.UTC).getYear();
+        int month = tomorrow().toInstant().atZone(ZoneOffset.UTC).getMonthValue();
+
+        assertFalse(slugs(service().getMonthPost(year, month, 1).get().getItems()).contains("next-month"));
     }
 
 }

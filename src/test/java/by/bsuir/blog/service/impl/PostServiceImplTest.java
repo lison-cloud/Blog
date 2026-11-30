@@ -981,4 +981,35 @@ class PostServiceImplTest {
         assertTrue(this.posts.getBySlug("p").get().isPinned());
     }
 
+
+    @Test
+    void testAMonthListsTheVisiblePostsPublishedInIt() throws Exception {
+        seedScheduled();
+        post("march-first", this.anna, this.life, "2026-02-20 10:00:00", "2026-03-01 00:00:00");
+        post("february-last", this.anna, this.life, "2026-02-20 10:00:00", "2026-02-28 23:59:59");
+
+        // newest (03-02) and march-first; the draft created in March has no publication date
+        assertEquals(Arrays.asList("newest", "march-first"), slugs(items(this.service.getMonthPost(2026, 3, 1))));
+        assertEquals(Arrays.asList("february-last", "middle"), slugs(items(this.service.getMonthPost(2026, 2, 1))));
+        // later is scheduled for July
+        assertEquals(0, this.service.getMonthPost(2026, 7, 1).get().getTotal());
+        assertEquals(Arrays.asList("later"),
+                slugs(items(serviceAt("2026-07-01T09:00:00Z").getMonthPost(2026, 7, 1))));
+        assertFalse(this.service.getMonthPost(2026, 3, 2).isPresent());
+    }
+
+    @Test
+    void testAMonthOutOfRangeIsAValidationError() {
+        for (int[] month : new int[][] { { 2026, 0 }, { 2026, 13 }, { 999, 1 }, { 10000, 1 }, { -1, 5 } }) {
+            assertThrows(ValidationException.class, () -> this.service.getMonthPost(month[0], month[1], 1),
+                    Arrays.toString(month));
+        }
+    }
+
+    @Test
+    void testTheLastMonthOfTheRangeHasNoUpperBound() throws Exception {
+        assertEquals(0, this.service.getMonthPost(PostService.MAX_YEAR, 12, 1).get().getTotal());
+        assertEquals(0, this.service.getMonthPost(PostService.MIN_YEAR, 1, 1).get().getTotal());
+    }
+
 }

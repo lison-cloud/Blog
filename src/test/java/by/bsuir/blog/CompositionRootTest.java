@@ -55,6 +55,7 @@ class CompositionRootTest {
         expect("postdetail", ANYONE, GET);
         expect("relatedpost", ANYONE, GET);
         expect("search", ANYONE, GET);
+        expect("archive", ANYONE, GET);
         expect("tags", ANYONE, GET);
         expect("rss", ANYONE, GET);
         expect("userprofile", ANYONE, GET);

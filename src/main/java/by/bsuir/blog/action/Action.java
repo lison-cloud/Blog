@@ -47,6 +47,9 @@ public interface Action {
     String SEARCH_TEXT = "q";
     /** The number of the page of a post list, from 1 ({@link #pageParameter}) */
     String PAGE_PARAM = "page";
+    /** The archive's year and month (1 to 12) */
+    String YEAR_PARAM = "year";
+    String MONTH_PARAM = "month";
 
     /**
      * Runs the action and says what the controller does next: forward to a view, redirect to a page

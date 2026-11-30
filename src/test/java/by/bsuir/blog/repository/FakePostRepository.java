@@ -166,6 +166,12 @@ public final class FakePostRepository
             condition = condition.and(p -> p.getTitle().toLowerCase(Locale.ROOT).contains(text)
                     || (p.getContent() != null && p.getContent().toLowerCase(Locale.ROOT).contains(text)));
         }
+        if (filter.getPublishedFrom() != null) {
+            condition = condition.and(p -> p.getPublishedAt() != null && !p.getPublishedAt().before(filter.getPublishedFrom()));
+        }
+        if (filter.getPublishedBefore() != null) {
+            condition = condition.and(p -> p.getPublishedAt() != null && p.getPublishedAt().before(filter.getPublishedBefore()));
+        }
         if (filter.getRelatedTo() > 0) {
             // p_id <> ? AND (the same category OR a shared tag)
             long id = filter.getRelatedTo();

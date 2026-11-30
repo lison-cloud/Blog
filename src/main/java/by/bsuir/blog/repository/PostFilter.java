@@ -18,6 +18,8 @@ public final class PostFilter {
     private String text;
     private long relatedTo;
     private boolean pinnedFirst;
+    private Timestamp publishedFrom;
+    private Timestamp publishedBefore;
 
     private PostFilter(Timestamp liveAt) {
         this.liveAt = liveAt;
@@ -33,6 +35,8 @@ public final class PostFilter {
         copy.text = this.text;
         copy.relatedTo = this.relatedTo;
         copy.pinnedFirst = this.pinnedFirst;
+        copy.publishedFrom = this.publishedFrom;
+        copy.publishedBefore = this.publishedBefore;
         return copy;
     }
 
@@ -103,6 +107,18 @@ public final class PostFilter {
     }
 
     /**
+     * Only the posts published at or after {@code from} and before {@code before} (an archive month:
+     * its first moment and the next month's); posts without a publication date (drafts) are left out.
+     * Either may be null for no bound.
+     */
+    public PostFilter publishedBetween(Timestamp from, Timestamp before) {
+        PostFilter filter = copy();
+        filter.publishedFrom = from;
+        filter.publishedBefore = before;
+        return filter;
+    }
+
+    /**
      * The same posts, the pinned ones first (then newest first, as always): the feed's order. Every
      * post is still counted and paged once, so the pinned posts fill the start of page 1 (and go on
      * to page 2 only if there are more than a page of them), and the other posts follow them.
@@ -141,6 +157,16 @@ public final class PostFilter {
     /** Null for any text */
     public String getText() {
         return text;
+    }
+
+    /** The first publication date of the posts; null for any */
+    public Timestamp getPublishedFrom() {
+        return publishedFrom;
+    }
+
+    /** The publication date the posts are before; null for any */
+    public Timestamp getPublishedBefore() {
+        return publishedBefore;
     }
 
     /** Whether the pinned posts come first */

@@ -170,6 +170,15 @@ public class PostRepositoryImpl
                         values.add(pattern);
                         values.add(pattern);
                 }
+                if (filter.getPublishedFrom() != null) {
+                        // a range, not YEAR() and MONTH(), so that an index on p_publishedAt could serve it
+                        conditions.add("p_publishedAt >= ?");
+                        values.add(filter.getPublishedFrom());
+                }
+                if (filter.getPublishedBefore() != null) {
+                        conditions.add("p_publishedAt < ?");
+                        values.add(filter.getPublishedBefore());
+                }
                 if (filter.getRelatedTo() > 0) {
                         // the post's category is read by a subquery, and so are the posts that share a tag
                         // with it: the caller needs to know nothing of the post but its id

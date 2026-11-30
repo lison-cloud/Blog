@@ -20,6 +20,7 @@ import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.AdminCategoriesAction;
 import by.bsuir.blog.action.impl.AdminTagsAction;
 import by.bsuir.blog.action.impl.AdminUsersAction;
+import by.bsuir.blog.action.impl.ArchiveAction;
 import by.bsuir.blog.action.impl.CreateCategoryAction;
 import by.bsuir.blog.action.impl.DeleteCategoryAction;
 import by.bsuir.blog.action.impl.RenameCategoryAction;
@@ -157,6 +158,7 @@ public final class CompositionRoot {
         register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService));
         register(actions, "relatedpost", get(ANYONE), new RelatedPostAction(postService, categoryService, tagService));
         register(actions, "search", get(ANYONE), new SearchAction(postService));
+        register(actions, "archive", get(ANYONE), new ArchiveAction(postService));
         register(actions, "tags", get(ANYONE), new TagIndexAction(postService));
         register(actions, "rss", get(ANYONE), new RssAction(postService));
         register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService));

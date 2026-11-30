@@ -35,6 +35,20 @@ public interface PostService {
     /** Page {@code page} of the published posts with this tag (by title); empty if there is no such page */
     Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException;
 
+    /**
+     * Page {@code page} of the published posts of a month (UTC, as every date), newest first; empty if
+     * there is no such page. A month without visible posts has one empty page.
+     *
+     * @throws ValidationException
+     *             if the year is not from {@link #MIN_YEAR} to {@link #MAX_YEAR} or the month not from
+     *             1 to 12
+     */
+    Optional<Page<Post>> getMonthPost(int year, int month, int page) throws ValidationException, PostServiceException;
+
+    /** The years an archive month may have: those a DATETIME column holds */
+    int MIN_YEAR = 1000;
+    int MAX_YEAR = 9999;
+
     /** Page {@code page} of the published posts in this category (by slug); empty if there is no such page */
     Optional<Page<Post>> getCategoryPost(String categorySlug, int page)
             throws ValidationException, PostServiceException;

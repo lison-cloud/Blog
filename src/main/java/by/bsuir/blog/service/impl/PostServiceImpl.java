@@ -2,6 +2,8 @@ package by.bsuir.blog.service.impl;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -457,6 +459,21 @@ public class PostServiceImpl
             throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(categorySlug);
         return this.page(PostFilter.published(now()).withCategory(categorySlug), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> getMonthPost(int year, int month, int page)
+            throws ValidationException, PostServiceException {
+        if (year < MIN_YEAR || year > MAX_YEAR || month < 1 || month > 12) {
+            throw new ValidationException("no such month: " + year + "-" + month);
+        }
+        YearMonth archived = YearMonth.of(year, month);
+        YearMonth next = archived.plusMonths(1);
+        Timestamp from = Timestamp.from(archived.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+        // no upper bound after December 9999: DATETIME ends there, and MySQL would refuse the year 10000
+        Timestamp before = next.getYear() > MAX_YEAR ? null
+                : Timestamp.from(next.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+        return this.page(PostFilter.published(now()).publishedBetween(from, before), page);
     }
 
     @Override
