@@ -16,6 +16,7 @@ import java.util.Map;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
+import by.bsuir.blog.action.impl.AboutAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.AdminCategoriesAction;
 import by.bsuir.blog.action.impl.AdminTagsAction;
@@ -91,6 +92,7 @@ import by.bsuir.blog.service.impl.TagServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
 import by.bsuir.blog.service.util.PasswordGenerator;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
+import by.bsuir.blog.view.AboutText;
 import by.bsuir.blog.view.NavigationMenu;
 import by.bsuir.blog.view.SidebarContent;
 
@@ -101,7 +103,8 @@ import by.bsuir.blog.view.SidebarContent;
  * repositories, services, actions, action factory. Each object is created once and shared.
  * <p>
  * {@code PersistenceListener} calls it once at startup. Nothing here connects to the database, so
- * the application starts even when the database is down.
+ * the application starts even when the database is down; it reads the about page's text from the
+ * class path.
  */
 public final class CompositionRoot {
 
@@ -164,6 +167,7 @@ public final class CompositionRoot {
         register(actions, "archive", get(ANYONE), new ArchiveAction(postService, sidebar));
         register(actions, "tags", get(ANYONE), new TagIndexAction(postService, sidebar));
         register(actions, "rss", get(ANYONE), new RssAction(postService));
+        register(actions, "about", get(ANYONE), new AboutAction(AboutText.fromClassPath(), sidebar));
         register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService));
         register(actions, "userpost", get(ANYONE), new UserPostAction(postService, userService));
         register(actions, "usercomment", get(ANYONE), new UserCommentAction(postService, userService));

@@ -18,6 +18,7 @@ import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.service.impl.TagServiceImpl;
+import by.bsuir.blog.view.AboutText;
 import by.bsuir.blog.view.NavigationMenu;
 import by.bsuir.blog.view.ViewSession;
 
@@ -48,6 +49,7 @@ class AnonymousReadingTest {
                 new String[] { Action.YEAR_PARAM, "2026", Action.MONTH_PARAM, "1" });
         pages.put(new TagIndexAction(this.blog.postService, this.blog.sidebar), new String[] {});
         pages.put(new RssAction(this.blog.postService), new String[] {});
+        pages.put(new AboutAction(AboutText.fromClassPath(), this.blog.sidebar), new String[] {});
         pages.put(new UserPostAction(this.blog.postService, this.blog.userService()),
                 new String[] { Action.USER_LOGIN, "anna" });
         pages.put(new UserCommentAction(this.blog.postService, this.blog.userService()),

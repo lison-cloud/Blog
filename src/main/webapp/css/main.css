@@ -419,6 +419,20 @@ main:focus {
     text-decoration: underline;
 }
 
+.footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.footer-link,
+.footer-link:hover {
+    color: #ffffff;
+}
+
 .footer-rss {
     color: var(--rss);
 }

@@ -41,7 +41,7 @@ class CompositionRootTest {
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
             "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
             "updateAccount", "changePassword", "tags", "adminUsers", "changeRole", "resetPassword", "deleteUser", "adminCategories", "createCategory", "renameCategory",
-            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost" };
+            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -58,6 +58,7 @@ class CompositionRootTest {
         expect("archive", ANYONE, GET);
         expect("tags", ANYONE, GET);
         expect("rss", ANYONE, GET);
+        expect("about", ANYONE, GET);
         expect("userprofile", ANYONE, GET);
         expect("userpost", ANYONE, GET);
         expect("usercomment", ANYONE, GET);
