@@ -16,6 +16,8 @@
 //    summary, one menu opening closes the other) and that with JavaScript off they open and close
 //    as plain <details>;
 //  - checks the accessible names of the repeated controls (review B13) in the ARIA snapshots;
+//  - checks that the reading pages (feed, post, tags, category, archive, about) and only they have the
+//    sidebar, a named complementary landmark after the content on a phone and beside it on a desktop;
 // and fails if any request left the machine. Results, screenshots and snapshots are written to
 // OUT (default target/browser-checks/); summary.json lists every failure.
 'use strict';
@@ -35,6 +37,8 @@ function pagesFor(role, slugs) {
     tags: '/controller?action=tags',
     category: '/controller?action=relatedPost&category=develop',
     search: '/controller?action=search&q=a',
+    archive: '/controller?action=archive&year=2021&month=12',
+    about: '/controller?action=about',
     notfound: '/controller?action=nosuchaction',
   };
   if (role === 'anon') {
@@ -58,12 +62,23 @@ function pagesFor(role, slugs) {
 const NAMES = {
   'writer-en-post': [/link "Edit post: /, /link "Delete post: /, /button "Delete comment by writer, /],
   'writer-ru-post': [/link "Редактировать пост «/, /link "Удалить пост «/, /button "Удалить комментарий пользователя writer, /],
-  'admin-en-post': [/link "Delete post: /, /button "Delete comment by writer, /],
+  'admin-en-post': [/link "Delete post: /, /button "Delete comment by writer, /, /button "Pin post to the top of the feed: /],
+  'admin-ru-post': [/button "Закрепить в начале ленты пост «/],
   'admin-en-adminusers': [/combobox "Role of writer"/, /button "Change role of writer"/, /button "Reset password of writer"/, /button "Delete user writer"/],
   'admin-ru-adminusers': [/combobox "Роль пользователя writer"/, /button "Удалить пользователя writer"/],
   'admin-en-admincategories': [/textbox "English title of develop"/, /textbox "Russian title of develop"/, /button "Rename category Development"/, /button "Delete category Development"/],
   'admin-ru-admincategories': [/button "Переименовать категорию «Разработка»"/, /button "Удалить категорию «Разработка»"/],
   'admin-en-admintags': [/textbox "Title of tag Java"/, /button "Rename tag Java"/, /button "Delete tag Java"/],
+};
+
+// The reading pages with the sidebar, a complementary landmark named in the page's language, whose
+// links name the current list (aria-current) and whose counts are said in words
+const WITH_SIDEBAR = ['feed', 'post', 'tags', 'category', 'archive', 'about'];
+const SIDEBAR_NAMES = { en: /complementary "Browse the blog"/, ru: /complementary "Навигация по блогу"/ };
+const SIDEBAR_CONTENT = {
+  'en-archive': [/link "December 2021"/, /text: 1 post/],
+  'ru-archive': [/link "Декабрь 2021"/, /text: 1 пост/],
+  'en-category': [/link "Development"/],
 };
 
 // Log-in and sign-up have no header, navbar or footer
@@ -94,6 +109,24 @@ async function pages(browser, engine, slugs, failures) {
             const yaml = fs.readFileSync(path.join(aria, view + '.yml'), 'utf8');
             for (const expected of NAMES[`${role}-${lang}-${name}`] || []) {
               if (!expected.test(yaml)) failures.push(`${engine} ${view}: no control named ${expected}`);
+            }
+            const hasSidebar = SIDEBAR_NAMES[lang].test(yaml);
+            if (hasSidebar !== WITH_SIDEBAR.includes(name)) {
+              failures.push(`${engine} ${view}: ${hasSidebar ? 'a sidebar where none belongs' : 'no sidebar'}`);
+            }
+            for (const expected of SIDEBAR_CONTENT[`${lang}-${name}`] || []) {
+              if (!expected.test(yaml)) failures.push(`${engine} ${view}: the sidebar lacks ${expected}`);
+            }
+            if (WITH_SIDEBAR.includes(name)) {
+              // on a phone the sidebar comes after the content, beside it on a wide screen
+              const box = await page.evaluate(() => {
+                const m = document.querySelector('main').getBoundingClientRect();
+                const a = document.querySelector('aside.sidebar').getBoundingClientRect();
+                return { mainBottom: m.bottom, mainRight: m.right, asideTop: a.top, asideLeft: a.left };
+              });
+              const beside = box.asideLeft >= box.mainRight - 1;
+              const after = box.asideTop >= box.mainBottom - 1;
+              if (vp[0] < 768 ? !after : !beside) failures.push(`${engine} ${view}: sidebar not ${vp[0] < 768 ? 'after' : 'beside'} the content`);
             }
             // axe on a reloaded page: in Playwright 1.65.1's Firefox, axe.run() and an ARIA snapshot
             // in one document crash the page when it has an element named by aria-labelledby (as a
