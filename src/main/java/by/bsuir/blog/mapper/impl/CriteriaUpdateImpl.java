@@ -33,7 +33,7 @@ public class CriteriaUpdateImpl
     private static class UpdateRoot
             extends AbstractRoot {
 
-        private static Comparator<String> c = new StatementPatternComparator() {
+        private static final Comparator<String> c = new StatementPatternComparator() {
             {
                 pattern.put(SQLStatement.UPDATE, 1);
                 pattern.put(SQLStatement.SET, 2);

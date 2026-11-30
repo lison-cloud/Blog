@@ -36,7 +36,7 @@ public class CriteriaInsertImpl
     private static class InsertRoot
             extends AbstractRoot {
 
-        private static Comparator<String> c = new StatementPatternComparator() {
+        private static final Comparator<String> c = new StatementPatternComparator() {
 
             {
                 pattern.put(SQLStatement.INSERT_INTO, 1);
