@@ -38,6 +38,11 @@ public final class CsrfToken {
      * The token of the request's session, which is created if there is none (a page with a POST form
      * needs one); makes a token if the session has none yet. Views call it as blog:csrfToken, so only
      * a page that shows a POST form opens a session for it.
+     * <p>
+     * A session made while a page renders would fail once the page had written more than the
+     * response buffer (its cookie could no longer be sent), so the controller calls this before it
+     * forwards to the page of an action that accepts POST (log-in, sign-up); every other page with a
+     * POST form is shown only to a logged-in user, whose session exists.
      */
     public static String of(HttpServletRequest request) {
         return of(request.getSession());

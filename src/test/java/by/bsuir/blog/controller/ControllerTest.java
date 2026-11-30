@@ -2,6 +2,7 @@ package by.bsuir.blog.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,6 +49,7 @@ class ControllerTest {
         actions.put("page", new RegisteredAction(AccessRule.get(Access.ANYONE), action));
         actions.put("write", new RegisteredAction(AccessRule.get(Access.WRITER), action));
         actions.put("change", new RegisteredAction(AccessRule.post(Access.MEMBER), action));
+        actions.put("form", new RegisteredAction(AccessRule.getAndPost(Access.ANYONE), action));
         actions.put("written", new RegisteredAction(AccessRule.get(Access.ANYONE), (request, response) -> {
             this.runs++;
             return ActionResult.written();
@@ -84,6 +86,36 @@ class ControllerTest {
         assertEquals(1, this.runs);
         assertEquals("/WEB-INF/pages/page.jsp", request.forwardedTo());
         assertEquals(HttpServletResponse.SC_OK, response.status());
+    }
+
+    /**
+     * The page of an action that accepts POST shows a POST form, whose CSRF field needs a session; it
+     * is made before the page renders, as a session made later could not send its cookie once the
+     * page had written more than the response buffer
+     */
+    @Test
+    void testThePageOfAnActionThatAcceptsPostGetsItsSessionAndTokenBeforeItRenders() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "form");
+
+        run(request);
+
+        assertEquals("/WEB-INF/pages/page.jsp", request.forwardedTo());
+        assertNotNull(request.session(), "no session before the page");
+        // "csrf", the session attribute CsrfToken keeps the token in
+        String token = (String) request.session().proxy().getAttribute("csrf");
+        assertNotNull(token, "no CSRF token before the page");
+        // the page's field shows the same token
+        assertEquals(token, CsrfToken.of(request.proxy()));
+    }
+
+    @Test
+    void testAPageOfAnActionThatOnlyShowsSomethingOpensNoSession() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "page");
+
+        run(request);
+
+        assertEquals("/WEB-INF/pages/page.jsp", request.forwardedTo());
+        assertNull(request.session());
     }
 
     @Test

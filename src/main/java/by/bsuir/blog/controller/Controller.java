@@ -19,6 +19,7 @@ import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.AccountCheck;
+import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.view.NavigationMenu;
 
@@ -81,7 +82,8 @@ public class Controller
      * unknown action is 404, a method it does not accept 405, a POST without the session's CSRF token
      * 403, an anonymous request to an action that
      * needs a user is sent to the log-in page (a GET comes back to the page afterwards), and a user
-     * whose role does not allow the action gets 403.
+     * whose role does not allow the action gets 403. Before a page of an action that accepts POST is
+     * shown, the session and its CSRF token exist (see {@link CsrfToken}).
      */
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -123,6 +125,13 @@ public class Controller
             ActionResult result = found.get().getAction().execute(request, response);
             switch (result.getKind()) {
             case FORWARD:
+                if (rule.allowsMethod(AccessRule.POST)) {
+                    // the page shows a form that posts back to its action (log-in, sign-up, the
+                    // delete confirmation), whose CSRF field needs a session: made now, before the
+                    // page writes anything, because once more than the response buffer has been
+                    // written the session cookie could no longer be sent
+                    CsrfToken.of(request);
+                }
                 request.getRequestDispatcher(result.getPath()).forward(request, response);
                 break;
             case REDIRECT:
