@@ -154,6 +154,16 @@ class UserServiceImplTest {
     }
 
     @Test
+    void testRegisterRejectsALoginOrEmailTakenInAnotherCase() {
+        assertThrows(LoginTakenException.class,
+                () -> this.service.register("other@example.com", "Anna", "secret"));
+        assertThrows(EmailTakenException.class,
+                () -> this.service.register("ANNA@example.com", "someoneelse", "secret"));
+
+        assertEquals(1, this.users.rows().size());
+    }
+
+    @Test
     void testRegisterRejectsInvalidInputAndStoresNothing() {
         assertThrows(ValidationException.class, () -> this.service.register("not-an-email", "boris", "secret"));
         assertThrows(ValidationException.class, () -> this.service.register(null, "boris", "secret"));
@@ -226,7 +236,13 @@ class UserServiceImplTest {
     @Test
     void testGetByLoginOfUnknownUserGivesEmpty() throws Exception {
         assertFalse(this.service.getByLogin("nobody").isPresent());
-        assertFalse(this.service.getByLogin("Anna").isPresent());
+    }
+
+    @Test
+    void testGetByLoginIgnoresCaseAsMySqlDoes() throws Exception {
+        // utf8mb4_unicode_ci: "Anna" and "anna" are one login (review H8)
+        assertEquals("anna", this.service.getByLogin("Anna").get().getLogin());
+        assertEquals("anna", this.service.getByLogin("ANNA").get().getLogin());
     }
 
     @Test

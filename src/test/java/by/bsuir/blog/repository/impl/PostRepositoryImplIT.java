@@ -25,6 +25,7 @@ import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
 /**
@@ -95,6 +96,22 @@ class PostRepositoryImplIT {
     void testGetBySlugAndTitleOfUnknownPostGiveEmpty() throws Exception {
         assertFalse(this.posts.getBySlug("no-such-post").isPresent());
         assertFalse(this.posts.getByTitle("No such post").isPresent());
+    }
+
+    @Test
+    void testSlugAndTitleAreComparedWithoutCase() throws Exception {
+        // what FakePostRepository imitates (review H8)
+        long id = this.posts.getBySlug("599503").get().getId();
+        assertEquals(id, this.posts.getByTitle("THE MOST INTERESTING C# / .NET BLOGS AND WEBSITES").get().getId());
+        PostEntity sameTitle = post("other", false, "2026-11-01 10:00:00", null);
+        sameTitle.setTitle("the most interesting c# / .net blogs and websites");
+        PostEntity sameSlug = post("other", false, "2026-11-01 10:00:00", null);
+        sameSlug.setSlug("BUY-NOW");
+        PostEntity buyNow = post("buy-now", false, "2026-11-01 10:00:00", null);
+
+        assertThrows(DuplicateKeyException.class, () -> this.posts.add(sameTitle));
+        this.posts.add(buyNow);
+        assertThrows(DuplicateKeyException.class, () -> this.posts.add(sameSlug));
     }
 
     @Test

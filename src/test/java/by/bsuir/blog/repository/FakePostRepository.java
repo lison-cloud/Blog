@@ -11,7 +11,9 @@ import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
+import by.bsuir.blog.repository.exception.RepositoryException;
 
 /**
  * The {@code post} table in memory. Its queries filter and order as the SQL in
@@ -55,6 +57,28 @@ public final class FakePostRepository
         row.setId(id);
     }
 
+    /** Like the unique keys on p_title and p_slug, which compare without case */
+    @Override
+    public long add(PostEntity post) throws RepositoryException {
+        checkTitleAndSlugFree(post);
+        return super.add(post);
+    }
+
+    @Override
+    public void update(PostEntity post) throws RepositoryException {
+        checkTitleAndSlugFree(post);
+        super.update(post);
+    }
+
+    private void checkTitleAndSlugFree(PostEntity post) throws DuplicateKeyException {
+        if (first(p -> p.getId() != post.getId() && p.getTitle().equalsIgnoreCase(post.getTitle())).isPresent()) {
+            throw new DuplicateKeyException("Duplicate entry '" + post.getTitle() + "' for key 'post.p_title'");
+        }
+        if (first(p -> p.getId() != post.getId() && p.getSlug().equalsIgnoreCase(post.getSlug())).isPresent()) {
+            throw new DuplicateKeyException("Duplicate entry '" + post.getSlug() + "' for key 'post.p_slug'");
+        }
+    }
+
     @Override
     public Optional<PostEntity> getByTitle(String title) throws PostRepositoryException {
         // utf8mb4_unicode_ci compares without case
@@ -73,7 +97,7 @@ public final class FakePostRepository
     @Override
     public List<PostRow> getPostWithUserComment(String login) throws PostRepositoryException {
         this.commentedQueries++;
-        List<Long> commented = this.comments.rows().stream().filter(c -> c.getUserLogin().equals(login))
+        List<Long> commented = this.comments.rows().stream().filter(c -> c.getUserLogin().equalsIgnoreCase(login))
                 .map(PostCommentEntity::getPostId).collect(Collectors.toList());
         return where(p -> commented.contains(p.getId())).stream().sorted(NEWEST_FIRST_THEN_ID).map(this::row)
                 .collect(Collectors.toList());

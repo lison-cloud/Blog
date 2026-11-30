@@ -33,9 +33,10 @@ public final class FakePostCommentRepository
         return super.where(condition).stream().sorted(OLDEST_FIRST).collect(Collectors.toList());
     }
 
+    /** Without case, as MySQL compares pc_u_login */
     @Override
     public List<PostCommentEntity> getByUserLogin(String login) throws PostCommentRepositoryException {
-        return where(c -> c.getUserLogin().equals(login));
+        return where(c -> c.getUserLogin().equalsIgnoreCase(login));
     }
 
     @Override
@@ -46,7 +47,7 @@ public final class FakePostCommentRepository
 
     @Override
     public void updateUserLogin(String oldLogin, String newLogin) throws PostCommentRepositoryException {
-        for (PostCommentEntity comment : where(c -> c.getUserLogin().equals(oldLogin))) {
+        for (PostCommentEntity comment : where(c -> c.getUserLogin().equalsIgnoreCase(oldLogin))) {
             comment.setUserLogin(newLogin);
         }
     }

@@ -10,6 +10,8 @@ import java.util.stream.Collectors;
 import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.UserEntity;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
+import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
 
 /** The {@code user} table in memory */
@@ -27,9 +29,32 @@ public final class FakeUserRepository
         row.setId(id);
     }
 
+    /** Without case, as MySQL compares in the schema's collation (utf8mb4_unicode_ci) */
     @Override
     public Optional<UserEntity> getByEmail(String email) throws UserRepositoryException {
-        return first(u -> u.getEmail().equals(email));
+        return first(u -> u.getEmail().equalsIgnoreCase(email));
+    }
+
+    /** Like the unique keys on u_email and u_login, which compare without case */
+    @Override
+    public long add(UserEntity user) throws RepositoryException {
+        checkEmailAndLoginFree(user);
+        return super.add(user);
+    }
+
+    @Override
+    public void update(UserEntity user) throws RepositoryException {
+        checkEmailAndLoginFree(user);
+        super.update(user);
+    }
+
+    private void checkEmailAndLoginFree(UserEntity user) throws DuplicateKeyException {
+        if (first(u -> u.getId() != user.getId() && u.getEmail().equalsIgnoreCase(user.getEmail())).isPresent()) {
+            throw new DuplicateKeyException("Duplicate entry '" + user.getEmail() + "' for key 'user.u_email'");
+        }
+        if (first(u -> u.getId() != user.getId() && u.getLogin().equalsIgnoreCase(user.getLogin())).isPresent()) {
+            throw new DuplicateKeyException("Duplicate entry '" + user.getLogin() + "' for key 'user.u_login'");
+        }
     }
 
     /** The tables getPage joins; the post and comment tables are set by the FakePostRepository built on this */
@@ -103,9 +128,10 @@ public final class FakeUserRepository
         ROLES.put(FakeUserRoleRepository.USER, "user");
     }
 
+    /** Without case, as MySQL compares */
     @Override
     public Optional<UserEntity> getByLogin(String login) throws UserRepositoryException {
-        return first(u -> u.getLogin().equals(login));
+        return first(u -> u.getLogin().equalsIgnoreCase(login));
     }
 
 }
