@@ -27,7 +27,7 @@ import by.bsuir.blog.mapper.exception.QueryExecutorException;
 
 class EntityManagerImplTest {
 
-    private final Table table = new BookMetadata();
+    private final Table table = BookMetadata.book();
     private final RecordingExecutor executor = new RecordingExecutor();
     private final EntityManagerImpl em = new EntityManagerImpl(this.executor);
     private final CriteriaBuilder cb = this.em.criteriaBuilder();

@@ -157,7 +157,7 @@ class QueryExecutorImplTest {
     }
 
     private <T> TypedQuery<T> select() throws QueryExecutorException {
-        return this.executor.execute(new StatementImpl(SELECT, Arrays.asList("Dune")), new BookMetadata());
+        return this.executor.execute(new StatementImpl(SELECT, Arrays.asList("Dune")), BookMetadata.book());
     }
 
     private Query insert() throws QueryExecutorException {

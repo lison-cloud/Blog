@@ -14,6 +14,7 @@ import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
+import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
@@ -46,7 +47,7 @@ public class PostRepositoryImpl
 
                 try {
                         return Optional.ofNullable(this.entityManager.createQuery(
-                                        cs.select(cs.where(cb.equal(table.getColumn("p_title"), title))))
+                                        cs.select(cs.where(cb.equal(table.getColumn(BlogMetadata.P_TITLE), title))))
                                         .getSingleResult());
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);

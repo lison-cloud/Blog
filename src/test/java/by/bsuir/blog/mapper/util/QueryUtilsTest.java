@@ -10,12 +10,12 @@ class QueryUtilsTest {
 
     @Test
     void testColsListsColumnsSeparatedByCommas() {
-        assertEquals("b_id,b_title,b_pages", QueryUtils.cols(new BookMetadata()));
+        assertEquals("b_id,b_title,b_pages", QueryUtils.cols(BookMetadata.book()));
     }
 
     @Test
     void testValsHasOnePlaceholderPerColumn() {
-        assertEquals("?,?,?", QueryUtils.vals(new BookMetadata()));
+        assertEquals("?,?,?", QueryUtils.vals(BookMetadata.book()));
     }
 
     @Test

@@ -9,6 +9,7 @@ import by.bsuir.blog.mapper.EntityManager;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
+import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.exception.CategoryRepositoryException;
@@ -27,7 +28,7 @@ public class CategoryRepositoryImpl
         CriteriaSelect<Category> cs = cb.createSelect(this.table);
         try {
             return Optional.ofNullable(
-                    this.entityManager.createQuery(cs.select(cs.where(cb.equal(this.table.getColumn("c_slug"), slug))))
+                    this.entityManager.createQuery(cs.select(cs.where(cb.equal(this.table.getColumn(BlogMetadata.C_SLUG), slug))))
                             .getSingleResult());
         } catch (MapperException e) {
             throw new CategoryRepositoryException(e);

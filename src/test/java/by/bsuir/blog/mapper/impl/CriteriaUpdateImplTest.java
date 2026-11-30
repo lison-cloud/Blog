@@ -20,7 +20,7 @@ import by.bsuir.blog.mapper.exception.InvalidQueryException;
 
 class CriteriaUpdateImplTest {
 
-    private final Table table = new BookMetadata();
+    private final Table table = BookMetadata.book();
 
     @Test
     void testCriteriaRejectsNullTable() {

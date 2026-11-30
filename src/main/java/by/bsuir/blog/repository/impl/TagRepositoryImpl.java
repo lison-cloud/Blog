@@ -18,6 +18,7 @@ import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
+import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.exception.TagRepositoryException;
@@ -85,7 +86,7 @@ public class TagRepositoryImpl
         CriteriaSelect<Tag> cs = cb.createSelect(this.table);
         try {
             return Optional.ofNullable(this.entityManager.createQuery(
-                    cs.select(cs.where(cb.equal(this.table.getColumn("t_title"), title)))).getSingleResult());
+                    cs.select(cs.where(cb.equal(this.table.getColumn(BlogMetadata.T_TITLE), title)))).getSingleResult());
         } catch (MapperException e) {
             throw new TagRepositoryException(e);
         }

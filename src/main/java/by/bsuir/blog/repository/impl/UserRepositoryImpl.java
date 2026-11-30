@@ -16,6 +16,7 @@ import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
+import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.exception.UserRepositoryException;
@@ -94,7 +95,7 @@ public class UserRepositoryImpl
                 UserEntity obj = null;
                 try {
                         obj = this.entityManager.createQuery(
-                                        cs.select(cs.where(cb.equal(table.getColumn("u_login"), login))))
+                                        cs.select(cs.where(cb.equal(table.getColumn(BlogMetadata.U_LOGIN), login))))
                                         .getSingleResult();
                 } catch (MapperException e) {
                         throw new UserRepositoryException(e);
@@ -110,7 +111,7 @@ public class UserRepositoryImpl
                 UserEntity obj = null;
                 try {
                         obj = this.entityManager.createQuery(
-                                        cs.select(cs.where(cb.equal(table.getColumn("u_email"), email))))
+                                        cs.select(cs.where(cb.equal(table.getColumn(BlogMetadata.U_EMAIL), email))))
                                         .getSingleResult();
                 } catch (MapperException e) {
                         throw new UserRepositoryException(e);
