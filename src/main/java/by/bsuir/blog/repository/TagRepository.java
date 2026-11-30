@@ -21,8 +21,6 @@ public interface TagRepository
      */
     List<PostTagRow> getByPostIds(Collection<Long> postIds) throws TagRepositoryException;
 
-    long add(String title) throws TagRepositoryException;
-
     /**
      * Every tag with the number of posts linked to it, by title, in one query. With {@code liveAt}, only
      * the posts that are published and dated at or before it are counted, and tags with none are left
@@ -34,8 +32,6 @@ public interface TagRepository
     Optional<Tag> getByTitle(String title) throws TagRepositoryException;
 
     void addPostTag(Object tagId, Object postId) throws TagRepositoryException;
-
-    void removePostTag(Object tagId, Object postId) throws TagRepositoryException;
 
     /** Removes every post_tag link of the post */
     void removePostTagByPostId(Object postId) throws TagRepositoryException;

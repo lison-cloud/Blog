@@ -33,7 +33,7 @@ class RelatedPostActionTest {
     @Test
     void testATagListNamesItsTagForTheHeading() throws Exception {
         PostEntity post = this.blog.post("pools", this.blog.anna);
-        long tagId = this.blog.tags.add("Java");
+        long tagId = this.blog.tags.insert("Java");
         this.blog.tags.addPostTag(tagId, post.getId());
         FakeHttpServletRequest request = FakeHttpServletRequest.get().param("tag", "java");
 

@@ -43,6 +43,12 @@ class TagRepositoryImplIT {
         return tags.stream().map(Tag::getTitle).sorted().collect(Collectors.toList());
     }
 
+    private static Tag tag(String title) {
+        Tag tag = new Tag();
+        tag.setTitle(title);
+        return tag;
+    }
+
     private long id(String title) throws Exception {
         return this.tags.getByTitle(title).get().getId();
     }
@@ -71,12 +77,9 @@ class TagRepositoryImplIT {
     }
 
     @Test
-    void testAddPostTagAndRemovePostTagChangeTheLinks() throws Exception {
+    void testAddPostTagLinksTheTag() throws Exception {
         this.tags.addPostTag(id("SQL"), 1);
         assertEquals(Arrays.asList("Java", "SQL"), titles(this.tags.getByPostId(1)));
-
-        this.tags.removePostTag(id("Java"), 1);
-        assertEquals(Arrays.asList("SQL"), titles(this.tags.getByPostId(1)));
     }
 
     @Test
@@ -156,11 +159,11 @@ class TagRepositoryImplIT {
         entity.setSlug("a-draft");
         entity.setCreatedAt(Timestamp.valueOf("2026-11-01 10:00:00"));
         long draft = new PostRepositoryImpl(this.db.entityManager(), this.db.metadata()).add(entity);
-        long draftOnly = this.tags.add("draftonly");
+        long draftOnly = this.tags.add(tag("draftonly"));
         this.tags.addPostTag(draftOnly, draft);
         long linux = this.tags.getByTitle("linux").get().getId();
         this.tags.addPostTag(linux, draft);
-        long unused = this.tags.add("unused");
+        long unused = this.tags.add(tag("unused"));
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         List<TagCount> visible = this.tags.getWithPostCounts(now);

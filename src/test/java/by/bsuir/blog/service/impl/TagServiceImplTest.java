@@ -2,7 +2,6 @@ package by.bsuir.blog.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,7 +16,7 @@ import by.bsuir.blog.repository.Failing;
 import by.bsuir.blog.repository.FakeTagRepository;
 import by.bsuir.blog.repository.FakeTransactions;
 import by.bsuir.blog.repository.TagRepository;
-import by.bsuir.blog.service.exception.TagServiceException;
+import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -37,27 +36,8 @@ class TagServiceImplTest {
     }
 
     @Test
-    void testSaveByTitleCreatesTagWithItsId() throws Exception {
-        Tag tag = this.service.save("java").get();
-
-        assertNotEquals(0, tag.getId());
-        assertEquals("java", tag.getTitle());
-        assertEquals("java", this.tags.find(tag.getId()).get().getTitle());
-    }
-
-    @Test
-    void testSaveStoresTag() throws Exception {
-        Tag tag = new Tag();
-        tag.setTitle("jdbc");
-
-        this.service.save(tag);
-
-        assertEquals(Arrays.asList("jdbc"), titles(this.service.getAll()));
-    }
-
-    @Test
     void testGetByTitleFindsTagOrGivesEmpty() throws Exception {
-        long id = this.service.save("java").get().getId();
+        long id = this.tags.insert("java");
 
         assertEquals(id, this.service.getByTitle("java").get().getId());
         // MySQL compares titles without case
@@ -65,72 +45,52 @@ class TagServiceImplTest {
         assertFalse(this.service.getByTitle("cobol").isPresent());
     }
 
-    @Test
-    void testAddPostTagLinksExistingTagsAndCreatesMissingOnes() throws Exception {
-        long java = this.service.save("java").get().getId();
+    // linking the tags of a post, which PostServiceImpl does inside its own transaction
 
-        List<Tag> linked = this.service.addPostTag(POST_ID, Arrays.asList("java", "jdbc"));
+    @Test
+    void testLinkTagsLinksExistingTagsAndCreatesMissingOnes() throws Exception {
+        long java = this.tags.insert("java");
+
+        List<Tag> linked = TagServiceImpl.linkTags(this.tags, POST_ID, Arrays.asList("java", "jdbc"));
 
         assertEquals(Arrays.asList("java", "jdbc"), titles(linked));
         assertEquals(java, linked.get(0).getId());
-        assertEquals(2, this.service.getAll().size());
+        assertEquals(2, this.tags.rows().size());
         assertTrue(this.tags.isLinked(java, POST_ID));
         assertTrue(this.tags.isLinked(linked.get(1).getId(), POST_ID));
-        assertEquals(1, this.transactions.calls());
     }
 
     @Test
-    void testAddPostTagSkipsBlankTitlesAndLinksATagOnce() throws Exception {
-        List<Tag> linked = this.service.addPostTag(POST_ID, Arrays.asList("", "java", " ", "java", " jdbc "));
+    void testValidTitlesSkipBlankTitlesAndATagIsLinkedOnce() throws Exception {
+        List<String> titles = TagServiceImpl.validTitles(Arrays.asList("", "java", " ", "Java", " jdbc "));
 
+        List<Tag> linked = TagServiceImpl.linkTags(this.tags, POST_ID, titles);
+
+        assertEquals(Arrays.asList("java", "Java", "jdbc"), titles);
         assertEquals(Arrays.asList("java", "jdbc"), titles(linked));
-        assertEquals(Arrays.asList("java", "jdbc"), titles(this.service.getPostTag(POST_ID)));
+        assertEquals(Arrays.asList("java", "jdbc"), titles(this.tags.getByPostId(POST_ID)));
     }
 
     @Test
-    void testAddPostTagRejectsTooLongTitleBeforeWritingAnything() {
-        StringBuilder title = new StringBuilder();
-        for (int i = 0; i < 101; i++) {
-            title.append('x');
-        }
+    void testValidTitlesRejectATooLongTitleAndNoList() {
+        String title = new String(new char[101]).replace('\0', 'x');
 
-        assertThrows(ValidationException.class,
-                () -> this.service.addPostTag(POST_ID, Arrays.asList("java", title.toString())));
-        assertTrue(this.tags.rows().isEmpty());
+        assertThrows(ValidationException.class, () -> TagServiceImpl.validTitles(Arrays.asList("java", title)));
+        assertThrows(ValidationException.class, () -> TagServiceImpl.validTitles(null));
     }
 
     @Test
-    void testAddPostTagReportsAFailedLinkInsteadOfSkippingIt() {
+    void testLinkTagsReportsAFailedLinkInsteadOfSkippingIt() {
         // review C4: the failure used to be swallowed, leaving the post with some tags missing
-        TagService failing = new TagServiceImpl(Failing.on(TagRepository.class, this.tags, "addPostTag", 2),
-                this.transactions);
+        TagRepository failing = Failing.on(TagRepository.class, this.tags, "addPostTag", 2);
 
-        assertThrows(TagServiceException.class, () -> failing.addPostTag(POST_ID, Arrays.asList("java", "jdbc")));
-    }
-
-    @Test
-    void testPostTagsAreTheLinkedOnes() throws Exception {
-        this.service.addPostTag(POST_ID, Arrays.asList("java", "jdbc"));
-        this.service.addPostTag(POST_ID + 1, Arrays.asList("life"));
-
-        assertEquals(Arrays.asList("java", "jdbc"), titles(this.service.getPostTag(POST_ID)));
-        assertEquals(Arrays.asList("life"), titles(this.service.getPostTag(POST_ID + 1)));
-        assertTrue(this.service.getPostTag(POST_ID + 2).isEmpty());
-    }
-
-    @Test
-    void testUpdateRenamesTag() throws Exception {
-        Tag tag = this.service.save("jva").get();
-        tag.setTitle("java");
-
-        this.service.update(tag);
-
-        assertEquals("java", this.tags.find(tag.getId()).get().getTitle());
+        assertThrows(RepositoryException.class,
+                () -> TagServiceImpl.linkTags(failing, POST_ID, Arrays.asList("java", "jdbc")));
     }
 
     @Test
     void testDeleteRemovesTheTagsLinksFirst() throws Exception {
-        List<Tag> linked = this.service.addPostTag(POST_ID, Arrays.asList("java", "jdbc"));
+        List<Tag> linked = TagServiceImpl.linkTags(this.tags, POST_ID, Arrays.asList("java", "jdbc"));
         long java = linked.get(0).getId();
 
         this.service.delete(java);
@@ -138,54 +98,34 @@ class TagServiceImplTest {
         assertFalse(this.tags.find(java).isPresent());
         assertFalse(this.tags.isLinked(java, POST_ID));
         assertTrue(this.tags.isLinked(linked.get(1).getId(), POST_ID));
+        assertEquals(1, this.transactions.calls());
     }
 
     @Test
     void testDeleteRemovesUnusedTag() throws Exception {
-        long kept = this.service.save("java").get().getId();
-        long deleted = this.service.save("cobol").get().getId();
+        long kept = this.tags.insert("java");
+        long deleted = this.tags.insert("cobol");
 
         this.service.delete(deleted);
 
-        assertEquals(Arrays.asList("java"), titles(this.service.getAll()));
+        assertEquals(Arrays.asList("java"), titles(this.tags.rows()));
         assertTrue(this.tags.find(kept).isPresent());
     }
 
     @Test
     void testRejectsInvalidInput() {
-        assertThrows(ValidationException.class, () -> this.service.save((Tag) null));
-        assertThrows(ValidationException.class, () -> this.service.save(""));
-        assertThrows(ValidationException.class, () -> this.service.save((String) null));
         assertThrows(ValidationException.class, () -> this.service.getByTitle(""));
-        assertThrows(ValidationException.class, () -> this.service.getPostTag(0));
-        assertThrows(ValidationException.class, () -> this.service.addPostTag(0, Arrays.asList("java")));
-        assertThrows(ValidationException.class, () -> this.service.addPostTag(POST_ID, null));
+        assertThrows(ValidationException.class, () -> this.service.get(0));
         assertThrows(ValidationException.class, () -> this.service.delete(0));
         assertTrue(this.tags.rows().isEmpty());
-    }
-
-    @Test
-    void testTakenTitleIsAValidationError() throws Exception {
-        Tag kotlin = this.service.save("kotlin").get();
-        Tag same = new Tag();
-        same.setTitle("Kotlin");
-        Tag renamed = new Tag();
-        renamed.setId(this.service.save("scala").get().getId());
-        renamed.setTitle("KOTLIN");
-
-        assertThrows(ValidationException.class, () -> this.service.save("kotlin"));
-        assertThrows(ValidationException.class, () -> this.service.save(same));
-        assertThrows(ValidationException.class, () -> this.service.update(renamed));
-        assertEquals(Arrays.asList("kotlin", "scala"), titles(this.service.getAll()));
-        assertEquals(kotlin.getId(), this.service.getByTitle("KOTLIN").get().getId());
     }
 
     // administration (U9)
 
     @Test
     void testRenameChangesTheTitleAndRefusesATakenOne() throws Exception {
-        long java = this.tags.add("java");
-        this.tags.add("jvm");
+        long java = this.tags.insert("java");
+        this.tags.insert("jvm");
 
         assertTrue(this.service.rename(java, "  Java 8 "));
         assertEquals("Java 8", this.tags.find(java).get().getTitle());
@@ -198,8 +138,8 @@ class TagServiceImplTest {
 
     @Test
     void testMergeLinksThePostsOnceAndDeletesTheMergedTag() throws Exception {
-        long java = this.tags.add("java");
-        long jvm = this.tags.add("JVM");
+        long java = this.tags.insert("java");
+        long jvm = this.tags.insert("JVM");
         this.tags.addPostTag(java, 1);
         this.tags.addPostTag(jvm, 1);
         this.tags.addPostTag(jvm, 2);
@@ -215,7 +155,7 @@ class TagServiceImplTest {
 
     @Test
     void testMergeOfUnknownOrEqualTags() throws Exception {
-        long java = this.tags.add("java");
+        long java = this.tags.insert("java");
 
         assertFalse(this.service.merge(java, 999));
         assertFalse(this.service.merge(999, java));

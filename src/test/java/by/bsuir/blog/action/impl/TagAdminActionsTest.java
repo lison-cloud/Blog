@@ -35,8 +35,8 @@ class TagAdminActionsTest {
     TagAdminActionsTest() throws Exception {
         this.post = this.blog.post("pools", this.blog.anna).getId();
         long draft = this.blog.draft("secret", this.blog.anna).getId();
-        this.java = this.blog.tags.add("java");
-        this.jvm = this.blog.tags.add("jvm");
+        this.java = this.blog.tags.insert("java");
+        this.jvm = this.blog.tags.insert("jvm");
         this.blog.tags.addPostTag(this.java, this.post);
         this.blog.tags.addPostTag(this.java, draft);
         this.blog.tags.addPostTag(this.jvm, this.post);

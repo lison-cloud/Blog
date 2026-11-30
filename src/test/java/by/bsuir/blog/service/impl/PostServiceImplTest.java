@@ -89,7 +89,7 @@ class PostServiceImplTest {
         this.posts.insert(post);
         for (String title : tagTitles) {
             long tagId = this.tags.getByTitle(title).isPresent() ? this.tags.getByTitle(title).get().getId()
-                    : this.tags.add(title);
+                    : this.tags.insert(title);
             this.tags.addPostTag(tagId, post.getId());
         }
         return post;
@@ -125,7 +125,7 @@ class PostServiceImplTest {
 
     @Test
     void testSaveStoresPublishedPostWithAuthorCategoryAndTags() throws Exception {
-        long existingTag = this.tags.add("java");
+        long existingTag = this.tags.insert("java");
         Post post = new Post();
         post.setUserLogin("anna");
         post.setTitle("Connection pools");

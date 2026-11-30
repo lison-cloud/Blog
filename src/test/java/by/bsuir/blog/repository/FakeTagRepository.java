@@ -99,14 +99,11 @@ public final class FakeTagRepository
         return where(t -> isLinked(t.getId(), post));
     }
 
-    @Override
-    public long add(String title) throws TagRepositoryException {
+    /** Stores a tag with this title, as a test's starting data, and returns its id */
+    public long insert(String title) throws RepositoryException {
         Tag tag = new Tag();
         tag.setTitle(title);
-        if (getByTitle(title).isPresent()) {
-            throw new TagRepositoryException("Duplicate entry '" + title + "' for key 'tag.t_title'");
-        }
-        return idOf(insert(tag));
+        return add(tag);
     }
 
     /** Like the unique key on t_title, which compares without case */
@@ -140,11 +137,6 @@ public final class FakeTagRepository
         if (!this.postTags.add(row)) {
             throw new TagRepositoryException("Duplicate entry " + row + " for key post_tag.PRIMARY");
         }
-    }
-
-    @Override
-    public void removePostTag(Object tagId, Object postId) throws TagRepositoryException {
-        this.postTags.remove(Arrays.asList(((Number) tagId).longValue(), ((Number) postId).longValue()));
     }
 
     @Override
