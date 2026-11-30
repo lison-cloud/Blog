@@ -16,10 +16,6 @@ public interface CategoryService {
 
     Optional<Category> getBySlug(String slug) throws ValidationException, CategoryServiceException;
 
-    void save(Category category) throws ValidationException, CategoryServiceException;
-
-    void update(Category category) throws ValidationException, CategoryServiceException;
-
     /**
      * Deletes the category.
      *

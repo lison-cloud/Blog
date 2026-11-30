@@ -37,15 +37,6 @@ class CategoryServiceImplTest {
     }
 
     @Test
-    void testSaveStoresCategoryAndGetAllListsIt() throws Exception {
-        this.service.save(category("Java", "java"));
-        this.service.save(category("Life", "life"));
-
-        assertEquals(Arrays.asList("java", "life"),
-                this.service.getAll().stream().map(Category::getSlug).collect(Collectors.toList()));
-    }
-
-    @Test
     void testGetByIdFindsCategoryOrGivesEmpty() throws Exception {
         Category java = this.categories.insert(category("Java", "java"));
 
@@ -64,17 +55,6 @@ class CategoryServiceImplTest {
     }
 
     @Test
-    void testUpdateChangesCategory() throws Exception {
-        Category java = this.categories.insert(category("Jva", "java"));
-        Category renamed = category("Java", "java");
-        renamed.setId(java.getId());
-
-        this.service.update(renamed);
-
-        assertEquals("Java", this.service.get(java.getId()).get().getTitle());
-    }
-
-    @Test
     void testDeleteRemovesUnusedCategory() throws Exception {
         Category kept = this.categories.insert(category("Java", "java"));
         Category deleted = this.categories.insert(category("Cobol", "cobol"));
@@ -87,27 +67,11 @@ class CategoryServiceImplTest {
 
     @Test
     void testRejectsInvalidInput() {
-        assertThrows(ValidationException.class, () -> this.service.save(null));
-        assertThrows(ValidationException.class, () -> this.service.update(null));
         assertThrows(ValidationException.class, () -> this.service.get(0));
         assertThrows(ValidationException.class, () -> this.service.getBySlug(""));
         assertThrows(ValidationException.class, () -> this.service.getBySlug(null));
         assertThrows(ValidationException.class, () -> this.service.delete(-1));
         assertTrue(this.categories.rows().isEmpty());
-    }
-
-    @Test
-    void testTakenSlugIsAValidationError() throws Exception {
-        this.service.save(category("Java", "java"));
-        Category life = category("Life", "life");
-        this.service.save(life);
-        Category renamed = category("Life", "JAVA");
-        renamed.setId(life.getId());
-
-        assertThrows(ValidationException.class, () -> this.service.save(category("Java again", "java")));
-        assertThrows(ValidationException.class, () -> this.service.update(renamed));
-        assertEquals(Arrays.asList("java", "life"),
-                this.service.getAll().stream().map(Category::getSlug).collect(Collectors.toList()));
     }
 
     @Test
@@ -118,13 +82,11 @@ class CategoryServiceImplTest {
         assertEquals(1, this.service.getAll().size());
         assertEquals(1, this.categories.getAllQueries, "the second call comes from the cache");
 
-        this.service.save(category("Life", "life"));
+        Category life = this.service.create("Life");
         assertEquals(2, this.service.getAll().size());
         assertEquals(2, this.categories.getAllQueries);
 
-        Category life = this.service.getBySlug("life").get();
-        life.setTitle("Living");
-        this.service.update(life);
+        this.service.rename(life.getId(), "Living");
         assertEquals("Living", this.service.getAll().get(1).getTitle());
 
         this.service.delete(life.getId());

@@ -82,36 +82,6 @@ public class CategoryServiceImpl
         this.version.incrementAndGet();
     }
 
-    /** @throws ValidationException also if another category has the slug */
-    @Override
-    public void save(Category category) throws ValidationException, CategoryServiceException {
-        ValidationUtil.isPresented(category);
-        try {
-            category.setId(this.categoryRepository.add(category));
-        } catch (DuplicateKeyException e) {
-            throw new ValidationException("category slug is taken", e);
-        } catch (RepositoryException e) {
-            throw new CategoryServiceException(e);
-        } finally {
-            this.invalidate();
-        }
-    }
-
-    /** @throws ValidationException also if another category has the slug */
-    @Override
-    public void update(Category category) throws ValidationException, CategoryServiceException {
-        ValidationUtil.isPresented(category);
-        try {
-            this.categoryRepository.update(category);
-        } catch (DuplicateKeyException e) {
-            throw new ValidationException("category slug is taken", e);
-        } catch (RepositoryException e) {
-            throw new CategoryServiceException(e);
-        } finally {
-            this.invalidate();
-        }
-    }
-
     @Override
     public void delete(long categoryId) throws ValidationException, CategoryServiceException {
         ValidationUtil.isZeroOrLess(categoryId);
