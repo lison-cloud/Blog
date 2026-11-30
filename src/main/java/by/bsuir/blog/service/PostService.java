@@ -17,6 +17,21 @@ public interface PostService {
      */
     Optional<Page<Post>> getLatestPost(int page) throws PostServiceException;
 
+    /**
+     * Page {@code page} of the feed: the published posts as {@link #getLatestPost} lists them, but the
+     * pinned ones first. Every post is counted and paged once, so the pinned posts open page 1 (they
+     * spill onto page 2 only if there are more than a page of them) and the others follow, newest
+     * first. A pinned draft or scheduled post is not listed until the public may see it.
+     */
+    Optional<Page<Post>> getFeed(int page) throws PostServiceException;
+
+    /**
+     * Pins the post with this id to the top of the feed, or unpins it; nothing else of it changes.
+     *
+     * @return false if there is no such post
+     */
+    boolean setPinned(long postId, boolean pinned) throws ValidationException, PostServiceException;
+
     /** Page {@code page} of the published posts with this tag (by title); empty if there is no such page */
     Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException;
 

@@ -17,6 +17,7 @@ public final class PostFilter {
     private String tagTitle;
     private String text;
     private long relatedTo;
+    private boolean pinnedFirst;
 
     private PostFilter(Timestamp liveAt) {
         this.liveAt = liveAt;
@@ -31,6 +32,7 @@ public final class PostFilter {
         copy.tagTitle = this.tagTitle;
         copy.text = this.text;
         copy.relatedTo = this.relatedTo;
+        copy.pinnedFirst = this.pinnedFirst;
         return copy;
     }
 
@@ -100,6 +102,17 @@ public final class PostFilter {
         return filter;
     }
 
+    /**
+     * The same posts, the pinned ones first (then newest first, as always): the feed's order. Every
+     * post is still counted and paged once, so the pinned posts fill the start of page 1 (and go on
+     * to page 2 only if there are more than a page of them), and the other posts follow them.
+     */
+    public PostFilter pinnedFirst() {
+        PostFilter filter = copy();
+        filter.pinnedFirst = true;
+        return filter;
+    }
+
     /** The time at which the posts must be visible to the public; null for posts in any state */
     public Timestamp getLiveAt() {
         return liveAt;
@@ -128,6 +141,11 @@ public final class PostFilter {
     /** Null for any text */
     public String getText() {
         return text;
+    }
+
+    /** Whether the pinned posts come first */
+    public boolean isPinnedFirst() {
+        return pinnedFirst;
     }
 
     /** The post whose related posts are wanted; 0 for any post */

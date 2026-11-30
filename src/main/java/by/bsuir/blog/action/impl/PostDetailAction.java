@@ -14,6 +14,7 @@ import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.view.Notice;
 
 /**
  * Shows a post with its comments and the posts related to it (same category or a shared tag). A post
@@ -50,6 +51,8 @@ public class PostDetailAction
             return Action.notFound(response);
 
         request.setAttribute("post", post.get());
+        // after pinning or unpinning (PinPostAction)
+        Notice.take(request);
         try {
             // only posts the public sees, also under a draft its author is reading
             request.setAttribute(RELATED_POSTS, this.postService.getRelated(post.get().getId()));

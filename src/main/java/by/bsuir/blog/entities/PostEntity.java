@@ -15,6 +15,8 @@ public class PostEntity
     private String content;
 
     private boolean published;
+    /** Pinned by an admin to the top of the feed (while the post is visible) */
+    private boolean pinned;
     private Timestamp publishedAt;
     private Timestamp createdAt;
     private Timestamp updatedAt;
@@ -66,6 +68,14 @@ public class PostEntity
         this.published = published;
     }
 
+    public boolean isPinned() {
+        return pinned;
+    }
+
+    public void setPinned(boolean pinned) {
+        this.pinned = pinned;
+    }
+
     public Timestamp getPublishedAt() {
         return publishedAt;
     }
@@ -109,7 +119,7 @@ public class PostEntity
     @Override
     public String toString() {
         return "PostEntity [categoryId=" + categoryId + ", content=" + content + ", createdAt=" + createdAt + ", id="
-                + id + ", isPublished=" + published + ", publishedAt=" + publishedAt + ", slug=" + slug + ", title="
+                + id + ", isPublished=" + published + ", pinned=" + pinned + ", publishedAt=" + publishedAt + ", slug=" + slug + ", title="
                 + title + ", updatedAt=" + updatedAt + ", userId=" + userId + "]";
     }
 

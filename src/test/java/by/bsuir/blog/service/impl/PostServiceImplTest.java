@@ -921,4 +921,64 @@ class PostServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.getRelated(0));
     }
 
+
+    @Test
+    void testTheFeedListsPinnedVisiblePostsFirstAndCountsEveryPostOnce() throws Exception {
+        seedMany(12);
+        this.posts.getBySlug("p2").get().setPinned(true);
+        this.posts.getBySlug("p5").get().setPinned(true);
+        // pinned but hidden: a draft
+        this.posts.getBySlug("draft").get().setPinned(true);
+
+        Page<Post> first = this.service.getFeed(1).get();
+        Page<Post> second = this.service.getFeed(2).get();
+
+        assertEquals(Arrays.asList("p5", "p2", "p12", "p11", "p10", "p9", "p8", "p7", "p6", "p4"),
+                slugs(first.getItems()));
+        assertTrue(first.getItems().get(0).isPinned());
+        assertFalse(first.getItems().get(2).isPinned());
+        assertEquals(Arrays.asList("p3", "p1"), slugs(second.getItems()));
+        assertEquals(12, first.getTotal());
+        // the other lists keep their order
+        assertEquals("p12", items(this.service.getLatestPost(1)).get(0).getSlug());
+        assertEquals("p12", items(this.service.getTagPost("java", 1)).get(0).getSlug());
+    }
+
+    @Test
+    void testAPinnedScheduledPostJoinsTheTopOfTheFeedAtItsDate() throws Exception {
+        seedScheduled();
+        this.posts.getBySlug("later").get().setPinned(true);
+
+        assertEquals("newest", items(this.service.getFeed(1)).get(0).getSlug());
+        assertEquals("later", items(serviceAt("2026-07-01T09:00:00Z").getFeed(1)).get(0).getSlug());
+    }
+
+    @Test
+    void testSetPinnedChangesOnlyTheFlagAndSaysWhetherThePostExists() throws Exception {
+        PostEntity post = post("p", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-01 10:00:00", "java");
+
+        assertTrue(this.service.setPinned(post.getId(), true));
+        assertTrue(this.posts.getBySlug("p").get().isPinned());
+        assertTrue(this.service.getBySlug("p").get().isPinned());
+        assertTrue(this.service.setPinned(post.getId(), false));
+        assertFalse(this.posts.getBySlug("p").get().isPinned());
+        assertEquals(2, this.posts.pinnedUpdates);
+
+        assertFalse(this.service.setPinned(999, true));
+        assertEquals(2, this.posts.pinnedUpdates);
+        assertThrows(ValidationException.class, () -> this.service.setPinned(0, true));
+    }
+
+    @Test
+    void testUpdatingAPostKeepsItsPin() throws Exception {
+        PostEntity stored = post("p", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-01 10:00:00", "java");
+        stored.setPinned(true);
+        Post post = this.service.getBySlug("p").get();
+        post.setTitle("Another title");
+
+        this.service.update(post);
+
+        assertTrue(this.posts.getBySlug("p").get().isPinned());
+    }
+
 }

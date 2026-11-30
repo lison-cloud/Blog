@@ -13,7 +13,10 @@ import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 
-/** The feed: a page of the published posts, newest first; a page that does not exist is 404 */
+/**
+ * The feed: a page of the published posts, the pinned ones first, then newest first; a page that does
+ * not exist is 404
+ */
 public class DefaultAction
         implements Action {
 
@@ -27,7 +30,7 @@ public class DefaultAction
     public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         Optional<Page<Post>> page;
         try {
-            page = this.postService.getLatestPost(Action.pageParameter(request));
+            page = this.postService.getFeed(Action.pageParameter(request));
         } catch (PostServiceException e) {
             throw new ActionException("Can't get posts", e);
         }
@@ -35,6 +38,8 @@ public class DefaultAction
             return Action.notFound(response);
         }
         PostList.show(request, page.get());
+        // the pinned posts come first here, and their cards say so
+        request.setAttribute(PostList.PINNED_FIRST, Boolean.TRUE);
         return ActionResult.forward("/WEB-INF/pages/main.jsp");
     }
 

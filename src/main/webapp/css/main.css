@@ -535,6 +535,12 @@ main:focus {
     font-family: var(--ui-font);
 }
 
+/* "Pin" and "Unpin": buttons that look like the links beside them */
+.post-manage .link-button {
+    padding: 0;
+    font-size: inherit;
+}
+
 .post-manage-link[aria-current] {
     font-weight: 600;
 }

@@ -35,6 +35,7 @@ import by.bsuir.blog.action.impl.EditPostAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
 import by.bsuir.blog.action.impl.MergeTagAction;
+import by.bsuir.blog.action.impl.PinPostAction;
 import by.bsuir.blog.action.impl.PostDetailAction;
 import by.bsuir.blog.action.impl.RelatedPostAction;
 import by.bsuir.blog.action.impl.RssAction;
@@ -189,6 +190,9 @@ public final class CompositionRoot {
         register(actions, "renametag", post(ADMIN), new RenameTagAction(tagService));
         register(actions, "deletetag", post(ADMIN), new DeleteTagAction(tagService));
         register(actions, "mergetag", post(ADMIN), new MergeTagAction(tagService));
+        // pinning a post to the top of the feed
+        register(actions, "pinpost", post(ADMIN), new PinPostAction(postService, true));
+        register(actions, "unpinpost", post(ADMIN), new PinPostAction(postService, false));
         register(actions, "resetpassword", post(ADMIN),
                 new ResetPasswordAction(userService, new PasswordGenerator(new SecureRandom())));
 

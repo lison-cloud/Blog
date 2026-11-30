@@ -2,6 +2,7 @@
      relatedPosts; comment_failure, failure_message and commentText after a refused comment. The
      post's title is the page's <h1>. --%>
 <template:base htmlTitle="${post.title}">
+    <%@ include file="/WEB-INF/fragment/notice.jspf" %>
     <article class="post card post-full">
         <div class="meta-info">
             <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${post.userLogin}' /></c:url>" class="user-login-link"><c:out value="${post.userLogin}" /></a>
@@ -17,6 +18,9 @@
             <%-- published with a later date: listed only for its author and admins until then --%>
             <c:if test="${post.scheduled}">
                 <span class="post-draft post-scheduled"><fmt:message key="blog.scheduled" /></span>
+            </c:if>
+            <c:if test="${post.pinned}">
+                <span class="post-draft post-pinned"><fmt:message key="blog.pinned" /></span>
             </c:if>
         </div>
         <h1 class="post-title"><c:out value="${post.title}" /></h1>
@@ -34,6 +38,24 @@
                 </c:if>
                 <fmt:message key="blog.a11y.deletepost" var="deleteLabel"><fmt:param value="${post.title}" /></fmt:message>
                 <a href="<c:url value=''><c:param name='action' value='deletePost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key="blog.delete" /></a>
+                <%-- admins pin a post to the top of the feed, or unpin it (PinPostAction) --%>
+                <c:if test="${account.admin}">
+                    <c:set var="pinAction" value="${post.pinned ? 'unpinPost' : 'pinPost'}" />
+                    <form class="inline-form" action="<c:url value=''><c:param name='action' value='${pinAction}' /></c:url>" method="post">
+                        <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                        <input type="hidden" name="postId" value="<c:out value='${post.id}' />">
+                        <c:choose>
+                            <c:when test="${post.pinned}">
+                                <fmt:message key="blog.a11y.unpinpost" var="pinLabel"><fmt:param value="${post.title}" /></fmt:message>
+                                <button type="submit" class="link-button post-manage-link" aria-label="<c:out value='${pinLabel}' />"><fmt:message key="blog.unpin" /></button>
+                            </c:when>
+                            <c:otherwise>
+                                <fmt:message key="blog.a11y.pinpost" var="pinLabel"><fmt:param value="${post.title}" /></fmt:message>
+                                <button type="submit" class="link-button post-manage-link" aria-label="<c:out value='${pinLabel}' />"><fmt:message key="blog.pin" /></button>
+                            </c:otherwise>
+                        </c:choose>
+                    </form>
+                </c:if>
             </div>
         </c:if>
         <div class="post-content-footer">

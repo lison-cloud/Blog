@@ -1,6 +1,7 @@
 package by.bsuir.blog.repository.impl;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -100,8 +101,18 @@ public class PostRepositoryImpl
                 try {
                         return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + FROM + where
                                         // drafts have no publication date; the id keeps pages apart when dates are equal
-                                        + " ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC"
+                                        + " ORDER BY " + (filter.isPinnedFirst() ? "p_pinned DESC, " : "")
+                                        + "COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC"
                                         + " LIMIT ? OFFSET ?;", values, this.rowTable).getResultList();
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        @Override
+        public void updatePinned(PostEntity post) throws PostRepositoryException {
+                try {
+                        this.entityManager.update(this.table, post, Collections.singleton(BlogMetadata.P_PINNED));
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }

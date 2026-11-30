@@ -1,6 +1,7 @@
 package by.bsuir.blog.action.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
@@ -79,4 +80,25 @@ class DefaultActionTest {
         assertEquals(7, Action.pageParameter(feed("7").proxy()));
         assertEquals(0, Action.pageParameter(feed("0").proxy()));
     }
+
+    @Test
+    void testTheFeedListsThePinnedPostsFirstAndMarksThem() throws Exception {
+        this.blog.posts.getBySlug("p3").get().setPinned(true);
+        // a pinned draft stays hidden
+        this.blog.posts.getBySlug("secret").get().setPinned(true);
+        FakeHttpServletRequest request = feed(null);
+
+        this.action.execute(request.proxy(), this.response.proxy());
+
+        List<String> first = slugs(request);
+        assertEquals("p3", first.get(0));
+        assertEquals("p12", first.get(1));
+        assertFalse(first.contains("secret"));
+        assertEquals(Boolean.TRUE, request.attribute("pinnedFirst"));
+        // every post once: the second page goes on where the first stopped, without p3
+        FakeHttpServletRequest second = feed("2");
+        this.action.execute(second.proxy(), this.response.proxy());
+        assertEquals(java.util.Arrays.asList("p2", "p1"), slugs(second));
+    }
+
 }

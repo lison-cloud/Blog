@@ -1,6 +1,7 @@
 package by.bsuir.blog.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -271,6 +272,8 @@ class PostServiceImplIT {
         assertEquals(4, this.db.statements());
         assertEquals(3, service.getTagPost("Java", 3).get().getItems().size());
         assertEquals(4, this.db.statements());
+        assertEquals(10, service.getFeed(1).get().getItems().size());
+        assertEquals(4, this.db.statements());
         assertEquals(10, service.getUserPost("writer", 1).get().getItems().size());
         assertEquals(4, this.db.statements());
         assertEquals(3, service.getPublishedUserPost("writer", 3).get().getItems().size());
@@ -332,6 +335,50 @@ class PostServiceImplIT {
         assertEquals("design", related.get(0).getCategory().getSlug());
         // Kotlin is on no other post, so only the seed's post in admin
         assertEquals(Arrays.asList("597959"), slugs(service.getRelated(unrelated.getId())));
+    }
+
+
+    @Test
+    void testTheFeedListsPinnedVisiblePostsFirstOnMySql() throws Exception {
+        // the seed's posts, newest first: 4 (596679), 3 (597959), 2 (599503), 1
+        Post draft = post("pinned-draft");
+        draft.setPublished(false);
+        service().save(draft);
+        Post scheduled = post("pinned-scheduled");
+        scheduled.setPublishedAt(tomorrow());
+        service().save(scheduled);
+        PostService service = service();
+        assertTrue(service.setPinned(2, true));
+        assertTrue(service.setPinned(draft.getId(), true));
+        assertTrue(service.setPinned(scheduled.getId(), true));
+        assertFalse(service.setPinned(999, true));
+
+        List<Post> feed = service.getFeed(1).get().getItems();
+
+        assertEquals(Arrays.asList("599503", "596679", "597959"), slugs(feed).subList(0, 3));
+        assertEquals(4, feed.size());
+        assertTrue(feed.get(0).isPinned());
+        assertEquals(4, service.getFeed(1).get().getTotal());
+        // the latest posts (and the RSS feed) stay in date order
+        assertEquals("596679", service.getLatestPost(1).get().getItems().get(0).getSlug());
+    }
+
+    @Test
+    void testPinningWritesOnlyTheFlagAndAnEditKeepsIt() throws Exception {
+        PostService service = service();
+        Post post = service.getBySlug("599503").get();
+        assertTrue(service.setPinned(post.getId(), true));
+        // an edit loaded before the pin and saved after it keeps the pin: update loads the row again
+        post.setTitle("C# and .NET reading list");
+
+        service.update(post);
+
+        Post stored = service.getBySlug("599503").get();
+        assertTrue(stored.isPinned());
+        assertEquals("C# and .NET reading list", stored.getTitle());
+        assertTrue(service.setPinned(post.getId(), false));
+        assertFalse(service.getBySlug("599503").get().isPinned());
+        assertEquals("C# and .NET reading list", service.getBySlug("599503").get().getTitle());
     }
 
 }

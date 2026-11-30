@@ -27,6 +27,10 @@
                     <c:if test="${post.scheduled}">
                         <span class="post-draft post-scheduled"><fmt:message key="blog.scheduled" /></span>
                     </c:if>
+                    <%-- in the feed (pinnedFirst), which lists the pinned posts first --%>
+                    <c:if test="${pinnedFirst and post.pinned}">
+                        <span class="post-draft post-pinned"><fmt:message key="blog.pinned" /></span>
+                    </c:if>
                     <%-- read for the whole page in one query (PostService); the form follows the number --%>
                     <span class="post-comment-count"><fmt:message key="${blog:plural('blog.commentcount', post.commentCount, pageLang)}"><fmt:param value="${post.commentCount}" /></fmt:message></span>
                 </div>

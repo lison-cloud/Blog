@@ -26,7 +26,8 @@ public interface PostRepository
     /**
      * One page of the posts that pass the filter, each with its author's login and its category, in
      * one query: newest first by publication date (a draft by its creation date), then by id, so that
-     * consecutive pages neither repeat nor skip a post. The content is cut to the first
+     * consecutive pages neither repeat nor skip a post; with {@link PostFilter#pinnedFirst()} the
+     * pinned posts before the others. The content is cut to the first
      * {@link #LIST_CONTENT_LENGTH} characters, enough for an excerpt.
      *
      * @param offset
@@ -35,6 +36,12 @@ public interface PostRepository
      *            how many to return at most, 1 or more
      */
     List<PostRow> getPage(PostFilter filter, long offset, int limit) throws PostRepositoryException;
+
+    /**
+     * Writes the pinned flag of {@code post} to the row with its id; its other columns keep their
+     * values (an edit of the post running at the same time is not overwritten)
+     */
+    void updatePinned(PostEntity post) throws PostRepositoryException;
 
     /** How many posts pass the filter */
     long count(PostFilter filter) throws PostRepositoryException;

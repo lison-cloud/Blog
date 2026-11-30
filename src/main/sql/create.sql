@@ -87,6 +87,8 @@ CREATE TABLE post (
     p_createdAt DATETIME NOT NULL,
     p_updatedAt DATETIME NULL DEFAULT NULL,
     p_publishedAt DATETIME NULL DEFAULT NULL,
+    -- pinned by an admin: the feed lists the pinned posts the public sees before all others
+    p_pinned BOOLEAN NOT NULL DEFAULT 0,
     FOREIGN KEY (p_u_id) REFERENCES user (u_id) 
     ON DELETE NO ACTION
     ON UPDATE NO ACTION,

@@ -376,6 +376,7 @@ public class PostServiceImpl
 
         post.setPublished(entity.isPublished());
         post.setScheduled(isScheduled(entity.isPublished(), entity.getPublishedAt(), now()));
+        post.setPinned(entity.isPinned());
         post.setPublishedAt(entity.getPublishedAt());
         post.setUpdatedAt(entity.getUpdatedAt());
         post.setCreatedAt(entity.getCreatedAt());
@@ -421,6 +422,28 @@ public class PostServiceImpl
     @Override
     public Optional<Page<Post>> getLatestPost(int page) throws PostServiceException {
         return this.page(PostFilter.published(now()), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> getFeed(int page) throws PostServiceException {
+        return this.page(PostFilter.published(now()).pinnedFirst(), page);
+    }
+
+    /** Load, modify, save: only the pinned column is written, so an edit at the same time keeps its changes */
+    @Override
+    public boolean setPinned(long postId, boolean pinned) throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(postId);
+        try {
+            Optional<PostEntity> stored = this.postRepository.find(postId);
+            if (!stored.isPresent()) {
+                return false;
+            }
+            stored.get().setPinned(pinned);
+            this.postRepository.updatePinned(stored.get());
+            return true;
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
     }
 
     @Override
@@ -512,6 +535,7 @@ public class PostServiceImpl
         post.setContent(row.getContent());
         post.setPublished(row.isPublished());
         post.setScheduled(isScheduled(row.isPublished(), row.getPublishedAt(), now));
+        post.setPinned(row.isPinned());
         post.setPublishedAt(row.getPublishedAt());
         post.setUpdatedAt(row.getUpdatedAt());
         post.setCreatedAt(row.getCreatedAt());

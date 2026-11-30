@@ -16,6 +16,8 @@ public class Post
     private boolean published;
     /** Published, but with a publication date still in the future: shown only to its author and admins */
     private boolean scheduled;
+    /** Pinned by an admin: the feed lists it first while it is visible */
+    private boolean pinned;
     private Timestamp publishedAt;
     private Timestamp createdAt;
     private Timestamp updatedAt;
@@ -87,6 +89,14 @@ public class Post
         this.scheduled = scheduled;
     }
 
+    public boolean isPinned() {
+        return pinned;
+    }
+
+    public void setPinned(boolean pinned) {
+        this.pinned = pinned;
+    }
+
     public Timestamp getPublishedAt() {
         return publishedAt;
     }
@@ -154,7 +164,7 @@ public class Post
     @Override
     public String toString() {
         return "Post [category=" + category + ", comments=" + comments + ", content=" + content + ", createdAt="
-                + createdAt + ", id=" + id + ", published=" + published + ", scheduled=" + scheduled + ", publishedAt=" + publishedAt + ", slug="
+                + createdAt + ", id=" + id + ", published=" + published + ", scheduled=" + scheduled + ", pinned=" + pinned + ", publishedAt=" + publishedAt + ", slug="
                 + slug + ", commentCount=" + commentCount + ", tags=" + tags + ", title=" + title + ", updatedAt=" + updatedAt + ", userLogin=" + userLogin
                 + "]";
     }

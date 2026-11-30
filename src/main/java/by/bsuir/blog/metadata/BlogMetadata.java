@@ -42,6 +42,7 @@ public class BlogMetadata
     public static final String U_LOGIN = "u_login";
     public static final String UR_ROLE = "ur_role";
     public static final String P_TITLE = "p_title";
+    public static final String P_PINNED = "p_pinned";
     public static final String C_TITLE_EN = "c_title_en";
     public static final String C_TITLE_RU = "c_title_ru";
     public static final String C_SLUG = "c_slug";
@@ -120,6 +121,7 @@ public class BlogMetadata
                 .column("p_createdAt", PostEntity::getCreatedAt, PostEntity::setCreatedAt, Timestamp.class)
                 .nullable("p_updatedAt", PostEntity::getUpdatedAt, PostEntity::setUpdatedAt, Timestamp.class)
                 .nullable("p_publishedAt", PostEntity::getPublishedAt, PostEntity::setPublishedAt, Timestamp.class)
+                .column(P_PINNED, PostEntity::isPinned, PostEntity::setPinned, Boolean.class)
                 .build();
     }
 

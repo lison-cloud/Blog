@@ -32,6 +32,10 @@ public final class FakePostRepository
     private static final Comparator<PostEntity> NEWEST_FIRST_THEN_ID = NEWEST_FIRST
             .thenComparing(PostEntity::getId, Comparator.reverseOrder());
 
+    /** ORDER BY p_pinned DESC, COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC */
+    private static final Comparator<PostEntity> PINNED_FIRST = Comparator
+            .comparing(PostEntity::isPinned, Comparator.reverseOrder()).thenComparing(NEWEST_FIRST_THEN_ID);
+
     private final FakeUserRepository users;
     private final FakeCategoryRepository categories;
     private final FakeTagRepository tags;
@@ -118,8 +122,18 @@ public final class FakePostRepository
     @Override
     public List<PostRow> getPage(PostFilter filter, long offset, int limit) throws PostRepositoryException {
         this.pageQueries++;
-        return matching(filter).stream().sorted(NEWEST_FIRST_THEN_ID).skip(offset).limit(limit).map(this::row)
-                .collect(Collectors.toList());
+        return matching(filter).stream().sorted(filter.isPinnedFirst() ? PINNED_FIRST : NEWEST_FIRST_THEN_ID)
+                .skip(offset).limit(limit).map(this::row).collect(Collectors.toList());
+    }
+
+    /** Counts the calls of {@link #updatePinned} */
+    public int pinnedUpdates;
+
+    /** Like UPDATE post SET p_pinned = ? WHERE p_id = ?: only the stored row's flag changes */
+    @Override
+    public void updatePinned(PostEntity post) throws PostRepositoryException {
+        this.pinnedUpdates++;
+        first(p -> p.getId() == post.getId()).ifPresent(p -> p.setPinned(post.isPinned()));
     }
 
     @Override
@@ -183,6 +197,7 @@ public final class FakePostRepository
         row.setTitle(post.getTitle());
         row.setSlug(post.getSlug());
         row.setPublished(post.isPublished());
+        row.setPinned(post.isPinned());
         String content = post.getContent();
         row.setContent(content == null || content.length() <= LIST_CONTENT_LENGTH ? content
                 : content.substring(0, LIST_CONTENT_LENGTH));
