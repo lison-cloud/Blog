@@ -2,59 +2,48 @@ package by.bsuir.blog.action.impl;
 
 import java.util.Optional;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.security.PostVisibility;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.PostServiceImpl;
 
+/**
+ * Shows a post with its comments. A post that does not exist, and a draft the user may not see
+ * ({@link PostVisibility}), is 404.
+ */
 public class PostDetailAction
         implements Action {
 
-    private static final Logger LOGGER = LogManager.getLogger(PostDetailAction.class);
-
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (PostDetailAction.class) {
-                if (instance == null) {
-                    instance = new PostDetailAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostService postService;
 
-    private PostDetailAction() {
-        this.postService = PostServiceImpl.getInstance();
+    public PostDetailAction(PostService postService) {
+        this.postService = postService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String postSlug = (String) request.getParameter(SLUG_PARAM);
 
-        Optional<Post> post = null;
+        Optional<Post> post;
         try {
             post = this.postService.getBySlug(postSlug);
         } catch (ValidationException e) {
-            return "/WEB-INF/pages/main.jsp";
+            return Action.notFound(response);
         } catch (PostServiceException e) {
-            LOGGER.error(e);
+            throw new ActionException(e);
         }
 
-        if (!post.isPresent())
-            return "/WEB-INF/pages/main.jsp";
+        // a draft is 404 for everyone but its author and admins, like a post that does not exist
+        if (!post.isPresent() || !PostVisibility.isVisible(post.get(), SessionUser.of(request)))
+            return Action.notFound(response);
 
         request.setAttribute("post", post.get());
         return "/WEB-INF/pages/postDetail.jsp";

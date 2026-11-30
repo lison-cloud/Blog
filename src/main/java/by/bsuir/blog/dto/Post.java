@@ -14,9 +14,11 @@ public class Post
     private String slug;
 
     private boolean published;
+    /** Published, but with a publication date still in the future: shown only to its author and admins */
+    private boolean scheduled;
     private Timestamp publishedAt;
     private Timestamp createdAt;
-    private Timestamp updateAt;
+    private Timestamp updatedAt;
 
     private String userLogin;
 
@@ -70,6 +72,18 @@ public class Post
         this.published = published;
     }
 
+    /**
+     * Whether the post is published with a publication date after the time it was read: until then it
+     * is hidden like a draft ({@code PostVisibility}). Set by the post service, which owns the clock.
+     */
+    public boolean isScheduled() {
+        return scheduled;
+    }
+
+    public void setScheduled(boolean scheduled) {
+        this.scheduled = scheduled;
+    }
+
     public Timestamp getPublishedAt() {
         return publishedAt;
     }
@@ -86,12 +100,12 @@ public class Post
         this.createdAt = createdAt;
     }
 
-    public Timestamp getUpdateAt() {
-        return updateAt;
+    public Timestamp getUpdatedAt() {
+        return updatedAt;
     }
 
-    public void setUpdateAt(Timestamp updateAt) {
-        this.updateAt = updateAt;
+    public void setUpdatedAt(Timestamp updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public String getUserLogin() {
@@ -129,8 +143,8 @@ public class Post
     @Override
     public String toString() {
         return "Post [category=" + category + ", comments=" + comments + ", content=" + content + ", createdAt="
-                + createdAt + ", id=" + id + ", published=" + published + ", publishedAt=" + publishedAt + ", slug="
-                + slug + ", tags=" + tags + ", title=" + title + ", updateAt=" + updateAt + ", userLogin=" + userLogin
+                + createdAt + ", id=" + id + ", published=" + published + ", scheduled=" + scheduled + ", publishedAt=" + publishedAt + ", slug="
+                + slug + ", tags=" + tags + ", title=" + title + ", updatedAt=" + updatedAt + ", userLogin=" + userLogin
                 + "]";
     }
 

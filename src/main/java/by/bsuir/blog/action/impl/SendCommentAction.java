@@ -1,67 +1,74 @@
 package by.bsuir.blog.action.impl;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
+import java.util.Optional;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.security.PostVisibility;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostCommentService;
+import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 
+/**
+ * Stores a comment by the logged-in user and goes back to the post (post/redirect/get, so reloading
+ * the page does not send it again). An empty comment shows the post again with a message and what
+ * was typed; a post that does not exist, and a draft the user may not see, is 404.
+ */
 public class SendCommentAction
         implements Action {
-    private static final Logger LOGGER = LogManager.getLogger(SendCommentAction.class);
-
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (SendPostAction.class) {
-                if (instance == null) {
-                    instance = new SendCommentAction();
-                }
-            }
-        }
-        return instance;
-    }
 
     private final PostCommentService postCommentService;
+    private final PostService postService;
 
-    private SendCommentAction() {
-        this.postCommentService = PostCommentServiceImpl.getInstance();
+    public SendCommentAction(PostCommentService postCommentService, PostService postService) {
+        this.postCommentService = postCommentService;
+        this.postService = postService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        HttpSession session = request.getSession();
-
-        String login = (String) session.getAttribute(LOGIN_PARAM);
+        SessionUser user = SessionUser.current(request);
 
         String postSlug = (String) request.getParameter(SLUG_PARAM);
         String commentContent = (String) request.getParameter(COMMENT_CONTENT);
 
         try {
+            Optional<Post> post = this.postService.getBySlug(postSlug);
+            // a draft the user may not see is 404, as on its page
+            if (!post.isPresent() || !PostVisibility.isVisible(post.get(), Optional.of(user))) {
+                return Action.notFound(response);
+            }
+
             PostComment postComment = new PostComment();
             postComment.setText(commentContent);
-            postComment.setUserLogin(login);
-
-            this.postCommentService.save(postComment, postSlug);
-
+            postComment.setUserLogin(user.getLogin());
+            try {
+                this.postCommentService.save(postComment, post.get().getId());
+            } catch (ValidationException e) {
+                return this.showPostWithFailure(request, post.get(), commentContent);
+            }
         } catch (ValidationException e) {
-            request.setAttribute("write_failure", true);
-            request.setAttribute("failure_message", "invalid data");
-            return "/WEB-INF/pages/postWrite.jsp";
-        } catch (Exception e) {
-            LOGGER.error(e);
-            throw new RuntimeException(e);
+            return Action.notFound(response);
+        } catch (ServiceException e) {
+            throw new ActionException(e);
         }
 
-        return "/blog";
+        return "/blog/controller?action=postDetail&" + SLUG_PARAM + "=" + PostEditor.encode(postSlug);
+    }
+
+    private String showPostWithFailure(HttpServletRequest request, Post post, String commentContent) {
+        request.setAttribute("post", post);
+        request.setAttribute("comment_failure", true);
+        request.setAttribute("failure_message", "blog.commentinvalid");
+        request.setAttribute("commentText", commentContent);
+        return "/WEB-INF/pages/postDetail.jsp";
     }
 }

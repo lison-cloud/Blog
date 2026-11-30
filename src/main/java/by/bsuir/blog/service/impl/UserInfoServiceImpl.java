@@ -6,7 +6,6 @@ import java.util.Optional;
 import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.repository.UserInfoRepository;
 import by.bsuir.blog.repository.exception.RepositoryException;
-import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
 import by.bsuir.blog.service.UserInfoService;
 import by.bsuir.blog.service.exception.UserInfoServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -15,23 +14,10 @@ import by.bsuir.blog.service.util.ValidationUtil;
 public class UserInfoServiceImpl
         implements UserInfoService {
 
-    private static UserInfoService instance;
-
-    public static UserInfoService getInstance() {
-        if (instance == null) {
-            synchronized (UserInfoServiceImpl.class) {
-                if (instance == null) {
-                    instance = new UserInfoServiceImpl();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final UserInfoRepository userInfoRepository;
 
-    private UserInfoServiceImpl() {
-        this.userInfoRepository = UserInfoRepositoryImpl.getInstance();
+    public UserInfoServiceImpl(UserInfoRepository userInfoRepository) {
+        this.userInfoRepository = userInfoRepository;
     }
 
     @Override

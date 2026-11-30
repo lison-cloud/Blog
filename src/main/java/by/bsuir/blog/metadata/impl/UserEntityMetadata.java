@@ -25,7 +25,7 @@ public class UserEntityMetadata
         fields.put(idField, new DefaultField<>(UserEntity::getId, UserEntity::setId, Long.class, false));
         fields.put("u_email", new DefaultField<>(UserEntity::getEmail, UserEntity::setEmail, String.class, false));
         fields.put("u_login", new DefaultField<>(UserEntity::getLogin, UserEntity::setLogin, String.class, false));
-        fields.put("u_passwordHash", new DefaultField<>(UserEntity::getHashPassword, UserEntity::setHashPassword, String.class, false));
+        fields.put("u_passwordHash", new DefaultField<>(UserEntity::getPasswordHash, UserEntity::setPasswordHash, String.class, false));
         fields.put("u_ur_id", new DefaultField<>(UserEntity::getUserRoleId, UserEntity::setUserRoleId, Long.class, false));
         fields.put("u_ui_id", new DefaultField<>(UserEntity::getUserInfoId, UserEntity::setUserInfoId, Long.class, true));
 

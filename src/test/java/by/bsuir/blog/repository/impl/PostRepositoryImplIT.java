@@ -1,0 +1,359 @@
+package by.bsuir.blog.repository.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import by.bsuir.blog.entities.PostCommentEntity;
+import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.entities.PostRow;
+import by.bsuir.blog.entities.PostTagRow;
+import by.bsuir.blog.repository.IntegrationDatabase;
+import by.bsuir.blog.repository.PostFilter;
+import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.exception.RepositoryException;
+
+/**
+ * {@link PostRepositoryImpl} on MySQL. The seed has four published posts, one per author:
+ * 1 (writer, develop, 2014), 2 (alexey, develop, 2021-01), 3 (fushiguro, admin, 2021-12) and
+ * 4 (designer, design, 2022), with tags and comments.
+ */
+class PostRepositoryImplIT {
+
+    /** The time the filters take as now: after every seeded and added post, unless a test says otherwise */
+    private static final Timestamp NOW = Timestamp.valueOf("2027-01-01 00:00:00");
+
+    private IntegrationDatabase db;
+    private PostRepository posts;
+    private TagRepository tags;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        this.db = IntegrationDatabase.fresh();
+        this.posts = new PostRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        this.tags = new TagRepositoryImpl(this.db.entityManager(), this.db.metadata());
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        this.db.close();
+    }
+
+    private static List<Long> ids(List<? extends PostEntity> posts) {
+        return posts.stream().map(PostEntity::getId).collect(Collectors.toList());
+    }
+
+    /** A post by writer (user 2) in category develop (1) */
+    private static PostEntity post(String slug, boolean published, String createdAt, String publishedAt) {
+        PostEntity post = new PostEntity();
+        post.setUserId(2);
+        post.setCategoryId(1);
+        post.setTitle("Title of " + slug);
+        post.setSlug(slug);
+        post.setContent("Content of " + slug);
+        post.setPublished(published);
+        post.setCreatedAt(Timestamp.valueOf(createdAt));
+        post.setPublishedAt(publishedAt == null ? null : Timestamp.valueOf(publishedAt));
+        return post;
+    }
+
+    @Test
+    void testGetBySlugReadsEveryColumn() throws Exception {
+        PostEntity post = this.posts.getBySlug("599503").get();
+
+        assertEquals(2, post.getId());
+        assertEquals(3, post.getUserId());
+        assertEquals(1, post.getCategoryId());
+        assertEquals("The most interesting C# / .NET blogs and websites", post.getTitle());
+        assertTrue(post.getContent().startsWith("Let's take a look"));
+        assertTrue(post.isPublished());
+        assertEquals(Timestamp.valueOf("2021-01-06 14:00:00"), post.getCreatedAt());
+        assertEquals(Timestamp.valueOf("2021-01-07 14:00:00"), post.getPublishedAt());
+        assertNull(post.getUpdatedAt());
+    }
+
+    @Test
+    void testGetBySlugKeepsCyrillicText() throws Exception {
+        assertEquals("Расширенный материал по Java 8", this.posts.getBySlug("228603").get().getTitle());
+    }
+
+    @Test
+    void testGetBySlugAndTitleOfUnknownPostGiveEmpty() throws Exception {
+        assertFalse(this.posts.getBySlug("no-such-post").isPresent());
+        assertFalse(this.posts.getByTitle("No such post").isPresent());
+    }
+
+    @Test
+    void testGetByTitleFindsPost() throws Exception {
+        assertEquals(4, this.posts.getByTitle("Японский дизайн — больше, чем минимализм").get().getId());
+    }
+
+    /** The ids of the first page of 100 posts that pass the filter */
+    private List<Long> page(PostFilter filter) throws Exception {
+        return ids(this.posts.getPage(filter, 0, 100));
+    }
+
+    @Test
+    void testPublishedPostsArePublishedOnlyNewestFirst() throws Exception {
+        this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published(NOW)));
+        assertEquals(4, this.posts.count(PostFilter.published(NOW)));
+    }
+
+    @Test
+    void testPageRowsCarryAuthorAndCategory() throws Exception {
+        PostRow row = this.posts.getPage(PostFilter.published(NOW), 0, 1).get(0);
+
+        assertEquals(4, row.getId());
+        assertEquals("designer", row.getUserLogin());
+        assertEquals(3, row.getCategoryId());
+        assertEquals("Design", row.getCategoryTitle());
+        assertEquals("design", row.getCategorySlug());
+        assertEquals("Японский дизайн — больше, чем минимализм", row.getTitle());
+        assertEquals(Timestamp.valueOf("2022-01-01 11:43:00"), row.getPublishedAt());
+    }
+
+    @Test
+    void testPageRowsHoldTheStartOfALongBody() throws Exception {
+        PostEntity longPost = post("long", true, "2026-10-01 10:00:00", "2026-10-02 10:00:00");
+        StringBuilder body = new StringBuilder();
+        while (body.length() < 3 * PostRepository.LIST_CONTENT_LENGTH) {
+            body.append("Ж long body ");
+        }
+        longPost.setContent(body.toString());
+        this.posts.add(longPost);
+
+        String content = this.posts.getPage(PostFilter.published(NOW), 0, 1).get(0).getContent();
+
+        assertEquals(body.substring(0, PostRepository.LIST_CONTENT_LENGTH), content);
+    }
+
+    @Test
+    void testPagesSplitThePostsWithoutRepeatsOrGaps() throws Exception {
+        for (int i = 1; i <= 21; i++) {
+            // three posts per date, so that the order of equal dates matters
+            String date = String.format("2026-10-%02d 10:00:00", 1 + (i - 1) / 3);
+            this.posts.add(post("p" + i, true, date, date));
+        }
+        PostFilter filter = PostFilter.published(NOW);
+
+        List<Long> all = new ArrayList<>();
+        for (int offset = 0; offset < 25; offset += 10) {
+            List<PostRow> rows = this.posts.getPage(filter, offset, 10);
+            assertEquals(offset < 20 ? 10 : 5, rows.size());
+            all.addAll(ids(rows));
+        }
+
+        assertEquals(25, this.posts.count(filter));
+        assertEquals(25, all.stream().distinct().count());
+        // newest first, and among equal dates the higher id first
+        List<Long> sorted = new ArrayList<>(all.subList(0, 21));
+        sorted.sort((a, b) -> Long.compare(b, a));
+        assertEquals(sorted, all.subList(0, 21));
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), all.subList(21, 25));
+        assertTrue(this.posts.getPage(filter, 25, 10).isEmpty());
+    }
+
+    @Test
+    void testTagFilterListsThePublishedPostsWithThatTag() throws Exception {
+        long draft = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+        long linux = this.tags.getByTitle("Linux").get().getId();
+        this.tags.addPostTag(linux, draft);
+
+        assertEquals(Arrays.asList(3L), page(PostFilter.published(NOW).withTag("Linux")));
+        assertEquals(Arrays.asList(3L), page(PostFilter.published(NOW).withTag("linux")));
+        assertEquals(Arrays.asList(2L), page(PostFilter.published(NOW).withTag(".NET")));
+        assertTrue(page(PostFilter.published(NOW).withTag("No such tag")).isEmpty());
+        assertEquals(1, this.posts.count(PostFilter.published(NOW).withTag("Linux")));
+        assertEquals(2, this.posts.count(PostFilter.any().withTag("Linux")));
+    }
+
+    @Test
+    void testCategoryFilterListsPublishedPostsNewestFirst() throws Exception {
+        this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+
+        assertEquals(Arrays.asList(2L, 1L), page(PostFilter.published(NOW).withCategory("develop")));
+        assertEquals(Arrays.asList(4L), page(PostFilter.published(NOW).withCategory("design")));
+        assertTrue(page(PostFilter.published(NOW).withCategory("no-such-category")).isEmpty());
+        assertEquals(0, this.posts.count(PostFilter.published(NOW).withCategory("no-such-category")));
+    }
+
+    @Test
+    void testAuthorFilterIncludesDraftsOnlyWhenAsked() throws Exception {
+        long draft = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+        long newer = this.posts.add(post("newer", true, "2026-10-01 10:00:00", "2026-10-02 10:00:00"));
+
+        assertEquals(Arrays.asList(draft, newer, 1L), page(PostFilter.any().withAuthor("writer")));
+        assertEquals(Arrays.asList(newer, 1L), page(PostFilter.published(NOW).withAuthor("writer")));
+        assertEquals(Arrays.asList(draft, newer, 1L), page(PostFilter.published(NOW).withOwner(2).withAuthor("writer")));
+        assertTrue(page(PostFilter.any().withAuthor("Andrey2008")).isEmpty());
+        assertEquals(Arrays.asList(draft, newer, 1L), ids(this.posts.getByUserId(2)));
+    }
+
+    @Test
+    void testOwnerSeesTheirOwnDraftsButNoOneElses() throws Exception {
+        long draft = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+
+        assertEquals(Arrays.asList(draft, 4L, 3L, 2L, 1L), page(PostFilter.published(NOW).withOwner(2)));
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published(NOW).withOwner(3)));
+    }
+
+    @Test
+    void testAScheduledPostIsHiddenUntilItsDateExceptFromItsOwner() throws Exception {
+        long later = this.posts.add(post("later", true, "2026-12-01 10:00:00", "2027-02-01 09:00:00"));
+        long linux = this.tags.getByTitle("Linux").get().getId();
+        this.tags.addPostTag(linux, later);
+
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L), page(PostFilter.published(NOW)));
+        assertEquals(4, this.posts.count(PostFilter.published(NOW)));
+        assertEquals(Arrays.asList(3L), page(PostFilter.published(NOW).withTag("Linux")));
+        assertEquals(Arrays.asList(1L), page(PostFilter.published(NOW).withAuthor("writer")));
+        assertEquals(Arrays.asList(later, 4L, 3L, 2L, 1L), page(PostFilter.published(NOW).withOwner(2)));
+        assertEquals(Arrays.asList(later, 1L), page(PostFilter.any().withAuthor("writer")));
+
+        // visible from its publication date on, to the second
+        assertEquals(Arrays.asList(4L, 3L, 2L, 1L),
+                page(PostFilter.published(Timestamp.valueOf("2027-02-01 08:59:59"))));
+        assertEquals(Arrays.asList(later, 4L, 3L, 2L, 1L),
+                page(PostFilter.published(Timestamp.valueOf("2027-02-01 09:00:00"))));
+        assertEquals(Arrays.asList(later, 3L),
+                page(PostFilter.published(Timestamp.valueOf("2027-02-01 09:00:00")).withTag("Linux")));
+    }
+
+    /** A published post by writer with this title and content, dated 2026-10-01 */
+    private long published(String title, String content) throws Exception {
+        PostEntity post = post(title.replaceAll("[^a-z0-9]", "-") + title.hashCode(), true, "2026-10-01 10:00:00",
+                "2026-10-01 10:00:00");
+        post.setTitle(title);
+        post.setContent(content);
+        return this.posts.add(post);
+    }
+
+    @Test
+    void testTextFilterMatchesTitleOrBodyIgnoringCase() throws Exception {
+        assertEquals(Arrays.asList(2L), page(PostFilter.published(NOW).withText("c# / .net BLOGS")));
+        assertEquals(Arrays.asList(3L), page(PostFilter.published(NOW).withText("DUAL-BOOT")));
+        // Cyrillic ignores case too, in the title and in the body
+        assertEquals(Arrays.asList(4L), page(PostFilter.published(NOW).withText("японский")));
+        assertEquals(Arrays.asList(1L), page(PostFilter.published(NOW).withText("СЕКРЕТ")));
+        assertEquals(1, this.posts.count(PostFilter.published(NOW).withText("java")));
+        assertTrue(page(PostFilter.published(NOW).withText("no such words")).isEmpty());
+    }
+
+    @Test
+    void testTextFilterMatchesWildcardsAndBackslashesLiterally() throws Exception {
+        long percent = published("Discount 100% off", "plain");
+        long underscore = published("snake_case names", "plain");
+        long backslash = published("Windows paths", "C:\\temp\\new");
+        long quotes = published("Quotes", "it's \"quoted\" text");
+        published("Discount 1000 off", "snakeXcase C:temp");
+
+        assertEquals(Arrays.asList(percent), page(PostFilter.published(NOW).withText("100%")));
+        assertEquals(Arrays.asList(underscore), page(PostFilter.published(NOW).withText("snake_case")));
+        assertEquals(Arrays.asList(backslash), page(PostFilter.published(NOW).withText("C:\\temp")));
+        assertEquals(Arrays.asList(backslash), page(PostFilter.published(NOW).withText("\\new")));
+        // the first seed post holds a backslash too (an escaped Markdown asterisk)
+        assertEquals(Arrays.asList(backslash, 1L), page(PostFilter.published(NOW).withText("\\")));
+        assertEquals(Arrays.asList(quotes), page(PostFilter.published(NOW).withText("it's \"quoted\"")));
+        // a lone wildcard matches only itself
+        assertEquals(Arrays.asList(percent), page(PostFilter.published(NOW).withText("%")));
+        assertEquals(Arrays.asList(underscore), page(PostFilter.published(NOW).withText("_")));
+    }
+
+    @Test
+    void testTextFilterLeavesOutDraftsAndScheduledPostsExceptTheOwners() throws Exception {
+        long draft = this.posts.add(post("pools-draft", false, "2026-11-01 10:00:00", null));
+        long later = this.posts.add(post("pools-later", true, "2026-11-01 10:00:00", "2027-02-01 09:00:00"));
+        long now = this.posts.add(post("pools-now", true, "2026-10-01 10:00:00", "2026-10-02 10:00:00"));
+
+        assertEquals(Arrays.asList(now), page(PostFilter.published(NOW).withText("pools")));
+        assertEquals(Arrays.asList(later, draft, now), page(PostFilter.published(NOW).withOwner(2).withText("pools")));
+        assertEquals(Arrays.asList(now), page(PostFilter.published(NOW).withOwner(3).withText("pools")));
+    }
+
+    @Test
+    void testTagsOfSeveralPostsComeInOneListByPostAndTag() throws Exception {
+        List<PostTagRow> rows = this.tags.getByPostIds(Arrays.asList(3L, 2L, 1L));
+
+        assertEquals(Arrays.asList("1 Java", "2 C#", "2 .NET", "3 Linux", "3 *nix", "3 Software"),
+                rows.stream().map(r -> r.getPostId() + " " + r.getTagTitle()).collect(Collectors.toList()));
+        assertTrue(this.tags.getByPostIds(Arrays.<Long>asList()).isEmpty());
+        assertTrue(this.tags.getByPostIds(Arrays.asList(99L)).isEmpty());
+    }
+
+    @Test
+    void testGetPostWithUserCommentListsEachCommentedPostOnceNewestFirst() throws Exception {
+        PostCommentEntity again = new PostCommentEntity();
+        again.setPostId(1);
+        again.setUserLogin("Andrey2008");
+        again.setText("Still cool");
+        again.setPublishedAt(Timestamp.valueOf("2026-11-20 10:00:00"));
+        new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata()).add(again);
+
+        assertEquals(Arrays.asList(3L, 1L), ids(this.posts.getPostWithUserComment("Andrey2008")));
+        assertEquals(Arrays.asList(4L), ids(this.posts.getPostWithUserComment("writer")));
+        assertTrue(this.posts.getPostWithUserComment("alexey").isEmpty());
+    }
+
+    @Test
+    void testAddStoresDraftWithoutPublicationDate() throws Exception {
+        long id = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+
+        assertNotEquals(0, id);
+        PostEntity stored = this.posts.find(id).get();
+        assertEquals("draft", stored.getSlug());
+        assertFalse(stored.isPublished());
+        assertNull(stored.getPublishedAt());
+        assertEquals(Timestamp.valueOf("2026-11-01 10:00:00"), stored.getCreatedAt());
+    }
+
+    @Test
+    void testAddRejectsTakenSlugAndTitle() {
+        assertThrows(RepositoryException.class,
+                () -> this.posts.add(post("599503", false, "2026-11-01 10:00:00", null)));
+        PostEntity sameTitle = post("other", false, "2026-11-01 10:00:00", null);
+        sameTitle.setTitle("The most interesting C# / .NET blogs and websites");
+        assertThrows(RepositoryException.class, () -> this.posts.add(sameTitle));
+    }
+
+    @Test
+    void testUpdateChangesTheLoadedPost() throws Exception {
+        PostEntity post = this.posts.find(2).get();
+        post.setTitle("Renamed");
+        post.setUpdatedAt(Timestamp.valueOf("2026-11-20 10:00:00"));
+
+        this.posts.update(post);
+
+        PostEntity stored = this.posts.find(2).get();
+        assertEquals("Renamed", stored.getTitle());
+        assertEquals(Timestamp.valueOf("2026-11-20 10:00:00"), stored.getUpdatedAt());
+        assertEquals(Timestamp.valueOf("2021-01-06 14:00:00"), stored.getCreatedAt());
+        assertEquals(3, stored.getUserId());
+    }
+
+    @Test
+    void testRemoveDeletesPostWithoutCommentsOrTags() throws Exception {
+        long id = this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+
+        this.posts.removeById(id);
+
+        assertFalse(this.posts.find(id).isPresent());
+        assertEquals(4, this.posts.getAll().size());
+    }
+
+}

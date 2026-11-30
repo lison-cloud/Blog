@@ -1,24 +1,24 @@
-<div class="user-card">
-                            <div class="user-card-info">
-                                <span class="user-card-username">
-                                    <c:out value="${user.userInfo.name} " /><c:out value="${user.userInfo.surname}" />
-                                </span>
-                                <span class="user-card-login">
-                                    @<c:out value="${user.login}" />
-                                </span>
-                            </div>
-                            <div class="user-card-tabs">
-                                <a href="<c:url value=''>
-                                    <c:param name='action' value='userProfile' />
-                                    <c:param name='userLogin' value='${user.login}' />
-                                    </c:url>" class="user-tabs-link"><fmt:message key="blog.profile" /></a>
-                                <a href="<c:url value=''>
-                                    <c:param name='action' value='userPost' />
-                                    <c:param name='userLogin' value='${user.login}' />
-                                    </c:url>" class="user-tabs-link"><fmt:message key="blog.posts" /></a>
-                                <a href="<c:url value=''>
-                                    <c:param name='action' value='userComment' />
-                                    <c:param name='userLogin' value='${user.login}' />
-                                    </c:url>" class="user-tabs-link"><fmt:message key="blog.comments" /></a>
-                            </div>
-                        </div>
+<%-- The card at the top of every user page (request attribute user): the name, or the login when the
+     user has given no name, as the page's <h1>, and the tabs, the current one marked --%>
+<c:set var="userTab" value="${fn:toLowerCase(param.action)}" />
+<div class="user-card card">
+    <div class="user-card-info">
+        <c:choose>
+            <c:when test="${not empty user.userInfo.name or not empty user.userInfo.surname}">
+                <h1 class="user-card-username"><c:out value="${user.userInfo.name} " /><c:out value="${user.userInfo.surname}" /></h1>
+                <span class="user-card-login">@<c:out value="${user.login}" /></span>
+            </c:when>
+            <c:otherwise>
+                <h1 class="user-card-username">@<c:out value="${user.login}" /></h1>
+            </c:otherwise>
+        </c:choose>
+        <c:if test="${not empty user.userInfo.registeredAt}">
+            <span class="user-card-joined"><fmt:message key="blog.joined" />${' '}<format:date value="${user.userInfo.registeredAt}" /></span>
+        </c:if>
+    </div>
+    <nav class="user-card-tabs" aria-label="<fmt:message key='blog.usernav' />">
+        <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${user.login}' /></c:url>" class="user-tabs-link" ${userTab == 'userprofile' or userTab == 'userhome' ? 'aria-current="page"' : ''}><fmt:message key="blog.profile" /></a>
+        <a href="<c:url value=''><c:param name='action' value='userPost' /><c:param name='userLogin' value='${user.login}' /></c:url>" class="user-tabs-link" ${userTab == 'userpost' ? 'aria-current="page"' : ''}><fmt:message key="blog.posts" /></a>
+        <a href="<c:url value=''><c:param name='action' value='userComment' /><c:param name='userLogin' value='${user.login}' /></c:url>" class="user-tabs-link" ${userTab == 'usercomment' ? 'aria-current="page"' : ''}><fmt:message key="blog.comments" /></a>
+    </nav>
+</div>

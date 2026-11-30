@@ -1,0 +1,7 @@
+<%-- The links between the pages of the admin area, at the top of each; the current one is marked --%>
+<c:set var="adminAction" value="${fn:toLowerCase(param.action)}" />
+<nav class="admin-nav" aria-label="<fmt:message key='blog.adminnav' />">
+    <a href="<c:url value=''><c:param name='action' value='adminUsers' /></c:url>" class="post-manage-link" ${adminAction == 'adminusers' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.users" /></a>${' '}
+    <a href="<c:url value=''><c:param name='action' value='adminCategories' /></c:url>" class="post-manage-link" ${adminAction == 'admincategories' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.categories" /></a>${' '}
+    <a href="<c:url value=''><c:param name='action' value='adminTags' /></c:url>" class="post-manage-link" ${adminAction == 'admintags' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.tags" /></a>
+</nav>

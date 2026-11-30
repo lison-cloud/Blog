@@ -1,0 +1,10 @@
+{
+  "name": "blog-browser-checks",
+  "private": true,
+  "description": "Screenshots, overflow, axe-core, ARIA snapshot and keyboard checks of the blog in Chromium, Firefox and WebKit (run.sh)",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "axe-core": "4.14.0",
+    "playwright": "1.65.1"
+  }
+}

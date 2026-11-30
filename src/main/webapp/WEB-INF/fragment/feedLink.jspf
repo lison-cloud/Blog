@@ -1,0 +1,2 @@
+<%-- The RSS feed for feed readers and browsers; include inside <head>, after base.jspf --%>
+<link rel="alternate" type="application/rss+xml" title="<fmt:message key='blog.rss' />" href="<c:url value='/controller'><c:param name='action' value='rss' /></c:url>">

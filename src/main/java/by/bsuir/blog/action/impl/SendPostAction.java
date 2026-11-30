@@ -1,108 +1,52 @@
 package by.bsuir.blog.action.impl;
 
-import java.util.Arrays;
-import java.util.Optional;
-
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
-
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
-import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostService;
-import by.bsuir.blog.service.TagService;
+import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.CategoryServiceImpl;
-import by.bsuir.blog.service.impl.PostServiceImpl;
-import by.bsuir.blog.service.impl.TagServiceImpl;
 
+/**
+ * Saves a new post by the logged-in writer. A failure shows the editor again with what was typed
+ * and a message; success goes to the post, or for a draft to the author's list of posts.
+ */
 public class SendPostAction
         implements Action {
 
-    private static final Logger LOGGER = LogManager.getLogger(SendPostAction.class);
-
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (SendPostAction.class) {
-                if (instance == null) {
-                    instance = new SendPostAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostService postService;
     private final CategoryService categoryService;
-    private final TagService tagService;
 
-    private SendPostAction() {
-        this.postService = PostServiceImpl.getInstance();
-        this.categoryService = CategoryServiceImpl.getInstance();
-        this.tagService = TagServiceImpl.getInstance();
+    public SendPostAction(PostService postService, CategoryService categoryService) {
+        this.postService = postService;
+        this.categoryService = categoryService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+        String login = SessionUser.current(request).getLogin();
 
-        HttpSession session = request.getSession();
-
-        String login = (String) session.getAttribute(LOGIN_PARAM);
-
-        if(login==null) {
-            return "/blog";
-        }
-
-        String postTitle = (String) request.getParameter(POST_TITLE);
-        String postBody = (String) request.getParameter(POST_BODY);
-        String postCategory = (String) request.getParameter(POST_CATEGORY);
-        String postType = (String) request.getParameter(POST_TYPE);
-        String postTag = (String) request.getParameter(POST_TAG);
-        String postSlug = (String) request.getParameter(POST_SLUG);
-
-        if (postTag == null) {
-            postTag = "";
-        }
-
-        Post post = new Post();
+        Post post = PostEditor.read(request, this.categoryService);
         post.setUserLogin(login);
-        post.setTitle(postTitle);
-        post.setContent(postBody);
-        post.setSlug(postSlug);
-        try {
-            Optional<Category> cOptional = this.categoryService.getBySlug(postCategory);
-            if (!cOptional.isPresent()) {
-                request.setAttribute("write_faqilure", true);
-                request.setAttribute("failure_message", "invalid category");
-                return "/WEB-INF/pages/postWrite.jsp";
-            }
-            post.setCategory(cOptional.get());
-            String[] tag = postTag.split("\\s");
-            post.setTags(Arrays.asList(tag));
-
-            if ("publish".equals(postType)) {
-                post.setPublished(true);
-            }
-            
-            this.postService.save(post);
-
-        } catch (ValidationException e) {
-            request.setAttribute("write_failure", true);
-            request.setAttribute("failure_message", "invalid data");
-            return "/WEB-INF/pages/postWrite.jsp";
-        } catch (Exception e) {
-            LOGGER.error(e);
-            throw new RuntimeException(e);
+        if (PostEditor.hasBadDate(request)) {
+            return PostEditor.show(request, this.categoryService, post, PostEditor.BAD_DATE);
         }
-
-        return "/blog";
+        try {
+            this.postService.save(post);
+        } catch (TitleTakenException e) {
+            return PostEditor.show(request, this.categoryService, post, "blog.titletaken");
+        } catch (ValidationException e) {
+            return PostEditor.show(request, this.categoryService, post, "blog.postinvalid");
+        } catch (PostServiceException e) {
+            throw new ActionException(e);
+        }
+        return PostEditor.afterSave(post, login);
     }
 
 }

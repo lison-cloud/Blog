@@ -1,0 +1,14 @@
+<%-- The start of every page's <head>, after base.jspf: the character set, the viewport (the layout
+     follows the screen's width; zooming stays allowed), the title and the stylesheets and feed link.
+     Set pageTitle before including it: the page's own name, printed as "<pageTitle> - Blog" (the
+     blog's name alone when pageTitle is empty or the blog's name). The title is escaped. --%>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<fmt:message key="blog.name" var="siteName" />
+<c:choose>
+    <c:when test="${empty pageTitle or pageTitle == siteName}"><c:set var="fullTitle" value="${siteName}" /></c:when>
+    <c:otherwise><fmt:message key="blog.pagetitle" var="fullTitle"><fmt:param value="${pageTitle}" /><fmt:param value="${siteName}" /></fmt:message></c:otherwise>
+</c:choose>
+<title><c:out value="${fullTitle}" /></title>
+<%@ include file="/WEB-INF/fragment/style.jspf" %>
+<%@ include file="/WEB-INF/fragment/feedLink.jspf" %>

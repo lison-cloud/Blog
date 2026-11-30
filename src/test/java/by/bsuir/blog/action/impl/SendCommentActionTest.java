@@ -1,0 +1,88 @@
+package by.bsuir.blog.action.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.junit.jupiter.api.Test;
+
+import by.bsuir.blog.action.Action;
+import by.bsuir.blog.controller.FakeHttpServletRequest;
+import by.bsuir.blog.controller.FakeHttpServletResponse;
+import by.bsuir.blog.dto.Post;
+
+class SendCommentActionTest {
+
+    private final ActionFixture blog = new ActionFixture();
+    private final Action action = new SendCommentAction(this.blog.postCommentService, this.blog.postService);
+
+    private final FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+    SendCommentActionTest() {
+        this.blog.post("pools", this.blog.anna);
+    }
+
+    /** A comment from the logged-in user carl */
+    private FakeHttpServletRequest comment(String slug, String text) {
+        return ActionFixture.request("POST", this.blog.carl).param(Action.SLUG_PARAM, slug)
+                .param(Action.COMMENT_CONTENT, text);
+    }
+
+    @Test
+    void testCommentIsStoredUnderTheSessionUserAndGoesBackToThePost() throws Exception {
+        String view = this.action.execute(comment("pools", "Nice post").proxy(), this.response.proxy());
+
+        assertEquals("/blog/controller?action=postDetail&postSlug=pools", view);
+        assertEquals(HttpServletResponse.SC_OK, this.response.status());
+        assertEquals("Nice post", this.blog.comments.rows().get(0).getText());
+        assertEquals("carl", this.blog.comments.rows().get(0).getUserLogin());
+    }
+
+    @Test
+    void testCommentOnAMissingPostIsNotFound() throws Exception {
+        String view = this.action.execute(comment("no-such-post", "Nice post").proxy(), this.response.proxy());
+
+        assertEquals("/WEB-INF/pages/notFound.jsp", view);
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
+        assertTrue(this.blog.comments.rows().isEmpty());
+    }
+
+    @Test
+    void testCommentOnSomeoneElsesDraftIsNotFound() throws Exception {
+        this.blog.draft("secret", this.blog.anna);
+
+        String view = this.action.execute(comment("secret", "Nice post").proxy(), this.response.proxy());
+
+        assertEquals("/WEB-INF/pages/notFound.jsp", view);
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
+        assertTrue(this.blog.comments.rows().isEmpty());
+    }
+
+    @Test
+    void testAuthorMayCommentOnTheirDraft() throws Exception {
+        this.blog.draft("secret", this.blog.anna);
+        FakeHttpServletRequest request = ActionFixture.request("POST", this.blog.anna)
+                .param(Action.SLUG_PARAM, "secret").param(Action.COMMENT_CONTENT, "Note to self");
+
+        String view = this.action.execute(request.proxy(), this.response.proxy());
+
+        assertEquals("/blog/controller?action=postDetail&postSlug=secret", view);
+        assertEquals("anna", this.blog.comments.rows().get(0).getUserLogin());
+    }
+
+    @Test
+    void testBlankCommentShowsThePostWithTheMessageAndTheTypedText() throws Exception {
+        FakeHttpServletRequest request = comment("pools", "  \n ");
+
+        String view = this.action.execute(request.proxy(), this.response.proxy());
+
+        assertEquals("/WEB-INF/pages/postDetail.jsp", view);
+        assertEquals("pools", ((Post) request.attribute("post")).getSlug());
+        assertEquals(true, request.attribute("comment_failure"));
+        assertEquals("blog.commentinvalid", request.attribute("failure_message"));
+        assertEquals("  \n ", request.attribute("commentText"));
+        assertTrue(this.blog.comments.rows().isEmpty());
+    }
+
+}

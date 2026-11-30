@@ -1,64 +1,47 @@
+<%-- The post cards of a list (request attribute posts), each an <article> whose title is an <h2>
+     under the page's <h1>; "No posts here yet." for an empty list --%>
 <c:choose>
-                                <c:when test="${fn:length(posts)==0}">
-                                    <p>Some error happened. No posts...</p>
-                                </c:when>
-                                <c:otherwise>
-                                    <c:forEach items="${posts}" var="post">
-                                        <div class="post">
-                                            <div class="post-content">
-                                                <div class="post-content-meta">
-                                                    <div class="meta-info">
-                                                        <span class="meta-info-user">
-                                                            <a href="<c:url value=''>
-                                                        <c:param name='action' value='userProfile' />
-                                                        <c:param name='userLogin' value='${post.userLogin}' />
-                                                        </c:url>" class="user-login-link">
-                                                                <c:out value="${post.userLogin}" />
-                                                            </a>
-                                                        </span>
-                                                        <span class="meta-info-time">
-                                                            <c:out value="${post.publishedAt}" />
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                                <div class="post-content-title">
-                                                    <h2 class="post-title">
-                                                        <a href="<c:url value=''>
-                                                    <c:param name='action' value='postDetail' />
-                                                    <c:param name='postSlug' value='${post.slug}' />
-                                                    </c:url>" class="post-title-link">
-                                                            <c:out value="${post.title}" />
-                                                        </a>
-                                                    </h2>
-                                                </div>
-                                                <div class="post-content-tags">
-                                                    <%@ include file="/WEB-INF/fragment/tag.jspf" %>
-                                                </div>
-                                                <div class="post-content-category">
-                                                    <span class="post-category">
-                                                        <a href="<c:url value=''>
-                                                    <c:param name='action' value='relatedPost' />
-                                                    <c:param name='category' value='${post.category.slug}' />
-                                                    </c:url>" class="post-category-link">
-                                                            <c:out value="${post.category.title}" />
-                                                        </a>
-                                                    </span>
-                                                </div>
-                                                <div class="post-content-body">
-                                                    <p>
-                                                        <c:out value="${blog:abbreviate(post.content, 400)}" />
-                                                    </p>
-                                                    <a href="<c:url value=''>
-                                                <c:param name='action' value='postDetail' />
-                                                <c:param name='postSlug' value='${post.slug}' />
-                                                </c:url>" class="post-readmore">
-                                                        <span>
-                                                            <fmt:message key="blog.more" />
-                                                        </span>
-                                                    </a>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </c:forEach>
-                                </c:otherwise>
-                            </c:choose>
+    <c:when test="${fn:length(posts)==0}">
+        <p class="empty-state"><fmt:message key="blog.noposts" /></p>
+    </c:when>
+    <c:otherwise>
+        <c:forEach items="${posts}" var="post">
+            <c:url var="postUrl" value=''>
+                <c:param name='action' value='postDetail' />
+                <c:param name='postSlug' value='${post.slug}' />
+            </c:url>
+            <article class="post card">
+                <div class="meta-info">
+                    <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${post.userLogin}' /></c:url>" class="user-login-link"><c:out value="${post.userLogin}" /></a>
+                    <%-- a draft (listed only for its author) shows when it was created --%>
+                    <span class="meta-info-time">
+                        <c:choose>
+                            <c:when test="${post.published}"><format:date value="${post.publishedAt}" /></c:when>
+                            <c:otherwise><format:date value="${post.createdAt}" /></c:otherwise>
+                        </c:choose>
+                    </span>
+                    <c:if test="${not post.published}">
+                        <span class="post-draft"><fmt:message key="blog.draft" /></span>
+                    </c:if>
+                    <%-- published with a later date: listed only for its author and admins until then --%>
+                    <c:if test="${post.scheduled}">
+                        <span class="post-draft post-scheduled"><fmt:message key="blog.scheduled" /></span>
+                    </c:if>
+                </div>
+                <h2 class="post-title"><a href="<c:out value='${postUrl}' />" class="post-title-link"><c:out value="${post.title}" /></a></h2>
+                <div class="post-content-tags">
+                    <%@ include file="/WEB-INF/fragment/tag.jspf" %>
+                </div>
+                <div class="post-content-category">
+                    <a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='category' value='${post.category.slug}' /></c:url>" class="post-category-link"><format:category category="${post.category}" /></a>
+                </div>
+                <div class="post-content-body">
+                    <%-- the first 400 characters of the text without its Markdown; blog:paragraphs escapes them --%>
+                    ${blog:paragraphs(blog:excerpt(post.content, 400))}
+                </div>
+                <%-- "More" opens the post whose card it is in (link purpose from its context) --%>
+                <a href="<c:out value='${postUrl}' />" class="button button-secondary post-readmore"><fmt:message key="blog.more" /></a>
+            </article>
+        </c:forEach>
+    </c:otherwise>
+</c:choose>

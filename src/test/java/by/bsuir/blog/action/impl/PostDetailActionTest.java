@@ -1,0 +1,102 @@
+package by.bsuir.blog.action.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.junit.jupiter.api.Test;
+
+import by.bsuir.blog.action.Action;
+import by.bsuir.blog.controller.FakeHttpServletRequest;
+import by.bsuir.blog.controller.FakeHttpServletResponse;
+import by.bsuir.blog.controller.FakeHttpSession;
+import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.security.SessionUser;
+
+class PostDetailActionTest {
+
+    private final ActionFixture blog = new ActionFixture();
+    private final Action action = new PostDetailAction(this.blog.postService);
+
+    private final FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+    PostDetailActionTest() {
+        this.blog.post("pools", this.blog.anna);
+        this.blog.draft("secret", this.blog.anna);
+        this.blog.scheduled("later", this.blog.anna);
+    }
+
+    private static FakeHttpServletRequest show(String slug, SessionUser user) {
+        FakeHttpServletRequest request = user == null
+                ? FakeHttpServletRequest.get().session(new FakeHttpSession())
+                : ActionFixture.request("GET", user);
+        return request.param(Action.SLUG_PARAM, slug);
+    }
+
+    private void assertShown(String slug, SessionUser user) throws Exception {
+        FakeHttpServletRequest request = show(slug, user);
+        assertEquals("/WEB-INF/pages/postDetail.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(slug, ((Post) request.attribute("post")).getSlug());
+    }
+
+    private void assertNotFound(String slug, SessionUser user) throws Exception {
+        FakeHttpServletRequest request = show(slug, user);
+        assertEquals("/WEB-INF/pages/notFound.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
+        assertNull(request.attribute("post"));
+    }
+
+    @Test
+    void testPublishedPostIsShownToAnyone() throws Exception {
+        assertShown("pools", null);
+        assertShown("pools", this.blog.carl);
+    }
+
+    @Test
+    void testDraftIsShownToItsAuthor() throws Exception {
+        assertShown("secret", this.blog.anna);
+    }
+
+    @Test
+    void testDraftIsShownToAnAdmin() throws Exception {
+        assertShown("secret", this.blog.admin);
+    }
+
+    @Test
+    void testDraftIsNotFoundForAnonymousReaders() throws Exception {
+        assertNotFound("secret", null);
+    }
+
+    @Test
+    void testDraftIsNotFoundForOtherMembers() throws Exception {
+        assertNotFound("secret", this.blog.boris);
+    }
+
+    @Test
+    void testDraftIsNotFoundForAUser() throws Exception {
+        assertNotFound("secret", this.blog.carl);
+    }
+
+    @Test
+    void testUnknownSlugIsNotFound() throws Exception {
+        assertNotFound("no-such-post", this.blog.anna);
+    }
+
+    @Test
+    void testScheduledPostIsShownToItsAuthorAndAdminsAsScheduled() throws Exception {
+        assertShown("later", this.blog.anna);
+        assertShown("later", this.blog.admin);
+        FakeHttpServletRequest request = show("later", this.blog.anna);
+        this.action.execute(request.proxy(), this.response.proxy());
+        assertTrue(((Post) request.attribute("post")).isScheduled());
+    }
+
+    @Test
+    void testScheduledPostIsNotFoundForEveryoneElseUntilItsDate() throws Exception {
+        assertNotFound("later", null);
+        assertNotFound("later", this.blog.boris);
+        assertNotFound("later", this.blog.carl);
+    }
+}

@@ -1,61 +1,79 @@
 package by.bsuir.blog.action.impl;
 
-import java.util.List;
+import java.util.Optional;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostService;
-import by.bsuir.blog.service.impl.PostServiceImpl;
+import by.bsuir.blog.service.TagService;
+import by.bsuir.blog.service.exception.ServiceException;
+import by.bsuir.blog.service.exception.ValidationException;
 
+/**
+ * A page of the published posts in a category ({@code category}, a slug) or with a tag ({@code tag}, a
+ * title): an unknown category or tag, both or neither, and a page that does not exist are 404
+ */
 public class RelatedPostAction
         implements Action {
 
-    private static final Logger LOGGER = LogManager.getLogger(RelatedPostAction.class);
+    /** The request attribute naming the listed category (a dto.Category) for main.jsp */
+    static final String LIST_CATEGORY = "listCategory";
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (RelatedPostAction.class) {
-                if (instance == null) {
-                    instance = new RelatedPostAction();
-                }
-            }
-        }
-        return instance;
-    }
+    /** The request attribute naming the listed tag (its stored title) for main.jsp */
+    static final String LIST_TAG = "listTag";
 
     private final PostService postService;
+    private final CategoryService categoryService;
+    private final TagService tagService;
 
-    private RelatedPostAction() {
-        this.postService = PostServiceImpl.getInstance();
+    public RelatedPostAction(PostService postService, CategoryService categoryService, TagService tagService) {
+        this.postService = postService;
+        this.categoryService = categoryService;
+        this.tagService = tagService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String categoryTitle = (String) request.getParameter(CATEGORY_SLUG);
         String tagTitle = (String) request.getParameter(TAG_TITLE);
 
-        List<Post> posts = null;
+        int number = Action.pageParameter(request);
+        Optional<Page<Post>> page;
         try {
             if (categoryTitle == null || categoryTitle.length() == 0) {
-                posts = this.postService.getTagPost(tagTitle);
+                Optional<Tag> tag = this.tagService.getByTitle(tagTitle);
+                if (!tag.isPresent())
+                    return Action.notFound(response);
+                // the page's heading and title
+                request.setAttribute(LIST_TAG, tag.get().getTitle());
+                page = this.postService.getTagPost(tagTitle, number);
             } else if (tagTitle == null || tagTitle.length() == 0) {
-                posts = this.postService.getCategoryPost(categoryTitle);
+                Optional<Category> category = this.categoryService.getBySlug(categoryTitle);
+                if (!category.isPresent())
+                    return Action.notFound(response);
+                request.setAttribute(LIST_CATEGORY, category.get());
+                page = this.postService.getCategoryPost(categoryTitle, number);
             } else {
-                return "/WEB-INF/pages/main.jsp";
+                return Action.notFound(response);
             }
-        } catch (Exception e) {
-            LOGGER.error(e);
+        } catch (ValidationException e) {
+            return Action.notFound(response);
+        } catch (ServiceException e) {
+            throw new ActionException(e);
         }
-        request.setAttribute("posts", posts);
+        if (!page.isPresent()) {
+            return Action.notFound(response);
+        }
+        PostList.show(request, page.get());
         return "/WEB-INF/pages/main.jsp";
     }
 

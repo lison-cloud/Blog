@@ -1,55 +1,37 @@
 package by.bsuir.blog.repository.impl;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 
 import by.bsuir.blog.dto.UserRole;
+import by.bsuir.blog.mapper.CriteriaBuilder;
+import by.bsuir.blog.mapper.CriteriaSelect;
+import by.bsuir.blog.mapper.EntityManager;
+import by.bsuir.blog.mapper.Metadata;
+import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 import by.bsuir.blog.repository.UserRoleRepository;
+import by.bsuir.blog.repository.exception.UserRoleRepositoryException;
 
+/** The {@code user_role} table; {@code find} and {@code getAll} are inherited */
 public class UserRoleRepositoryImpl
         extends AbstractBaseRepository<UserRole>
         implements UserRoleRepository {
 
-    private static Map<String, UserRole> roles = new HashMap<>();
-
-    static {
-        roles.put("admin", new UserRole(1, "admin"));
-        roles.put("writer", new UserRole(2, "writer"));
-        roles.put("user", new UserRole(3, "user"));
-    }
-
-    private static UserRoleRepository instance;
-
-    private UserRoleRepositoryImpl() {
-        super(UserRole.class);
-    }
-
-    public static UserRoleRepository getInstance() {
-        if (instance == null) {
-            synchronized (UserRoleRepositoryImpl.class) {
-                if (instance == null) {
-                    instance = new UserRoleRepositoryImpl();
-                }
-            }
-        }
-        return instance;
+    public UserRoleRepositoryImpl(EntityManager entityManager, Metadata metadata) {
+        super(entityManager, metadata, UserRole.class);
     }
 
     @Override
-    public Optional<UserRole> getByRole(String role) {
-        UserRole userRole = roles.get(role);
-        return Optional.ofNullable(userRole);
-    }
-
-    @Override
-    public Optional<UserRole> find(Object id) {
-        for (String str : roles.keySet()) {
-            if (id.equals(roles.get(str).getId()))
-                return Optional.ofNullable(roles.get(str));
+    public Optional<UserRole> getByRole(String role) throws UserRoleRepositoryException {
+        CriteriaBuilder cb = this.entityManager.criteriaBuilder();
+        CriteriaSelect<UserRole> cs = cb.createSelect(this.table);
+        try {
+            return Optional.ofNullable(this.entityManager
+                    .createQuery(cs.select(cs.where(cb.equal(this.table.getColumn("ur_role"), role))))
+                    .getSingleResult());
+        } catch (MapperException e) {
+            throw new UserRoleRepositoryException(e);
         }
-        return Optional.empty();
     }
 
 }

@@ -1,0 +1,10 @@
+Roboto Slab, version 2.002
+Copyright 2018 The Roboto Slab Project Authors (https://github.com/googlefonts/robotoslab)
+Licensed under the Apache License, Version 2.0 (LICENSE.txt in this directory).
+
+Source: https://github.com/googlefonts/robotoslab, fonts/webfonts/RobotoSlab-Regular.woff2 and
+RobotoSlab-SemiBold.woff2 at commit 1be6141f85b68b48c06ccac50d234302d6e59643 (2023-10-12).
+
+Modified: both files were subset to the Latin and Cyrillic characters that the blog's two languages
+use (fontTools 4.69.1, pyftsubset with --flavor=woff2 and every layout feature kept) and renamed to
+roboto-slab-400.woff2 and roboto-slab-600.woff2. The glyph outlines are unchanged.

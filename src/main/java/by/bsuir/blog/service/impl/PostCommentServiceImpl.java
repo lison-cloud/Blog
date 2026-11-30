@@ -4,16 +4,16 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.entities.PostCommentEntity;
+import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.exception.PostCommentRepositoryException;
 import by.bsuir.blog.repository.exception.RepositoryException;
-import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
-import by.bsuir.blog.repository.impl.PostRepositoryImpl;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -22,25 +22,12 @@ import by.bsuir.blog.service.util.ValidationUtil;
 public class PostCommentServiceImpl
         implements PostCommentService {
 
-    private static PostCommentService instance;
-
-    public static PostCommentService getInstance() {
-        if (instance == null) {
-            synchronized (PostCommentServiceImpl.class) {
-                if (instance == null) {
-                    instance = new PostCommentServiceImpl();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostRepository postRepository;
     private final PostCommentRepository postCommentRepository;
 
-    private PostCommentServiceImpl() {
-        this.postRepository = PostRepositoryImpl.getInstance();
-        this.postCommentRepository = PostCommentRepositoryImpl.getInstance();
+    public PostCommentServiceImpl(PostRepository postRepository, PostCommentRepository postCommentRepository) {
+        this.postRepository = postRepository;
+        this.postCommentRepository = postCommentRepository;
     }
 
     @Override
@@ -89,6 +76,7 @@ public class PostCommentServiceImpl
     @Override
     public void save(PostComment comment, long postId) throws ValidationException, PostCommentServiceException {
         ValidationUtil.isPresented(comment);
+        ValidationUtil.isNotBlank(comment.getText());
         ValidationUtil.isZeroOrLess(postId);
 
         PostCommentEntity entity = this.convertPostCommentEntity(comment);
@@ -97,19 +85,24 @@ public class PostCommentServiceImpl
     }
 
     @Override
-    public void save(PostComment comment, String postSlug) throws ValidationException, PostCommentServiceException {
+    public boolean save(PostComment comment, String postSlug) throws ValidationException, PostCommentServiceException {
         ValidationUtil.isPresented(comment);
+        ValidationUtil.isNotBlank(comment.getText());
         ValidationUtil.isZeroLength(postSlug);
 
         PostCommentEntity entity = this.convertPostCommentEntity(comment);
+        Optional<PostEntity> post;
         try {
-            entity.setPostId(
-                    this.postRepository.getBySlug(postSlug)
-                            .orElseThrow(PostCommentServiceException::new).getId());
-            this.save0(entity);
+            post = this.postRepository.getBySlug(postSlug);
         } catch (RepositoryException e) {
             throw new PostCommentServiceException(e);
         }
+        if (!post.isPresent()) {
+            return false;
+        }
+        entity.setPostId(post.get().getId());
+        this.save0(entity);
+        return true;
     }
 
     private void save0(PostCommentEntity entity) throws PostCommentServiceException {
@@ -122,15 +115,34 @@ public class PostCommentServiceImpl
         }
     }
 
+    /**
+     * Changes the text of the stored comment with the id of {@code comment}; its post, author and
+     * date are kept, whatever {@code comment} carries
+     *
+     * @throws PostCommentServiceException if no comment has that id
+     */
     @Override
     public void update(PostComment comment) throws ValidationException, PostCommentServiceException {
         ValidationUtil.isPresented(comment);
-
-        PostCommentEntity entity = this.convertPostCommentEntity(comment);
-        entity.setPublishedAt(comment.getPublishedAt());
+        ValidationUtil.isZeroOrLess(comment.getId());
+        ValidationUtil.isZeroLength(comment.getText());
 
         try {
+            // load, modify, save: the columns not changed here keep the values just read
+            PostCommentEntity entity = this.postCommentRepository.find(comment.getId()).orElseThrow(
+                    () -> new PostCommentServiceException("no comment with id " + comment.getId()));
+            entity.setText(comment.getText());
             this.postCommentRepository.update(entity);
+        } catch (RepositoryException e) {
+            throw new PostCommentServiceException(e);
+        }
+    }
+
+    @Override
+    public Optional<PostComment> getById(long commentId) throws ValidationException, PostCommentServiceException {
+        ValidationUtil.isZeroOrLess(commentId);
+        try {
+            return this.postCommentRepository.find(commentId).map(this::convertToPostComment);
         } catch (RepositoryException e) {
             throw new PostCommentServiceException(e);
         }

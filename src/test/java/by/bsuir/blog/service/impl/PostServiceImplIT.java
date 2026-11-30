@@ -1,0 +1,295 @@
+package by.bsuir.blog.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.entities.PostCommentEntity;
+import by.bsuir.blog.repository.CategoryRepository;
+import by.bsuir.blog.repository.Failing;
+import by.bsuir.blog.repository.IntegrationDatabase;
+import by.bsuir.blog.repository.PostCommentRepository;
+import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
+import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
+import by.bsuir.blog.repository.impl.PostRepositoryImpl;
+import by.bsuir.blog.repository.impl.TagRepositoryImpl;
+import by.bsuir.blog.repository.impl.TransactionsImpl;
+import by.bsuir.blog.repository.impl.UserRepositoryImpl;
+import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.TitleTakenException;
+import by.bsuir.blog.service.exception.ValidationException;
+
+/** {@link PostServiceImpl} on the real repositories and MySQL: writing posts with their tags */
+class PostServiceImplIT {
+
+    private static final String COUNT_POSTS = "SELECT COUNT(*) FROM blog.post";
+    private static final String COUNT_TAGS = "SELECT COUNT(*) FROM blog.tag";
+    private static final String COUNT_LINKS = "SELECT COUNT(*) FROM blog.post_tag";
+
+    private IntegrationDatabase db;
+    private PostRepository posts;
+    private TagRepository tags;
+    private CategoryRepository categories;
+    private PostCommentRepository comments;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        this.db = IntegrationDatabase.fresh();
+        this.posts = new PostRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        this.tags = new TagRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        this.categories = new CategoryRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        this.comments = new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata());
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        this.db.close();
+    }
+
+    private PostService service(PostRepository posts, TagRepository tags) {
+        return new PostServiceImpl(posts, new UserRepositoryImpl(this.db.entityManager(), this.db.metadata()),
+                this.categories, tags, this.comments, new PostCommentServiceImpl(posts, this.comments),
+                new TransactionsImpl(this.db.entityManagerFactory().transactionManager()), Clock.systemUTC());
+    }
+
+    private PostService service() {
+        return service(this.posts, this.tags);
+    }
+
+    /** A published post by writer in category develop, as the editor sends it; its title gives this slug */
+    private Post post(String slug, String... tags) throws Exception {
+        Post post = new Post();
+        post.setUserLogin("writer");
+        post.setTitle(slug);
+        post.setContent("Content of " + slug);
+        post.setCategory(this.categories.getBySlug("develop").get());
+        post.setTags(Arrays.asList(tags));
+        post.setPublished(true);
+        return post;
+    }
+
+    @Test
+    void testSaveStoresPostWithExistingAndNewTags() throws Exception {
+        long tagCount = this.db.count(COUNT_TAGS);
+
+        service().save(post("pools", "Java", "Kotlin"));
+
+        Post stored = service().getBySlug("pools").get();
+        assertEquals("writer", stored.getUserLogin());
+        assertEquals("develop", stored.getCategory().getSlug());
+        assertEquals(Arrays.asList("Java", "Kotlin"), stored.getTags());
+        assertNotNull(stored.getPublishedAt());
+        assertEquals(tagCount + 1, this.db.count(COUNT_TAGS));
+        assertTrue(service().getLatestPost(1).get().getItems().get(0).getSlug().equals("pools"));
+    }
+
+    @Test
+    void testSaveThatFailsAfterThePostInsertLeavesNoPostTagOrLink() throws Exception {
+        long postCount = this.db.count(COUNT_POSTS);
+        long tagCount = this.db.count(COUNT_TAGS);
+        long linkCount = this.db.count(COUNT_LINKS);
+        PostService failing = service(this.posts, Failing.on(TagRepository.class, this.tags, "addPostTag", 2));
+
+        assertThrows(PostServiceException.class, () -> failing.save(post("pools", "Kotlin", "Scala")));
+
+        assertEquals(postCount, this.db.count(COUNT_POSTS));
+        assertEquals(tagCount, this.db.count(COUNT_TAGS));
+        assertEquals(linkCount, this.db.count(COUNT_LINKS));
+    }
+
+    @Test
+    void testUpdateChangesTheStoredPostAndItsTags() throws Exception {
+        Post post = service().getBySlug("599503").get();
+        post.setTitle("C# and .NET reading list");
+        post.setCategory(this.categories.getBySlug("admin").get());
+        post.setTags(Arrays.asList("C#", "Reading"));
+
+        service().update(post);
+
+        assertEquals(4, this.db.count(COUNT_POSTS));
+        Post stored = service().getBySlug("599503").get();
+        assertEquals("C# and .NET reading list", stored.getTitle());
+        assertEquals("admin", stored.getCategory().getSlug());
+        assertEquals("alexey", stored.getUserLogin());
+        assertEquals(Arrays.asList("C#", "Reading"), stored.getTags());
+        assertNotNull(stored.getUpdatedAt());
+        assertEquals(Timestamp.valueOf("2021-01-07 14:00:00"), stored.getPublishedAt());
+    }
+
+    @Test
+    void testUpdateThatFailsWhileLinkingTagsLeavesThePostAsItWas() throws Exception {
+        Post post = service().getBySlug("599503").get();
+        post.setTitle("C# and .NET reading list");
+        post.setTags(Arrays.asList("C#", "Reading"));
+        PostService failing = service(this.posts, Failing.on(TagRepository.class, this.tags, "addPostTag", 2));
+
+        assertThrows(PostServiceException.class, () -> failing.update(post));
+
+        Post stored = service().getBySlug("599503").get();
+        assertEquals("The most interesting C# / .NET blogs and websites", stored.getTitle());
+        assertEquals(Arrays.asList("C#", ".NET"), stored.getTags());
+        assertTrue(stored.getUpdatedAt() == null);
+    }
+
+    @Test
+    void testDeleteRemovesThePostWithItsCommentsAndTagLinks() throws Exception {
+        long tagCount = this.db.count(COUNT_TAGS);
+
+        service().delete(3);
+
+        assertEquals(3, this.db.count(COUNT_POSTS));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_p_id = 3"));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_p_id = 3"));
+        assertEquals(tagCount, this.db.count(COUNT_TAGS));
+        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment"));
+        assertEquals(5, this.db.count(COUNT_LINKS));
+    }
+
+    @Test
+    void testDeleteThatFailsAtThePostRowKeepsItsCommentsAndTags() throws Exception {
+        PostService failing = service(Failing.on(PostRepository.class, this.posts, "removeById", 1), this.tags);
+
+        assertThrows(PostServiceException.class, () -> failing.delete(3));
+
+        assertEquals(4, this.db.count(COUNT_POSTS));
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_p_id = 3"));
+        assertEquals(3, this.db.count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_p_id = 3"));
+    }
+
+    @Test
+    void testTakenTitleIsAValidationErrorAndStoresNothing() throws Exception {
+        long tagCount = this.db.count(COUNT_TAGS);
+        Post sameTitle = post("new-slug", "Kotlin");
+        sameTitle.setTitle("THE MOST INTERESTING C# / .NET BLOGS AND WEBSITES");
+
+        // MySQL compares titles without case
+        assertThrows(TitleTakenException.class, () -> service().save(sameTitle));
+
+        assertEquals(4, this.db.count(COUNT_POSTS));
+        assertEquals(tagCount, this.db.count(COUNT_TAGS));
+    }
+
+    @Test
+    void testSlugIsMadeFromTheTitleAndNumberedWhileTaken() throws Exception {
+        Post russian = post("x");
+        russian.setTitle("Пулы соединений: как это работает?");
+        // the seeded post 3 has the slug 599503, so a post titled so gets the next free one
+        Post taken = post("599503");
+        Post first = post("Ёлки и палки");
+        Post second = post("Ёлки, и палки!");
+        Post third = post("ёлки - и - палки");
+
+        service().save(russian);
+        service().save(taken);
+        service().save(first);
+        service().save(second);
+        service().save(third);
+
+        assertEquals("puly-soedineniy-kak-eto-rabotaet", russian.getSlug());
+        assertEquals("599503-2", taken.getSlug());
+        assertEquals("elki-i-palki", first.getSlug());
+        assertEquals("elki-i-palki-2", second.getSlug());
+        assertEquals("elki-i-palki-3", third.getSlug());
+        assertEquals("Ёлки, и палки!", service().getBySlug("elki-i-palki-2").get().getTitle());
+        assertEquals(9, this.db.count(COUNT_POSTS));
+    }
+
+    @Test
+    void testUpdateToAnotherPostsSlugIsAValidationError() throws Exception {
+        Post post = service().getBySlug("599503").get();
+        post.setSlug("228603");
+
+        assertThrows(ValidationException.class, () -> service().update(post));
+        assertTrue(service().getBySlug("599503").isPresent());
+    }
+
+    @Test
+    void testTheCommentsTabCostsTwoStatementsWhateverItsSize() throws Exception {
+        // Andrey2008 has seeded comments on posts 1 and 3; add more posts and comments
+        for (int i = 1; i <= 6; i++) {
+            Post post = post("commented-" + i);
+            service().save(post);
+            for (int c = 0; c < 2; c++) {
+                PostCommentEntity comment = new PostCommentEntity();
+                comment.setPostId(post.getId());
+                comment.setUserLogin("Andrey2008");
+                comment.setText("comment " + c + " on " + i);
+                comment.setPublishedAt(Timestamp.valueOf("2026-11-2" + c + " 10:00:00"));
+                this.comments.add(comment);
+            }
+        }
+        PostService service = service();
+        this.db.statements();
+
+        List<Post> posts = service.getWithUserComment("Andrey2008");
+
+        // the posts with their authors and categories in one join, and all of the user's comments
+        assertEquals(2, this.db.statements());
+        assertEquals(8, posts.size());
+        assertEquals("writer", posts.get(0).getUserLogin());
+        assertEquals(Arrays.asList("comment 0 on 6", "comment 1 on 6"),
+                posts.get(0).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
+        // a user who commented on nothing costs only the first
+        assertTrue(service.getWithUserComment("alexey").isEmpty());
+        assertEquals(1, this.db.statements());
+    }
+
+    @Test
+    void testEveryListPageCostsThreeStatementsWhateverItsSize() throws Exception {
+        // 26 published posts by writer in develop with two tags each, 4 of them seeded
+        for (int i = 1; i <= 22; i++) {
+            service().save(post("page-" + i, "Java", "Tag " + i));
+        }
+        PostService service = service();
+        this.db.statements();
+
+        // the count, one join for the posts with their authors and categories, one IN query for the tags
+        assertEquals(10, service.getLatestPost(1).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(6, service.getLatestPost(3).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(10, service.getCategoryPost("develop", 2).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(3, service.getTagPost("Java", 3).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(10, service.getUserPost("writer", 1).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        assertEquals(3, service.getPublishedUserPost("writer", 3).get().getItems().size());
+        assertEquals(3, this.db.statements());
+        // a page past the last costs only the count
+        assertTrue(!service.getLatestPost(4).isPresent());
+        assertEquals(1, this.db.statements());
+    }
+
+    @Test
+    void testListedPostsCarryTheirAuthorCategoryAndOwnTags() throws Exception {
+        service().save(post("tagged", "Java", "Kotlin"));
+
+        java.util.List<Post> page = service().getLatestPost(1).get().getItems();
+
+        assertEquals("tagged", page.get(0).getSlug());
+        assertEquals("writer", page.get(0).getUserLogin());
+        assertEquals("develop", page.get(0).getCategory().getSlug());
+        assertEquals(Arrays.asList("Java", "Kotlin"), page.get(0).getTags());
+        assertEquals("designer", page.get(1).getUserLogin());
+        assertEquals(Arrays.asList("Web design", "Graphic design"), page.get(1).getTags());
+        assertEquals(Arrays.asList("Java"), page.get(4).getTags());
+    }
+
+}

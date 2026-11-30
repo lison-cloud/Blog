@@ -1,6 +1,8 @@
-<?xml version="1.0" encoding="ISO-8859-1"?>
-<taglib xmlns="http://java.sun.com/xml/ns/javaee" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://java.sun.com/xml/ns/javaee
-        http://java.sun.com/xml/ns/javaee/web-jsptaglibrary_2_1.xsd" version="2.1">
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pages 4.0 (Jakarta EE 11), the level Tomcat 11 implements -->
+<taglib xmlns="https://jakarta.ee/xml/ns/jakartaee" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
+        https://jakarta.ee/xml/ns/jakartaee/web-jsptaglibrary_4_0.xsd" version="4.0">
 
     <tlib-version>1.0</tlib-version>
     <short-name>blog</short-name>
@@ -8,16 +10,66 @@
 
     <function>
         <description>
-            Abbreviates a string using ellipses (...) if the string is too long.
-            The string parameter is the string to shorten, the int parameter is
-            the maximum length the string should be, after which it will be
-            shortened.
+            A post body (Markdown) as HTML: raw HTML is escaped, links and images may only use
+            http, https (and mailto for links) or relative addresses, and single line breaks are
+            kept. Print the result directly, not through c:out. Never print a post body any other
+            way.
         </description>
-        <name>abbreviate</name>
-        <function-class>org.apache.commons.lang3.StringUtils</function-class>
+        <name>markdown</name>
+        <function-class>by.bsuir.blog.view.Markdown</function-class>
         <function-signature>
-            java.lang.String abbreviate(java.lang.String,int)
+            java.lang.String html(java.lang.String)
         </function-signature>
     </function>
-    
+
+    <function>
+        <description>
+            The plain text of a post body (Markdown without its markup), cut to at most the given
+            number of characters with "..." at the end if it was cut. Not escaped: print it through
+            blog:paragraphs or c:out.
+        </description>
+        <name>excerpt</name>
+        <function-class>by.bsuir.blog.view.Markdown</function-class>
+        <function-signature>
+            java.lang.String excerpt(java.lang.String,int)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The plain text of a post or comment as escaped HTML: blank lines separate paragraphs
+            (p elements), and a single line break becomes br. Print the result directly, not
+            through c:out, which would escape it a second time.
+        </description>
+        <name>paragraphs</name>
+        <function-class>by.bsuir.blog.view.TextFormat</function-class>
+        <function-signature>
+            java.lang.String paragraphs(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The CSRF token of the session, made if the session has none yet. Every POST form
+            carries it in a hidden field (fragment/csrfField.jspf).
+        </description>
+        <name>csrfToken</name>
+        <function-class>by.bsuir.blog.security.CsrfToken</function-class>
+        <function-signature>
+            java.lang.String of(jakarta.servlet.http.HttpSession)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The address of another page of the list the request shows: the request's parameters
+            without the page number, then page=N (left out for page 1). Print it with c:out.
+        </description>
+        <name>pageUrl</name>
+        <function-class>by.bsuir.blog.view.Pagination</function-class>
+        <function-signature>
+            java.lang.String url(jakarta.servlet.http.HttpServletRequest,int)
+        </function-signature>
+    </function>
+
 </taglib>

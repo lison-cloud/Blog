@@ -1,39 +1,25 @@
 package by.bsuir.blog.action.impl;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.service.CategoryService;
 
+/** Shows an empty post editor; the categories come from the database */
 public class WritePostAction
         implements Action {
 
-    private static final Logger LOGGER = LogManager.getLogger(WritePostAction.class);
+    private final CategoryService categoryService;
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (WritePostAction.class) {
-                if (instance == null) {
-                    instance = new WritePostAction();
-                }
-            }
-        }
-        return instance;
-    }
-
-    private WritePostAction() {
-
+    public WritePostAction(CategoryService categoryService) {
+        this.categoryService = categoryService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        // TODO Auto-generated method stub
-        return "/WEB-INF/pages/postWrite.jsp";
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+        return PostEditor.show(request, this.categoryService, null, null);
     }
 
 }

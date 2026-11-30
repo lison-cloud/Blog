@@ -9,48 +9,74 @@
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.source>1.8</maven.compiler.source>
-    <maven.compiler.target>1.8</maven.compiler.target>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+    <!-- Java 17 bytecode, checked against the Java 17 API; building and running need JDK 17 or
+         later (Tomcat 11 needs 17 too) -->
+    <maven.compiler.release>17</maven.compiler.release>
+
+    <log4j.version>2.26.1</log4j.version>
+    <junit.version>6.1.3</junit.version>
+    <!-- Tomcat started by `cargo:run` -->
+    <tomcat.version>11.0.29</tomcat.version>
+    <!-- Manager of the running Tomcat that `cargo:redeploy@manager` deploys to -->
+    <tomcat.manager.url>http://localhost:8080/manager/text</tomcat.manager.url>
   </properties>
 
   <dependencies>
+    <!-- Provided by the container (Tomcat 11: Servlet 6.1, Pages 4.0, EL 6.0); never packaged.
+         The Pages API is here for the IDE only: no Java class uses it. -->
     <dependency>
-      <groupId>junit</groupId>
-      <artifactId>junit</artifactId>
-      <version>3.8.1</version>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>mysql</groupId>
-      <artifactId>mysql-connector-java</artifactId>
-      <version>8.0.16</version>
-    </dependency>
-    <dependency>
-      <groupId>javax</groupId>
-      <artifactId>javaee-api</artifactId>
-      <version>8.0.1</version>
-    </dependency>
-    <dependency>
-      <groupId>javax.servlet</groupId>
-      <artifactId>javax.servlet-api</artifactId>
-      <version>3.1.0</version>
+      <groupId>jakarta.servlet</groupId>
+      <artifactId>jakarta.servlet-api</artifactId>
+      <version>6.1.0</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
-      <groupId>javax.servlet.jsp</groupId>
-      <artifactId>javax.servlet.jsp-api</artifactId>
-      <version>2.3.1</version>
+      <groupId>jakarta.servlet.jsp</groupId>
+      <artifactId>jakarta.servlet.jsp-api</artifactId>
+      <version>4.0.0</version>
       <scope>provided</scope>
     </dependency>
+
+    <!-- Packaged into WEB-INF/lib -->
     <dependency>
+      <!-- Jakarta Tags (JSTL) 3.0: Tomcat does not provide it. The implementation declares its
+           API as provided, so the API is declared here too. -->
       <groupId>org.glassfish.web</groupId>
       <artifactId>jakarta.servlet.jsp.jstl</artifactId>
-      <version>1.2.6</version>
+      <version>3.0.1</version>
     </dependency>
     <dependency>
-      <groupId>org.glassfish</groupId>
-      <artifactId>javax.el</artifactId>
-      <version>3.0.0</version>
+      <!-- Its POM puts jakarta.servlet-api 6.0.0 and jakarta.el-api 5.0.0 into compile scope,
+           which would package them; Tomcat provides both -->
+      <groupId>jakarta.servlet.jsp.jstl</groupId>
+      <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+      <version>3.0.2</version>
+      <exclusions>
+        <exclusion>
+          <groupId>jakarta.servlet</groupId>
+          <artifactId>jakarta.servlet-api</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>jakarta.el</groupId>
+          <artifactId>jakarta.el-api</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <!-- MySQL Connector/J 26.10 supports MySQL 8.4 and later and runs on Java 8 or later
+           (Java 8 bytecode). The application uses JDBC only (jdbc:mysql:// URLs); protobuf is
+           needed only by the X DevAPI (mysqlx), so it is left out of the WAR. -->
+      <groupId>com.mysql</groupId>
+      <artifactId>mysql-connector-j</artifactId>
+      <version>26.10.0</version>
+      <scope>runtime</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>com.google.protobuf</groupId>
+          <artifactId>protobuf-java</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.mindrot</groupId>
@@ -58,38 +84,251 @@
       <version>0.4</version>
     </dependency>
     <dependency>
+      <!-- Markdown in post bodies (view.Markdown), with raw HTML escaped and unsafe link schemes
+           refused by the project's own UrlSanitizer. Java 11 bytecode since 0.22.0. No
+           dependencies of its own. -->
+      <groupId>org.commonmark</groupId>
+      <artifactId>commonmark</artifactId>
+      <version>0.32.0</version>
+    </dependency>
+    <dependency>
+      <!-- StringUtils.abbreviate for the excerpts of view.Markdown -->
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-lang3</artifactId>
-      <version>3.3.2</version>
-      <scope>compile</scope>
+      <version>3.21.0</version>
     </dependency>
     <dependency>
       <groupId>org.apache.logging.log4j</groupId>
       <artifactId>log4j-api</artifactId>
-      <version>2.16.0</version>
-  </dependency>
-  <dependency>
+      <version>${log4j.version}</version>
+    </dependency>
+    <dependency>
       <groupId>org.apache.logging.log4j</groupId>
       <artifactId>log4j-core</artifactId>
-      <version>2.16.0</version>
-  </dependency>
+      <version>${log4j.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <!-- Starts and stops Log4j with the web application (the jakarta.servlet variant of
+           log4j-web, same class names) -->
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-jakarta-web</artifactId>
+      <version>${log4j.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+
+    <!-- Tests: JUnit 6 (Jupiter API as in JUnit 5) needs Java 17 -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
     <finalName>blog</finalName>
+    <pluginManagement>
+      <!-- Pin the plugins the war lifecycle binds implicitly, so the build does not
+           depend on which Maven version runs it -->
+      <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-clean-plugin</artifactId>
+          <version>3.5.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-resources-plugin</artifactId>
+          <version>3.5.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-compiler-plugin</artifactId>
+          <version>3.16.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>3.6.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-failsafe-plugin</artifactId>
+          <version>3.6.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>exec-maven-plugin</artifactId>
+          <version>3.6.4</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-war-plugin</artifactId>
+          <version>3.5.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-install-plugin</artifactId>
+          <version>3.2.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-deploy-plugin</artifactId>
+          <version>3.2.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-dependency-plugin</artifactId>
+          <version>3.11.0</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+
     <plugins>
       <plugin>
-        <groupId>org.apache.tomcat.maven</groupId>
-        <artifactId>tomcat7-maven-plugin</artifactId>
-        <version>2.2</version>
+        <!-- Local run: `./mvnw verify cargo:run` downloads Tomcat ${tomcat.version} from
+             Maven Central and serves the WAR at http://localhost:8080/blog/ -->
+        <groupId>org.codehaus.cargo</groupId>
+        <artifactId>cargo-maven3-plugin</artifactId>
+        <version>1.10.30</version>
         <configuration>
-          <url>http://localhost:8080/manager/text</url>
-          <server>tomcatserver</server>
-          <path>/blog</path>
-          <username>admin</username>
-          <password>admin</password>
+          <container>
+            <containerId>tomcat11x</containerId>
+            <artifactInstaller>
+              <groupId>org.apache.tomcat</groupId>
+              <artifactId>tomcat</artifactId>
+              <version>${tomcat.version}</version>
+            </artifactInstaller>
+          </container>
+          <configuration>
+            <type>standalone</type>
+            <properties>
+              <cargo.servlet.port>8080</cargo.servlet.port>
+              <!-- What Tomcat 11's catalina.sh adds and Cargo does not: without the add-opens
+                   options Tomcat cannot check for memory leaks when the application stops, and
+                   Java 22+ warns about the native access of Tomcat's APR loader -->
+              <cargo.jvmargs>--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.rmi/sun.rmi.transport=ALL-UNNAMED --enable-native-access=ALL-UNNAMED</cargo.jvmargs>
+            </properties>
+          </configuration>
+          <deployables>
+            <deployable>
+              <groupId>${project.groupId}</groupId>
+              <artifactId>${project.artifactId}</artifactId>
+              <type>war</type>
+              <properties>
+                <!-- The application hardcodes this context path in its redirects -->
+                <context>/blog</context>
+              </properties>
+            </deployable>
+          </deployables>
         </configuration>
+        <executions>
+          <execution>
+            <!-- Deploy to an already running Tomcat 11 through its manager's text interface:
+                 `./mvnw package cargo:redeploy@manager` (or cargo:deploy@manager,
+                 cargo:undeploy@manager). Bound to no phase. The manager user (role
+                 manager-script) comes from <server><id>tomcatserver</id> in ~/.m2/settings.xml,
+                 as <configuration><cargo.remote.username> and <cargo.remote.password> (README),
+                 never from this file; -Dtomcat.manager.url=... points it at another server. -->
+            <id>manager</id>
+            <configuration>
+              <container combine.self="override">
+                <containerId>tomcat11x</containerId>
+                <type>remote</type>
+              </container>
+              <configuration combine.self="override">
+                <type>runtime</type>
+                <properties>
+                  <cargo.tomcat.manager.url>${tomcat.manager.url}</cargo.tomcat.manager.url>
+                  <cargo.server.settings>tomcatserver</cargo.server.settings>
+                </properties>
+              </configuration>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <!-- Integration tests: `./mvnw verify -Pit` (needs Docker with Compose v2 or later).
+           After the unit tests and the WAR, it starts the throwaway MySQL server db-it of
+           compose.yaml (port 3307, create.sql loaded, data in memory), runs the *IT classes
+           against it with Failsafe, and removes the server again, also when a test fails.
+           A plain `./mvnw verify` runs no *IT class (Surefire only runs *Test classes) and
+           needs no database. -->
+      <id>it</id>
+      <properties>
+        <it.db.port>3307</it.db.port>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>start-it-database</id>
+                <phase>pre-integration-test</phase>
+                <goals>
+                  <goal>exec</goal>
+                </goals>
+                <configuration>
+                  <executable>docker</executable>
+                  <workingDirectory>${project.basedir}</workingDirectory>
+                  <arguments>
+                    <argument>compose</argument>
+                    <argument>up</argument>
+                    <argument>--detach</argument>
+                    <argument>--wait</argument>
+                    <argument>db-it</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+              <execution>
+                <id>remove-it-database</id>
+                <phase>post-integration-test</phase>
+                <goals>
+                  <goal>exec</goal>
+                </goals>
+                <configuration>
+                  <executable>docker</executable>
+                  <workingDirectory>${project.basedir}</workingDirectory>
+                  <arguments>
+                    <argument>compose</argument>
+                    <argument>rm</argument>
+                    <argument>--stop</argument>
+                    <argument>--force</argument>
+                    <argument>--volumes</argument>
+                    <argument>db-it</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <configuration>
+              <systemPropertyVariables>
+                <it.db.port>${it.db.port}</it.db.port>
+              </systemPropertyVariables>
+            </configuration>
+            <executions>
+              <execution>
+                <goals>
+                  <!-- integration-test records failures; verify, after post-integration-test
+                       has removed the database, fails the build -->
+                  <goal>integration-test</goal>
+                  <goal>verify</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

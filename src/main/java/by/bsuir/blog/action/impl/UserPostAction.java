@@ -1,16 +1,14 @@
 package by.bsuir.blog.action.impl;
 
-import java.util.List;
 import java.util.Optional;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
-
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.security.SessionUser;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.PostService;
@@ -18,63 +16,51 @@ import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.PostServiceImpl;
-import by.bsuir.blog.service.impl.UserServiceImpl;
 
+/** The "Posts" tab of a user page, a page at a time; an unknown user and a page that does not exist are 404 */
 public class UserPostAction
         implements Action {
-
-    private static final Logger LOGGER = LogManager.getLogger(UserPostAction.class);
-
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (UserPostAction.class) {
-                if (instance == null) {
-                    instance = new UserPostAction();
-                }
-            }
-        }
-        return instance;
-    }
 
     private final PostService postService;
     private final UserService userService;
 
-    private UserPostAction() {
-        this.postService = PostServiceImpl.getInstance();
-        this.userService = UserServiceImpl.getInstance();
+    public UserPostAction(PostService postService, UserService userService) {
+        this.postService = postService;
+        this.userService = userService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        HttpSession session = request.getSession();
-        String login = (String) session.getAttribute(LOGIN_PARAM);
+        String login = SessionUser.of(request).map(SessionUser::getLogin).orElse(null);
 
         String userLogin = (String) request.getParameter(USER_LOGIN);
 
-        Optional<User> user = null;
-        List<Post> posts = null;
+        Optional<User> user;
+        Optional<Page<Post>> page;
+        int number = Action.pageParameter(request);
 
         try {
             user = this.userService.getByLogin(userLogin);
             if (!user.isPresent())
-                return "/WEB-INF/pages/main.jsp";
+                return Action.notFound(response);
 
+            // the author sees their drafts too
             if (user.get().getLogin().equals(login))
-                posts = this.postService.getUserPost(login);
+                page = this.postService.getUserPost(login, number);
             else
-                posts = this.postService.getPublishedUserPost(userLogin);
+                page = this.postService.getPublishedUserPost(userLogin, number);
         } catch (ValidationException e) {
-            return "/WEB-INF/pages/main.jsp";
+            return Action.notFound(response);
         } catch (UserServiceException | PostServiceException e) {
-            LOGGER.error(e);
+            throw new ActionException(e);
         }
 
+        if (!page.isPresent()) {
+            return Action.notFound(response);
+        }
         request.setAttribute("user", user.get());
-        request.setAttribute("posts", posts);
+        PostList.show(request, page.get());
         return "/WEB-INF/pages/userPost.jsp";
     }
 

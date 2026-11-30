@@ -17,7 +17,7 @@ public class PostEntity
     private boolean published;
     private Timestamp publishedAt;
     private Timestamp createdAt;
-    private Timestamp updateAt;
+    private Timestamp updatedAt;
 
     private long userId;
 
@@ -82,12 +82,12 @@ public class PostEntity
         this.createdAt = createdAt;
     }
 
-    public Timestamp getUpdateAt() {
-        return updateAt;
+    public Timestamp getUpdatedAt() {
+        return updatedAt;
     }
 
-    public void setUpdateAt(Timestamp updateAt) {
-        this.updateAt = updateAt;
+    public void setUpdatedAt(Timestamp updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public long getUserId() {
@@ -110,7 +110,7 @@ public class PostEntity
     public String toString() {
         return "PostEntity [categoryId=" + categoryId + ", content=" + content + ", createdAt=" + createdAt + ", id="
                 + id + ", isPublished=" + published + ", publishedAt=" + publishedAt + ", slug=" + slug + ", title="
-                + title + ", updateAt=" + updateAt + ", userId=" + userId + "]";
+                + title + ", updatedAt=" + updatedAt + ", userId=" + userId + "]";
     }
 
     

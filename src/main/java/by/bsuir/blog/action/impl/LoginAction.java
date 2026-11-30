@@ -2,75 +2,72 @@ package by.bsuir.blog.action.impl;
 
 import java.util.Optional;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
-
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.AccessControl;
+import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class LoginAction
         implements Action {
 
-    private static final Logger LOGGER = LogManager.getLogger(LoginAction.class);
-
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (LoginAction.class) {
-                if (instance == null) {
-                    instance = new LoginAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final UserService userService;
 
-    private LoginAction() {
-        this.userService = UserServiceImpl.getInstance();
+    public LoginAction(UserService userService) {
+        this.userService = userService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        HttpSession session = request.getSession();
-        String email = (String) request.getParameter(EMAIL_PARAM);
+        if (SessionUser.of(request).isPresent()) {
+            return "/blog";
+        }
 
-        if (email == null) {
+        // GET shows the form, and remembers the page the link asks to come back to; only a POST logs in
+        if (!AccessRule.POST.equals(request.getMethod())) {
+            AccessControl.rememberTarget(request.getSession(), request.getParameter(TARGET_PARAM));
             return "/WEB-INF/pages/login.jsp";
         }
 
+        String email = (String) request.getParameter(EMAIL_PARAM);
         String passwd = (String) request.getParameter(PASSWD_PARAM);
 
-        Optional<User> user = null;
+        Optional<User> user;
         try {
             user = this.userService.authenticate(email, passwd);
         } catch (ValidationException e) {
-            request.setAttribute("login_failure", true);
-            request.setAttribute("failure_message", "Invalid data");
-            return "/WEB-INF/pages/login.jsp";
+            user = Optional.empty();
         } catch (UserServiceException e) {
-            LOGGER.error(e);
+            throw new ActionException(e);
         }
 
-        if (!user.isPresent()) {
+        // the account as the session keeps it; gone only if the user was deleted a moment ago
+        Optional<Account> account;
+        try {
+            account = user.isPresent() ? this.userService.getAccount(user.get().getId()) : Optional.<Account>empty();
+        } catch (UserServiceException e) {
+            throw new ActionException(e);
+        }
+
+        if (!account.isPresent()) {
+            // the same message for an unknown email, a wrong password and an empty field
             request.setAttribute("login_failure", true);
-            request.setAttribute("failure_message", "Wrong password or login");
+            request.setAttribute("failure_message", "blog.loginfailed");
             return "/WEB-INF/pages/login.jsp";
         }
 
-        session.setAttribute(LOGIN_PARAM, user.get().getLogin());
-        return "/blog";
+        SessionUser.logIn(request, account.get());
+        // the page the user asked for before being sent here, or the post they want to comment on
+        return AccessControl.takeTarget(request.getSession());
     }
 
 }

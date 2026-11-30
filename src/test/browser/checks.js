@@ -1,0 +1,332 @@
+// Browser checks of the blog's pages in Chromium, Firefox and WebKit (Safari's engine).
+//
+// usage: node checks.js [chromium] [firefox] [webkit]      (all three when none is named)
+//
+// Needs the blog running at BLOG_URL (default http://localhost:8080/blog) on the seed data of
+// create.sql; it adds two posts and a comment as `writer` on its first run. For each engine it
+//  - opens the main pages in English and Russian, logged out, as writer and as admin, at 360x740
+//    and 1280x800, screenshots each, and fails if a page is wider than the window or axe-core
+//    reports a violation;
+//  - takes ARIA snapshots (roles and names, as Playwright computes them) of the pages and of five
+//    refused forms, and fails on a page without exactly one level-1 heading, without its landmarks,
+//    with an unnamed control, or a refused form without its alert tied to the fields;
+//  - walks the skip link, the language menu, the phone "Menu" and log-out with the keyboard, and
+//    fails if one does not work or a focused element has no visible outline;
+// and fails if any request left the machine. Results, screenshots and snapshots are written to
+// OUT (default target/browser-checks/); summary.json lists every failure.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const playwright = require('playwright');
+const lib = require('./lib');
+
+const { BASE } = lib;
+const VIEWPORTS = [[360, 740], [1280, 800]];
+const ENGINES = ['chromium', 'firefox', 'webkit'];
+
+function pagesFor(role, slugs) {
+  const p = {
+    feed: '/controller',
+    post: `/controller?action=postDetail&postSlug=${slugs[0]}`,
+    tags: '/controller?action=tags',
+    category: '/controller?action=relatedPost&category=develop',
+    search: '/controller?action=search&q=a',
+    notfound: '/controller?action=nosuchaction',
+  };
+  if (role === 'anon') {
+    p.login = '/controller?action=login';
+    p.signup = '/controller?action=signUp';
+  } else {
+    p.settings = '/controller?action=settings';
+    p.editor = '/controller?action=writePost';
+  }
+  if (role === 'admin') {
+    p.adminusers = '/controller?action=adminUsers';
+  }
+  return p;
+}
+
+// Log-in and sign-up have no header, navbar or footer
+const WITHOUT_LAYOUT = ['login', 'signup'];
+
+async function pages(browser, engine, slugs, failures) {
+  const shots = lib.mkdir(engine, 'pages');
+  const aria = lib.mkdir(engine, 'aria');
+  let views = 0;
+  for (const role of ['anon', 'writer', 'admin']) {
+    for (const lang of ['en', 'ru']) {
+      for (const vp of VIEWPORTS) {
+        const ctx = await lib.newContext(browser, vp);
+        const page = await ctx.newPage();
+        if (role !== 'anon') await lib.login(page, role);
+        await page.goto(`${BASE}/controller?language=${lang}`);
+        for (const [name, url] of Object.entries(pagesFor(role, slugs))) {
+          const view = `${lang}-${role}-${name}-${vp[0]}`;
+          try {
+            await page.goto(BASE + url);
+            await page.waitForLoadState('networkidle');
+            views++;
+            const { scrollWidth, innerWidth } = await lib.overflow(page);
+            if (scrollWidth > innerWidth) failures.push(`${engine} ${view}: ${scrollWidth} px wide in a ${innerWidth}-px window`);
+            await page.screenshot({ path: path.join(shots, view + '.png'), fullPage: true });
+            const problems = await lib.ariaSnapshot(page, aria, view, { layout: !WITHOUT_LAYOUT.includes(name) });
+            problems.forEach(p => failures.push(`${engine} ${view}: ARIA ${p}`));
+            // axe on a reloaded page: in Playwright 1.65.1's Firefox, axe.run() and an ARIA snapshot
+            // in one document crash the page when it has an element named by aria-labelledby (as a
+            // post's comment section is), whichever runs first; each alone works. Reproduced on a
+            // one-line page without the blog, so it is the tools, not the page.
+            await page.reload();
+            await page.waitForLoadState('networkidle');
+            for (const v of await lib.axe(page)) {
+              failures.push(`${engine} ${view}: axe ${v.id} (${v.impact}) ${v.help}: ${v.nodes.join(', ')}`);
+            }
+          } catch (e) {
+            failures.push(`${engine} ${view}: ${e.message.split('\n')[0]}`);
+          }
+        }
+        await ctx.close();
+      }
+    }
+  }
+  return views;
+}
+
+// The refused forms, each produced by `submit` (in a context logged out or logged in as writer):
+// the message is an alert, and the fields name it in aria-describedby
+function refusedForms(slugs) {
+  return [
+    { name: 'login-failed', form: 'login', fields: ['email', 'passwd'], as: 'anon', async submit(page) {
+      await page.goto(`${BASE}/controller?action=login`);
+      await page.fill('#email', lib.ACCOUNTS.writer[0]);
+      await page.fill('#passwd', 'wrong');
+      await lib.submit(page, 'form [type=submit]');
+    } },
+    { name: 'signup-mismatch', form: 'signup', fields: ['passwordRepeat'], as: 'anon', async submit(page) {
+      await page.goto(`${BASE}/controller?action=signUp`);
+      await page.fill('#email', 'new@example.com');
+      await page.fill('#login', 'newbie');
+      await page.fill('#passwd', 'one-password');
+      await page.fill('#passwordRepeat', 'another');
+      await lib.submit(page, 'form [type=submit]');
+    } },
+    { name: 'comment-empty', form: 'comment', fields: ['comment-content'], as: 'writer', async submit(page) {
+      await page.goto(`${BASE}/controller?action=postDetail&postSlug=${slugs[0]}`);
+      await page.fill('#comment-content', '   ');
+      await lib.submit(page, 'form.stacked-form [type=submit]');
+    } },
+    { name: 'editor-title-taken', form: 'editor', fields: ['title'], as: 'writer', async submit(page) {
+      await page.goto(`${BASE}/controller?action=writePost`);
+      await page.fill('#title', lib.SEED_POSTS[0].title);
+      await lib.submit(page, 'form.post-write [type=submit]');
+    } },
+    { name: 'settings-wrong-password', form: 'password', fields: ['currentPassword', 'newPassword', 'passwordRepeat'], as: 'writer', async submit(page) {
+      await page.goto(`${BASE}/controller?action=settings`);
+      await page.fill('#currentPassword', 'wrong');
+      await page.fill('#newPassword', 'x1');
+      await page.fill('#passwordRepeat', 'x1');
+      await lib.submit(page, '#passwordRepeat >> xpath=ancestor::form//*[@type="submit"]');
+    } },
+  ];
+}
+
+async function forms(browser, engine, slugs, failures) {
+  const dir = lib.mkdir(engine, 'forms');
+  const results = [];
+  const pages = {};
+  for (const as of ['anon', 'writer']) {
+    const ctx = await lib.newContext(browser, [360, 740]);
+    pages[as] = await ctx.newPage();
+    if (as !== 'anon') await lib.login(pages[as], as);
+  }
+  for (const f of refusedForms(slugs)) {
+    const page = pages[f.as];
+    const id = `${f.form}-error`;
+    const problems = [];
+    let text = '';
+    let described = [];
+    try {
+      await f.submit(page);
+      await page.screenshot({ path: path.join(dir, f.name + '.png'), fullPage: true });
+      const info = await page.evaluate(i => {
+        const err = document.getElementById(i);
+        return {
+          role: err ? err.getAttribute('role') : null,
+          text: err ? err.innerText.trim() : '',
+          described: [...document.querySelectorAll(`[aria-describedby~="${i}"][aria-invalid="true"]`)].map(e => e.id),
+        };
+      }, id);
+      ({ text, described } = info);
+      if (info.role !== 'alert') problems.push(`no role="alert" message #${id}`);
+      for (const field of f.fields) if (!described.includes(field)) problems.push(`#${field} not tied to the message`);
+      const yaml = await page.locator('body').ariaSnapshot();
+      fs.writeFileSync(path.join(dir, f.name + '.yml'), yaml + '\n');
+      if (!/^\s*- '?alert\b/m.test(yaml)) problems.push('no alert in the ARIA snapshot');
+      const { scrollWidth, innerWidth } = await lib.overflow(page);
+      if (scrollWidth > innerWidth) problems.push(`${scrollWidth} px wide`);
+      // axe on a new copy of the refused form (see pages())
+      await f.submit(page);
+      for (const v of await lib.axe(page)) problems.push(`axe ${v.id}: ${v.nodes.join(', ')}`);
+    } catch (e) {
+      problems.push(e.message.split('\n')[0]);
+    }
+    problems.forEach(p => failures.push(`${engine} form ${f.name}: ${p}`));
+    results.push(`${f.name}: "${text}" tied to ${described.join(', ')}${problems.length ? ' -- ' + problems.join('; ') : ''}`);
+  }
+  for (const page of Object.values(pages)) await page.context().close();
+  return results;
+}
+
+async function focused(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return { name: 'body', tag: 'body', cls: '', outline: false };
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return {
+      tag: el.tagName.toLowerCase(),
+      cls: String(el.className || '').split(' ')[0],
+      id: el.id,
+      name: `${el.tagName.toLowerCase()}.${String(el.className || '').split(' ')[0]} "${(el.innerText || el.value || el.getAttribute('aria-label') || '').trim().slice(0, 30)}"`,
+      outline: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2,
+      outlineText: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`,
+      onScreen: r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight,
+    };
+  });
+}
+
+// Walks the keyboard through the skip link, the language menu, the navbar (opening "Menu" on a
+// phone) and log-out, logged out and as writer, at both widths
+async function keyboard(browser, engine, failures) {
+  const dir = lib.mkdir(engine, 'keyboard');
+  const log = [];
+  for (const vp of VIEWPORTS) {
+    for (const loggedIn of [false, true]) {
+      const label = `${vp[0]}-${loggedIn ? 'writer' : 'anon'}`;
+      const fail = msg => { failures.push(`${engine} keyboard ${label}: ${msg}`); log.push(`${label}: FAIL ${msg}`); };
+      const ctx = await lib.newContext(browser, vp);
+      const page = await ctx.newPage();
+      async function tab() {
+        await page.keyboard.press('Tab');
+        const f = await focused(page);
+        log.push(`${label}: Tab -> ${f.name} | outline ${f.outline ? f.outlineText : 'NONE'} | on screen ${f.onScreen}`);
+        if (f.tag !== 'body' && !f.outline) fail(`${f.name} has no visible focus outline`);
+        return f;
+      }
+      async function tabUntil(test, what, max = 40) {
+        for (let i = 0; i < max; i++) {
+          const f = await tab();
+          if (test(f)) return f;
+        }
+        throw new Error(`${what} never got the focus`);
+      }
+      try {
+        if (loggedIn) await lib.login(page, 'writer');
+        await page.goto(`${BASE}/controller?action=tags`);
+        const first = await tab();
+        if (first.cls !== 'skip-link') fail(`the first Tab reached ${first.name}, not the skip link`);
+        await page.screenshot({ path: path.join(dir, `${label}-skiplink.png`) });
+        await page.keyboard.press('Enter');
+        const afterSkip = await focused(page);
+        log.push(`${label}: Enter on the skip link -> focus ${afterSkip.name} #${afterSkip.id}`);
+        if (afterSkip.id !== 'main') fail(`Enter on the skip link left the focus on ${afterSkip.name}`);
+
+        await page.goto(`${BASE}/controller?action=tags`);
+        await tabUntil(f => f.cls === 'language-toggle', 'the language menu');
+        await page.keyboard.press('Enter');
+        if (!await page.evaluate(() => document.querySelector('.language-menu').open)) fail('Enter did not open the language menu');
+        await tab();
+        await page.screenshot({ path: path.join(dir, `${label}-language-open.png`) });
+        const toRussian = await tab();
+        const href = await page.evaluate(() => document.activeElement.getAttribute('href') || '');
+        if (!href.includes('language=ru')) fail(`the second link of the language menu is ${toRussian.name}`);
+        await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+        const lang = await page.getAttribute('html', 'lang');
+        log.push(`${label}: Enter on ${href} -> ${page.url().split('/blog')[1]}, <html lang="${lang}">`);
+        if (lang !== 'ru' || !page.url().includes('action=tags')) fail(`the language link led to ${page.url()} in "${lang}"`);
+
+        if (vp[0] < 768) {
+          await tabUntil(f => f.cls === 'nav-toggle-button', '"Menu"');
+          const before = await page.isVisible('.nav-items');
+          await page.keyboard.press(' ');
+          const after = await page.isVisible('.nav-items');
+          log.push(`${label}: Space on Menu -> items visible before ${before}, after ${after}`);
+          if (before || !after) fail(`"Menu" did not collapse and open the items (before ${before}, after ${after})`);
+        }
+        // on through the navbar to the page's content
+        let f;
+        let n = 0;
+        do {
+          f = await tab();
+          n++;
+        } while (f.tag !== 'main' && f.cls !== 'post-tag-link' && n < 30);
+        if (n >= 30) fail('Tab never left the navbar');
+        await page.screenshot({ path: path.join(dir, `${label}-after-nav.png`) });
+
+        if (loggedIn) {
+          await page.goto(`${BASE}/controller?action=tags`);
+          if (vp[0] < 768) {
+            await tabUntil(x => x.cls === 'nav-toggle-button', '"Menu"');
+            await page.keyboard.press('Enter');
+          }
+          await tabUntil(x => x.tag === 'button' && x.cls === 'nav-link', 'log-out');
+          await page.screenshot({ path: path.join(dir, `${label}-logout-focus.png`) });
+          await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+          const out = await page.locator('a.nav-link[href*="action=login"]').count() > 0;
+          log.push(`${label}: Enter on log-out -> ${page.url().split('/blog')[1]}, log-in link ${out}`);
+          if (!out) fail('Enter on log-out did not log out');
+        }
+      } catch (e) {
+        fail(e.message.split('\n')[0]);
+      }
+      await ctx.close();
+    }
+  }
+  fs.writeFileSync(path.join(dir, 'keyboard.txt'), log.join('\n') + '\n');
+  return log.filter(l => !l.includes(': Tab -> '));
+}
+
+// Snapshots that differ between engines (the same page, the same data)
+function compareAria(engines) {
+  if (engines.length < 2) return [];
+  const differ = [];
+  const [first, ...others] = engines;
+  const dir = e => path.join(lib.OUT, e, 'aria');
+  for (const file of fs.readdirSync(dir(first)).sort()) {
+    const a = fs.readFileSync(path.join(dir(first), file), 'utf8');
+    for (const o of others) {
+      const p = path.join(dir(o), file);
+      if (!fs.existsSync(p) || fs.readFileSync(p, 'utf8') !== a) differ.push(`${file}: ${first} and ${o} differ`);
+    }
+  }
+  return differ;
+}
+
+async function main() {
+  const named = process.argv.slice(2).filter(a => ENGINES.includes(a));
+  const engines = named.length ? named : ENGINES;
+  const failures = [];
+  const summary = { base: BASE, engines: {}, failures };
+  let slugs;
+  for (const engine of engines) {
+    const browser = await playwright[engine].launch();
+    const version = browser.version();
+    if (!slugs) slugs = await lib.seed(browser);
+    const before = failures.length;
+    const views = await pages(browser, engine, slugs, failures);
+    const formResults = await forms(browser, engine, slugs, failures);
+    const keys = await keyboard(browser, engine, failures);
+    await browser.close();
+    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys };
+    console.log(`${engine} ${version}: ${views} page views, ${failures.length - before} failures`);
+  }
+  summary.external = [...lib.external];
+  summary.external.forEach(u => failures.push(`request left the machine: ${u}`));
+  summary.ariaDifferences = compareAria(engines);
+  fs.writeFileSync(path.join(lib.mkdir(), 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
+  console.log(`${summary.ariaDifferences.length} ARIA snapshots differ between engines`);
+  failures.forEach(f => console.log('FAIL ' + f));
+  console.log(failures.length ? `${failures.length} failures (see ${lib.OUT}/summary.json)` : 'all checks passed');
+  process.exitCode = failures.length ? 1 : 0;
+}
+
+main().catch(e => { console.error(e); process.exitCode = 2; });
