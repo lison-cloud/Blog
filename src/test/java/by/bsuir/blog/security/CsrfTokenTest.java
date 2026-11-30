@@ -112,4 +112,15 @@ class CsrfTokenTest {
         assertTrue(forms >= 5, "found only " + forms + " POST forms");
     }
 
+
+    @Test
+    void testTheTokenOfARequestCreatesItsSessionWhenItHasNone() {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get();
+
+        String token = CsrfToken.of(request.proxy());
+
+        assertEquals(token, CsrfToken.of(request.session().proxy()));
+        assertEquals(token, CsrfToken.of(request.proxy()), "the same session, the same token");
+    }
+
 }

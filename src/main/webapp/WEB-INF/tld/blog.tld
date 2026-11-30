@@ -50,13 +50,50 @@
 
     <function>
         <description>
-            The CSRF token of the session, made if the session has none yet. Every POST form
-            carries it in a hidden field (fragment/csrfField.jspf).
+            The CSRF token of the request's session; the session is created if there is none, and
+            the token if the session has none yet. Every POST form carries it in a hidden field
+            (fragment/csrfField.jspf), so only a page with a POST form opens a session for it.
         </description>
         <name>csrfToken</name>
         <function-class>by.bsuir.blog.security.CsrfToken</function-class>
         <function-signature>
-            java.lang.String of(jakarta.servlet.http.HttpSession)
+            java.lang.String of(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The reader's language, en or ru, from the request's session without creating one (en
+            without a session). base.jspf sets pageLang from it.
+        </description>
+        <name>language</name>
+        <function-class>by.bsuir.blog.view.ViewSession</function-class>
+        <function-signature>
+            java.lang.String language(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The logged-in user (security.SessionUser) of the request's session, or null; never
+            creates a session. base.jspf sets the page variable account from it.
+        </description>
+        <name>account</name>
+        <function-class>by.bsuir.blog.view.ViewSession</function-class>
+        <function-signature>
+            by.bsuir.blog.security.SessionUser account(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The address of the page being shown (context path, path and query) if it was asked
+            for by GET, else null; the language links name it so that LocaleFilter comes back to it.
+        </description>
+        <name>currentPage</name>
+        <function-class>by.bsuir.blog.view.ViewSession</function-class>
+        <function-signature>
+            java.lang.String currentPage(jakarta.servlet.http.HttpServletRequest)
         </function-signature>
     </function>
 

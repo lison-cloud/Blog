@@ -2,6 +2,8 @@ package by.bsuir.blog.filter;
 
 import java.io.IOException;
 
+import java.util.Optional;
+
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -15,16 +17,19 @@ import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import by.bsuir.blog.security.AccessControl;
+
 /**
  * Keeps the reader's language: the session attribute {@code lang} ({@code en} or {@code ru}), which
- * {@code fragment/base.jspf} reads and which is {@code en} when absent. A {@code language} request
- * parameter switches it and redirects back to the last page shown by GET (the session attribute
- * {@code latest}), or home if there is none.
+ * the views read through {@code ViewSession.language} and which is {@code en} when absent. A
+ * {@code language} request parameter switches it and redirects back to the page the link names in
+ * {@code target} if that is a safe address ({@code AccessControl.safeTarget}), else to the last page
+ * shown by GET (the session attribute {@code latest}), else home.
  * <p>
  * The filter creates a session only when it has something to store: a language the reader chose. It
- * never opens one for a plain request (an RSS reader, a crawler), and it remembers the latest page
- * only in a session that exists after the page was handled (pages open one for the CSRF token of
- * their forms and for the logged-in user).
+ * never opens one for a plain request (an anonymous reader, an RSS reader, a crawler), and it
+ * remembers the latest page only in a session that exists after the page was handled (a logged-in
+ * user's, or one opened for the CSRF token of a form or for a language).
  */
 public class LocaleFilter implements Filter {
 
@@ -35,6 +40,9 @@ public class LocaleFilter implements Filter {
 
     /** The session attribute that holds the address of the last page shown by GET */
     static final String LATEST = "latest";
+
+    /** The parameter of a language link that names the page it is on ({@code ViewSession.currentPage}) */
+    static final String TARGET = "target";
 
     @Override
     public void doFilter(ServletRequest req, ServletResponse resp, FilterChain chain)
@@ -51,10 +59,16 @@ public class LocaleFilter implements Filter {
             if ("en".equals(locale) || "ru".equals(locale)) {
                 session.setAttribute(LANGUAGE, locale);
             }
+            // back to the page the link was on (it names itself in target, as a reader without a session
+            // has no latest page), else to the latest one; never this URL, which would switch the
+            // language again and redirect to itself forever, so the home page if there is neither
+            Optional<String> target = AccessControl.safeTarget(request, request.getParameter(TARGET));
             String latest = (String) session.getAttribute(LATEST);
-            // no page seen yet: the home page, not this URL, which would switch the language again
-            // and redirect to itself forever
-            response.sendRedirect(latest != null ? latest : request.getContextPath() + "/controller");
+            if (target.isPresent()) {
+                response.sendRedirect(request.getContextPath() + target.get());
+            } else {
+                response.sendRedirect(latest != null ? latest : request.getContextPath() + "/controller");
+            }
             return;
         }
 

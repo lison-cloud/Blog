@@ -1,10 +1,12 @@
 <%-- The language menu: a disclosure (<details>), so it opens with a click, a tap, Enter or Space and
      needs no script. Each link switches the session's language (LocaleFilter) and comes back to the
-     last page shown; the current language is marked. --%>
+     page it is on (target: this page's address if it was asked for by GET), else to the last page
+     shown; the current language is marked. --%>
+<c:set var="languageTarget" value="${blog:currentPage(pageContext.request)}" />
 <details class="language-menu">
     <summary class="language-toggle"><fmt:message key="blog.language" /></summary>
     <ul class="language-list">
-        <li><a href="<c:url value=''><c:param name='language' value='en' /></c:url>" class="language-link" ${pageLang == 'en' ? 'aria-current="true"' : ''}><fmt:message key="blog.en" /></a></li>
-        <li><a href="<c:url value=''><c:param name='language' value='ru' /></c:url>" class="language-link" ${pageLang == 'ru' ? 'aria-current="true"' : ''}><fmt:message key="blog.ru" /></a></li>
+        <li><a href="<c:url value=''><c:param name='language' value='en' /><c:if test='${not empty languageTarget}'><c:param name='target' value='${languageTarget}' /></c:if></c:url>" class="language-link" ${pageLang == 'en' ? 'aria-current="true"' : ''}><fmt:message key="blog.en" /></a></li>
+        <li><a href="<c:url value=''><c:param name='language' value='ru' /><c:if test='${not empty languageTarget}'><c:param name='target' value='${languageTarget}' /></c:if></c:url>" class="language-link" ${pageLang == 'ru' ? 'aria-current="true"' : ''}><fmt:message key="blog.ru" /></a></li>
     </ul>
 </details>

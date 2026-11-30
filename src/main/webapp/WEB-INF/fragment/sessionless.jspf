@@ -1,0 +1,5 @@
+<%-- A prelude of every JSP (web.xml), after base.jspf: no page opens a session by itself, so an
+     anonymous reader of the feed, a post, a list or an error page gets no session cookie. What
+     needs a session creates it: the CSRF token of a POST form (blog:csrfToken), a language chosen
+     (LocaleFilter), a log-in. Pages read the session only through base.jspf (pageLang, account). --%>
+<%@ page session="false" %>

@@ -344,6 +344,28 @@ class ViewStructureTest {
         assertEquals(new ArrayList<String>(), unescaped);
     }
 
+    /**
+     * Every JSP is compiled with session="false" (the prelude sessionless.jspf), so that an anonymous
+     * reader's page opens no session; the views read the session only through base.jspf, whose
+     * functions never create one, and the CSRF field, which creates one for a POST form
+     */
+    @Test
+    void testPagesOpenNoSessionOfTheirOwn() throws IOException {
+        String webXml = read(WEBAPP.resolve(Paths.get("WEB-INF", "web.xml")));
+        assertTrue(webXml.contains("<include-prelude>/WEB-INF/fragment/sessionless.jspf</include-prelude>"));
+        assertTrue(read(WEBAPP.resolve(Paths.get("WEB-INF", "fragment", "sessionless.jspf")))
+                .contains("<%@ page session=\"false\" %>"));
+        List<String> wrong = new ArrayList<>();
+        for (Path file : views()) {
+            String view = JSP_COMMENT.matcher(read(file)).replaceAll("");
+            if (view.contains("sessionScope") || view.contains("pageContext.session")
+                    || view.matches("(?s).*session\\s*=\\s*\"true\".*") || view.contains("scope=\"session\"")) {
+                wrong.add(file.getFileName().toString());
+            }
+        }
+        assertEquals(new ArrayList<String>(), wrong, "read the session through base.jspf (pageLang, account)");
+    }
+
     /** The font and everything else are served by the application: no page calls a third-party server */
     @Test
     void testNothingIsLoadedFromAnotherServer() throws IOException {
