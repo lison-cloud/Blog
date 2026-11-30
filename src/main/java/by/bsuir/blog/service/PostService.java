@@ -11,8 +11,6 @@ import by.bsuir.blog.service.exception.ValidationException;
 
 public interface PostService {
 
-    List<Post> getAll() throws PostServiceException;
-
     /**
      * Page {@code page} (from 1) of the published posts, newest first, each with its author, category
      * and tags; empty if there is no such page (page 1 always exists, possibly with no posts)

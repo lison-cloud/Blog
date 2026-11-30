@@ -99,23 +99,6 @@ public class PostServiceImpl
         return published && publishedAt != null && publishedAt.after(now);
     }
 
-    @Override
-    public List<Post> getAll() throws PostServiceException {
-        List<Post> posts = new ArrayList<>();
-        try {
-            for (PostEntity p : this.postRepository.getAll()) {
-                Post post = this.convertToPost(p);
-                post.setUserLogin(
-                        this.userRepository.find(p.getUserId())
-                                .orElseThrow(PostServiceException::new).getLogin());
-                posts.add(post);
-            }
-        } catch (RepositoryException | ValidationException e) {
-            throw new PostServiceException(e);
-        }
-        return posts;
-    }
-
     /**
      * In two queries whatever the number of posts and comments: the posts with their authors (one
      * join), and all of the user's comments, which are then given to their posts (none for a user who
