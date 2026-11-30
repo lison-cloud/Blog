@@ -54,7 +54,7 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 - **Persistence:** plain JDBC behind a hand-written pool, with the MySQL driver loaded by class name: Connector/J 8.0.16 on develop, 26.10.0 since phase 2 (de8d0db).
   - The schema is MySQL-dialect DDL; its character set was `utf8` (utf8mb3) on develop and is `utf8mb4` since phase 1 (e28a6a4).
 - **Libraries:** jBCrypt (2 methods used on develop, 3 since phase 1 added `hashpw`), commons-lang3 (1 method, called only from a TLD function; since phase 5 from `view.Markdown`) and, since develop, Log4j 2 for logging. Phase 5 part 1 added commonmark-java 0.21.0 for Markdown in posts (`doc/dependencies.md` §11).
-- **Front end:** server-rendered HTML5 and two CSS files, with no JavaScript. Google Fonts was loaded from Google at runtime until phase 5; since phase 5 part 3 the font is served by the application and no page makes a third-party request (§2.5).
+- **Front end:** server-rendered HTML5 and two CSS files; no JavaScript until phase 7 part 2, which added one optional local script, `js/menu.js` (about 2 KB, no library), that only closes the two menus. Google Fonts was loaded from Google at runtime until phase 5; since phase 5 part 3 the font is served by the application and no page makes a third-party request (§2.5).
 - **Build and deploy on develop:** Maven with `war` packaging.
   - Only `tomcat7-maven-plugin` 2.2 is declared; it deploys through Tomcat's manager text interface.
   - All core plugins are left at Maven's defaults.
@@ -102,7 +102,7 @@ The individual Maven dependencies (versions, scopes, CVEs, upgrade targets) are 
 | Jakarta Tags (JSTL) | `org.glassfish.web:jakarta.servlet.jsp.jstl` 3.0.1 and `jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api` 3.0.2 (with the Servlet and EL APIs its POM declares in compile scope excluded), packaged. URIs `jakarta.tags.core`, `jakarta.tags.fmt`, `jakarta.tags.functions` (`base.jspf:1-3`, 0582336); the jar also registers the `java.sun.com` URIs, on copies of its JSTL 1.1/1.2 descriptors | [P] |
 | Logging | `log4j-jakarta-web` 2.26.1 instead of `log4j-web`; same listener and filter classes, same `isLog4jAutoInitializationDisabled` parameter, so `web.xml` keeps them | [P]; [O] |
 | Markdown | commonmark-java 0.32.0 (948b629), class-file version 55 | [P] |
-| Tests | JUnit 6.1.3 (8cb2634): 561 unit tests, 107 integration tests | [O] |
+| Tests | JUnit 6.1.3 (8cb2634): 573 unit tests, 111 integration tests (after phase 7 part 2) | [O] |
 | Message bundles | UTF-8 with no escapes (058bcba); read as UTF-8 by `PropertyResourceBundle` since Java 9 [E13] | [P]; [O] |
 | Container | Tomcat 11.0.29 (2026-11-09) through Cargo 1.10.30, `tomcat11x`, with the JVM options of Tomcat's `catalina.sh` (ec5d507) | [O] |
 | Deploy | Cargo's `tomcat11x` remote deployer, execution `manager`: `./mvnw package cargo:redeploy@manager` (6e6f33c); `tomcat7-maven-plugin` removed | [O] |
@@ -287,7 +287,7 @@ Phase 1 added two measures in the application code: the session id is changed on
   - **HTML.** Every page starts its `<head>` with `fragment/head.jspf`: `<meta charset="UTF-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`, the localised title, the stylesheets and the feed link. The skeleton is skip link, `header`, `nav`, `main id="main"`, `footer` (log-in and sign-up: skip link and `main`); disclosures are `<details>`/`<summary>`; state is exposed with `aria-current`, `aria-invalid`, `aria-describedby` and `role="alert"`.
   - **CSS.** `main.css` (about 1,000 lines) is mobile first with one breakpoint (`min-width: 48em`), custom properties for every colour (with their computed contrast ratios in its header comment), flexbox, `:focus-visible`, `:has()` (the navbar's "Menu" collapse; without it the items show), `overflow-wrap: anywhere`, `position: sticky` on wide screens and two `@font-face` rules; `login.css` adds the log-in card. No inline styles are left. Checked in Chromium only (Playwright 1.65.1) at 360 and 1280 px.
   - **Font.** Roboto Slab 2.002 (Apache License 2.0), weights 400 and 600, WOFF2 subset to Latin and Cyrillic, served from `fonts/roboto-slab/` with `font-display: swap` (`dependencies.md` §12). The Google Fonts links and preconnects are gone; the browser's network log showed no request leaving the server.
-  - **JavaScript:** still none.
+  - **JavaScript:** still none. **Phase 7 part 2:** one deferred local file, `js/menu.js`, a progressive enhancement that closes the menus; no inline script and no event-handler attributes (`ViewStructureTest`).
 
 ### 2.6 Build and deploy
 
@@ -705,7 +705,7 @@ The Compose sketch that stood here was implemented in phase 0 as `compose.yaml` 
 - **No permanent reliance on deploy-time conversion** (`webapps-javaee`). It is fine for a trial, but it leaves the source on a namespace the runtime does not provide.
 - **No Maven 4 yet.** 4.0.0-rc-7 is a preview marked "NOT safe for production use" [E24].
 - **No MySQL Innovation releases (26.x)** for an installation that is meant to stay put. They are supported only until the next Innovation release [E15]. Stay on an LTS series, 8.4 or 9.7.
-- **No JavaScript build chain** for the front end: there is no JavaScript to build. If the Google Fonts request matters (offline use, privacy), self-host the font files instead (done in phase 5 part 3).
+- **No JavaScript build chain** for the front end: the one small script (phase 7 part 2) is written by hand and served as it is. If the Google Fonts request matters (offline use, privacy), self-host the font files instead (done in phase 5 part 3).
 - **No Java 8 runtime,** even while staying on Tomcat 9. Java 8 still gets builds, but it blocks Tomcat 10.1 and 11. On develop it also caused B7; since phase 1 the escaped Russian bundle no longer depends on the Java version (6197baa).
 
 ## 6. Notes on the existing documents (applied)

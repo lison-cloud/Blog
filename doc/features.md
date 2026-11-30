@@ -163,7 +163,7 @@ This table matters for effort estimates. "Works as written" means the method wou
 | `PostCommentService.save` (`PostCommentServiceImpl.java:89-113`) | **Used on develop** by `sendComment`. Yes; since e28a6a4 for any number of comments per user (review F2) | A trustworthy author (review A4, A5) **Phase 4 part 1:** the author is the session user, and blank text is refused. |
 | `PostCommentService.update` | **Phase 3:** yes, the text only (ec4b0ba) | An editor and an ownership check |
 | `PostCommentService.delete` (`:139-147`) | Yes | An ownership or admin check. Done: **Phase 4 part 1:** **used** by `deleteComment` (author or admin; new `getById`). |
-| `PostCommentRepository.getByUserLogin` (`PostCommentRepositoryImpl.java:37-48`) | Yes | A simpler basis for the user's comments page (U11) **Phase 5 part 2:** **used** by the "Comments" tab (all of the user's comments in one query, oldest first). |
+| `PostCommentRepository.getByUserLogin` (`PostCommentRepositoryImpl.java:37-48`) | Yes | A simpler basis for the user's comments page (U11) **Phase 5 part 2:** **used** by the "Comments" tab (all of the user's comments in one query, oldest first). **Phase 7 part 2:** replaced by `getByUserId` (comments refer to their author by id, review G3; the login comes from a join). |
 | `TagService.getAll` (`TagServiceImpl.java:39-46`) | Yes | A tag index page **Phase 5 part 2:** the tag index uses `PostService.getTagIndex` instead (counts of visible posts, one query); `getAll` stays unused. |
 | `TagService.addPostTag` | Yes. It looks a tag up before creating it (review F2) and, since phase 3, runs in one transaction and reports failures (49d1b2f). `PostService.save` now links tags itself through the same helper | — |
 | `TagService.save` / `update` / `delete` | Yes. Since phase 3 a taken title is a validation error (61abac1) and `delete` removes the tag's links first (49d1b2f) | Admin screens **Phase 5 part 2:** `delete` is **used** by the admin's tag page, with the new `rename` and `merge` (d220661). |
@@ -388,10 +388,12 @@ Dotted arrows are links or form submissions that end in an error or a misleading
 - **Category names mix languages.** Category titles come from one database column in one language (`c_title`, `create.sql:156-158`) and appear on post cards (`post.jspf:43`) and the post page (`postDetail.jsp:40`). The navbar and the editor's select, by contrast, use translated keys.
   - **Inferred:** in Russian the navbar says "Разработка" while the cards say "Development".
   - **Phase 4 part 2:** resolved in 6297156. The navbar, the cards, the post page and the editor's select all name a category through the key `blog.category.<slug>` (`format:category`), falling back to the stored title for a category the bundles do not have; categories added later need their keys, or show their one-language title (U10).
+  - **Phase 7 part 2:** the keys are gone (b0023c9): every category has an English and a Russian title in the database, edited in the admin area, and every page shows the one of its language (the RSS feed the English one; review G4).
 - **Dates are never localised.** No `fmt:formatDate` is used anywhere. **Phase 4 part 2:** resolved (90bcdbe); see 3.9.
 - **The language choice is fragile.** It lives only in the session.
   - It defaults to `en` (`LocaleFilter.java:32-34`); pages reached without `LocaleFilter`, such as the 404 page for an unknown URL, fall back to `en` too (`fragment/base.jspf:8`, 04bddb2).
   - **Phase 4 part 2:** it survives log-out (c2cbb85), only `en` and `ru` are accepted, the first `?language=` of a session no longer redirects to itself forever, and a switch after a failed form goes back to the last page shown by GET instead of replaying the POST (37f518c).
+  - **Phase 7 part 2:** an anonymous reader has no session until choosing a language (81f34e5); the language links name the page they are on, so the switch returns there; a 404 for an unknown URL is in the session's language too (it reads the session without the filter).
   - It ignores the browser's language.
   - It is forgotten when the session expires.
   - **Phase 1:** the Russian bundle is ASCII with `\uXXXX` escapes (6197baa), so it reads correctly on the declared Java 8 runtime as well; `MessageBundlesTest` checks that it decodes as ISO-8859-1 (review B7). On develop it was raw UTF-8, which rendered correctly on JDK 25 (observed 2026-11-16) but not on Java 8.
@@ -548,7 +550,7 @@ The sizes assumed that review stage 1 was done: the seed loads, sign-up and log-
   - build the category links in the navbar and the editor's select from the `category` table instead of three hardcoded slugs (`navbar.jspf:7-24`, `postWrite.jsp:35-45`), each with its own message key;
   - add a page listing all tags.
 - **Status after phase 2:** open.
-- **Status after phase 5 part 2: done** (69ee5d8, 04e18a2): the navbar and the editor list the categories from the database (cached, invalidated by the admin's changes), translated by `blog.category.<slug>` where a key exists; one title per category otherwise (the judgement below, kept; review G4). The tag index (`action=tags`, navbar) lists the tags with visible posts and their numbers.
+- **Status after phase 5 part 2: done** (69ee5d8, 04e18a2): the navbar and the editor list the categories from the database (cached, invalidated by the admin's changes), translated by `blog.category.<slug>` where a key exists; one title per category otherwise (the judgement below, kept; review G4). **Phase 7 part 2** (b0023c9): per-language titles, the first option of the judgement below: `c_title_en` and `c_title_ru`, both required in the admin area, and no category keys in the bundles. The tag index (`action=tags`, navbar) lists the tags with visible posts and their numbers.
 - **Why:** today a new category needs a code change and a new bundle key, and tags are only reachable from inside a post.
 - **Builds on:** `CategoryService.getAll` (the service is instantiated on develop, but `getAll` is unused; since 845b994 `relatedPost` uses `getBySlug`) and `TagService.getAll`.
 - **Judgement:** a localised navbar then needs per-language category titles. Add a `c_title_ru` column, or accept one title per category.
@@ -638,6 +640,7 @@ The sizes assumed that review stage 1 was done: the seed loads, sign-up and log-
 - **Status after phase 2:** open; neither phase touched it.
 - **Why:** these are cheap and help everyone (3.7).
 - **Size:** small to medium.
+- **Phase 7 part 2:** repeated controls (a comment's Delete, the post's Edit and Delete, the admin rows' buttons, selects and fields) have accessible names that say which item they act on (91031e3, review B13), and the two menus close on a click outside or Escape with a small optional script (e47b3fa; the pages work without it).
 - **Status after phase 5 part 3: done** (e279e62, 18d8d8d, 73269a3): `lang` (phase 4), the `<details>` language menu, contrast of at least 4.5:1 computed for every colour pair, underlined links, one `<h1>`, landmarks and a skip link, labels, required marks and errors tied to their fields, localised page titles, visible focus (3.7). axe-core 4.14.1 (WCAG 2.0–2.2 A and AA plus best practices): nine rules failed before, 377 times across the 100 page views (color-contrast 92, landmark-one-main and region 100 each, link-in-text-block 42, scrollable-region-focusable 12, target-size 11, page-has-heading-one 8, label-title-only 8, empty-table-header 4); none after, also on the five refused forms checked. Not done: a screen-reader run by a person, and the post's own language (S9).
 
 **N7. Password reset.**
