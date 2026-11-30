@@ -85,7 +85,9 @@ sequenceDiagram
     participant V as JSP
 
     B->>F: /blog/controller?action=postDetail&postSlug=...
-    F->>F: UTF-8 request encoding; ensure session "lang", remember URL in "latest"
+    F->>F: UTF-8 request encoding
+    F->>F: Ensure session "lang"
+    F->>F: Remember URL in "latest"
     F->>C: chain.doFilter
     C->>C: NavigationMenu.addTo(request): navbar categories (cached)
     C->>S: AccountCheck: getAccount(session user id), when logged in
