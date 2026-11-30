@@ -23,13 +23,16 @@
         <div class="post-content-body post-markdown">
             ${blog:markdown(post.content)}
         </div>
-        <%-- Edit for the author; Delete for the author and admins. The actions check it again. --%>
+        <%-- Edit for the author; Delete for the author and admins. The actions check it again. Their
+             accessible names say which post (review B13). --%>
         <c:if test="${not empty account and (account.login == post.userLogin or account.admin)}">
             <div class="post-manage">
                 <c:if test="${account.login == post.userLogin}">
-                    <a href="<c:url value=''><c:param name='action' value='editPost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link"><fmt:message key="blog.edit" /></a>
+                    <fmt:message key="blog.a11y.editpost" var="editLabel"><fmt:param value="${post.title}" /></fmt:message>
+                    <a href="<c:url value=''><c:param name='action' value='editPost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${editLabel}' />"><fmt:message key="blog.edit" /></a>
                 </c:if>
-                <a href="<c:url value=''><c:param name='action' value='deletePost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link"><fmt:message key="blog.delete" /></a>
+                <fmt:message key="blog.a11y.deletepost" var="deleteLabel"><fmt:param value="${post.title}" /></fmt:message>
+                <a href="<c:url value=''><c:param name='action' value='deletePost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key="blog.delete" /></a>
             </div>
         </c:if>
         <div class="post-content-footer">
@@ -94,7 +97,10 @@
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="commentId" value="<c:out value='${comment.id}' />">
                                     <input type="hidden" name="postSlug" value="<c:out value='${post.slug}' />">
-                                    <button type="submit" class="link-button"><fmt:message key="blog.delete" /></button>
+                                    <%-- the accessible name says whose comment of when (review B13) --%>
+                                    <fmt:formatDate value="${comment.publishedAt}" type="both" dateStyle="long" timeStyle="short" timeZone="UTC" var="commentDate" />
+                                    <fmt:message key="blog.a11y.deletecomment" var="deleteCommentLabel"><fmt:param value="${comment.userLogin}" /><fmt:param value="${commentDate}" /></fmt:message>
+                                    <button type="submit" class="link-button" aria-label="<c:out value='${deleteCommentLabel}' />"><fmt:message key="blog.delete" /></button>
                                 </form>
                             </c:if>
                         </article>

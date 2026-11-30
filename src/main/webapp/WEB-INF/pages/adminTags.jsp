@@ -18,13 +18,17 @@
             </thead>
             <tbody>
                 <c:forEach items="${tags}" var="tag">
+                    <%-- each row's controls name their tag (review B13) --%>
+                    <fmt:message key="blog.a11y.tagtitle" var="titleLabel"><fmt:param value="${tag.title}" /></fmt:message>
+                    <fmt:message key="blog.a11y.renametag" var="renameLabel"><fmt:param value="${tag.title}" /></fmt:message>
+                    <fmt:message key="blog.a11y.deletetag" var="deleteLabel"><fmt:param value="${tag.title}" /></fmt:message>
                     <tr>
                         <td>
                             <form action="<c:url value=''><c:param name='action' value='renameTag' /></c:url>" method="post">
                                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                 <input type="hidden" name="id" value="<c:out value='${tag.id}' />">
-                                <input type="text" name="title" maxlength="100" required value="<c:out value='${tag.title}' />" aria-label="<fmt:message key='blog.title' />">
-                                <button type="submit" class="button button-small"><fmt:message key='blog.admin.rename' /></button>
+                                <input type="text" name="title" maxlength="100" required value="<c:out value='${tag.title}' />" aria-label="<c:out value='${titleLabel}' />">
+                                <button type="submit" class="button button-small" aria-label="<c:out value='${renameLabel}' />"><fmt:message key='blog.admin.rename' /></button>
                             </form>
                         </td>
                         <td><c:out value="${tag.posts}" /></td>
@@ -32,7 +36,7 @@
                             <form action="<c:url value=''><c:param name='action' value='deleteTag' /></c:url>" method="post">
                                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                 <input type="hidden" name="id" value="<c:out value='${tag.id}' />">
-                                <button type="submit" class="button button-small"><fmt:message key='blog.delete' /></button>
+                                <button type="submit" class="button button-small" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key='blog.delete' /></button>
                             </form>
                         </td>
                     </tr>

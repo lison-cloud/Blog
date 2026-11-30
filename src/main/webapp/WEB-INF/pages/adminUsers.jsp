@@ -22,6 +22,11 @@
             </thead>
             <tbody>
                 <c:forEach items="${users}" var="listed">
+                    <%-- each row's controls name their user (review B13) --%>
+                    <fmt:message key="blog.a11y.roleof" var="roleLabel"><fmt:param value="${listed.login}" /></fmt:message>
+                    <fmt:message key="blog.a11y.changerole" var="changeRoleLabel"><fmt:param value="${listed.login}" /></fmt:message>
+                    <fmt:message key="blog.a11y.resetpassword" var="resetLabel"><fmt:param value="${listed.login}" /></fmt:message>
+                    <fmt:message key="blog.a11y.deleteuser" var="deleteUserLabel"><fmt:param value="${listed.login}" /></fmt:message>
                     <tr>
                         <td><a href="<c:url value=''>
                                 <c:param name='action' value='userProfile' />
@@ -37,12 +42,12 @@
                                         <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                         <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
                                         <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
-                                        <select name="role" aria-label="<fmt:message key='blog.admin.role' />">
+                                        <select name="role" aria-label="<c:out value='${roleLabel}' />">
                                             <option value="user" ${listed.role == 'user' ? 'selected' : ''}><fmt:message key="blog.role.user" /></option>
                                             <option value="writer" ${listed.role == 'writer' ? 'selected' : ''}><fmt:message key="blog.role.writer" /></option>
                                             <option value="admin" ${listed.role == 'admin' ? 'selected' : ''}><fmt:message key="blog.role.admin" /></option>
                                         </select>
-                                        <button type="submit" class="button button-small"><fmt:message key='blog.admin.changerole' /></button>
+                                        <button type="submit" class="button button-small" aria-label="<c:out value='${changeRoleLabel}' />"><fmt:message key='blog.admin.changerole' /></button>
                                     </form>
                                 </c:otherwise>
                             </c:choose>
@@ -56,14 +61,14 @@
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
                                     <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
-                                    <button type="submit" class="button button-small"><fmt:message key='blog.admin.resetpassword' /></button>
+                                    <button type="submit" class="button button-small" aria-label="<c:out value='${resetLabel}' />"><fmt:message key='blog.admin.resetpassword' /></button>
                                 </form>
                                 <%-- offered for everyone: for a user with content the refusal explains what to do --%>
                                 <form action="<c:url value=''><c:param name='action' value='deleteUser' /></c:url>" method="post">
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
                                     <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
-                                    <button type="submit" class="button button-small"><fmt:message key='blog.delete' /></button>
+                                    <button type="submit" class="button button-small" aria-label="<c:out value='${deleteUserLabel}' />"><fmt:message key='blog.delete' /></button>
                                 </form>
                             </c:if>
                         </td>

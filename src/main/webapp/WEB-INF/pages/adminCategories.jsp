@@ -19,6 +19,12 @@
             </thead>
             <tbody>
                 <c:forEach items="${categories}" var="category">
+                    <%-- each row's controls name their category (review B13): the titles' fields by the
+                         slug, which does not change while they are edited, the buttons by the title --%>
+                    <fmt:message key="blog.admin.titleenof" var="titleEnLabel"><fmt:param value="${category.slug}" /></fmt:message>
+                    <fmt:message key="blog.admin.titleruof" var="titleRuLabel"><fmt:param value="${category.slug}" /></fmt:message>
+                    <fmt:message key="blog.a11y.renamecategory" var="renameLabel"><fmt:param value="${category.titleIn(pageLang)}" /></fmt:message>
+                    <fmt:message key="blog.a11y.deletecategory" var="deleteLabel"><fmt:param value="${category.titleIn(pageLang)}" /></fmt:message>
                     <tr>
                         <td><a href="<c:url value=''>
                                 <c:param name='action' value='relatedPost' />
@@ -28,12 +34,10 @@
                             <form action="<c:url value=''><c:param name='action' value='renameCategory' /></c:url>" method="post">
                                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                 <input type="hidden" name="id" value="<c:out value='${category.id}' />">
-                                <%-- both titles in one form, so either can change; the labels name the category by its slug --%>
-                                <fmt:message key="blog.admin.titleenof" var="titleEnLabel"><fmt:param value="${category.slug}" /></fmt:message>
-                                <fmt:message key="blog.admin.titleruof" var="titleRuLabel"><fmt:param value="${category.slug}" /></fmt:message>
+                                <%-- both titles in one form, so either can change --%>
                                 <input type="text" name="titleEn" maxlength="75" required lang="en" value="<c:out value='${category.titleEn}' />" aria-label="<c:out value='${titleEnLabel}' />">
                                 <input type="text" name="titleRu" maxlength="75" required lang="ru" value="<c:out value='${category.titleRu}' />" aria-label="<c:out value='${titleRuLabel}' />">
-                                <button type="submit" class="button button-small"><fmt:message key='blog.admin.rename' /></button>
+                                <button type="submit" class="button button-small" aria-label="<c:out value='${renameLabel}' />"><fmt:message key='blog.admin.rename' /></button>
                             </form>
                         </td>
                         <td><c:out value="${category.slug}" /></td>
@@ -41,7 +45,7 @@
                             <form action="<c:url value=''><c:param name='action' value='deleteCategory' /></c:url>" method="post">
                                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                 <input type="hidden" name="id" value="<c:out value='${category.id}' />">
-                                <button type="submit" class="button button-small"><fmt:message key='blog.delete' /></button>
+                                <button type="submit" class="button button-small" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key='blog.delete' /></button>
                             </form>
                         </td>
                     </tr>

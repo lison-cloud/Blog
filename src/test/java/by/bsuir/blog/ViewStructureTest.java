@@ -238,6 +238,112 @@ class ViewStructureTest {
         assertEquals(new ArrayList<String>(), styled, "styles belong in css/main.css or css/login.css");
     }
 
+    /** The body of a c:forEach: what a page repeats, once per post, comment, user, category or tag */
+    private static final Pattern FOR_EACH = Pattern.compile("<c:forEach\\b[^>]*>(.*?)</c:forEach>", Pattern.DOTALL);
+    /** An escaped variable, as an aria-label made from the item prints it */
+    private static final Pattern ESCAPED_VARIABLE = Pattern.compile("<c:out value='\\$\\{([^}]+)\\}' />");
+    private static final Pattern MESSAGE = Pattern.compile("<fmt:message\\b[^<>]*/>");
+    private static final Pattern URL = Pattern.compile("<c:url\\b[^>]*>(.*?)</c:url>", Pattern.DOTALL);
+    private static final Pattern ACTION_PARAM = Pattern.compile("<c:param name='action' value='([a-zA-Z]+)' />");
+    /** A button, a select or a text field, up to the end of its start tag */
+    private static final Pattern ROW_CONTROL = Pattern.compile(
+            "<(button|select)\\b[^>]*>|<input\\b[^>]*type=\"text\"[^>]*>");
+    /** A link whose whole text is one message, which is the same for every item it is repeated for */
+    private static final Pattern FIXED_TEXT_LINK = Pattern.compile("<a\\b([^>]*)>\\s*MESSAGE\\s*</a>");
+    /** An aria-label made from the item: an escaped variable, e.g. a message with the item's name as a parameter */
+    private static final Pattern ITEM_LABEL = Pattern.compile("aria-label=\"@\\{[^}]+\\}\"");
+    private static final Pattern ARIA_LABEL = Pattern.compile("aria-label=\"((?:<[^>]*>|[^\"<])*)\"");
+
+    /**
+     * The view's markup with its actions simplified so that a tag ends at its own '>': an escaped
+     * variable becomes @{name}, a message MESSAGE, a URL URL:action (its action parameter), and any
+     * other empty action x
+     */
+    static String simplified(String view) {
+        String text = ESCAPED_VARIABLE.matcher(view).replaceAll("@{$1}");
+        text = MESSAGE.matcher(text).replaceAll("MESSAGE");
+        text = URL.matcher(text).replaceAll(url -> {
+            Matcher action = ACTION_PARAM.matcher(url.group(1));
+            return "URL:" + (action.find() ? action.group(1) : "");
+        });
+        return EMPTY_ACTION.matcher(text).replaceAll("x");
+    }
+
+    /** The controls of the text that do not name their item, as found by {@link #ROW_CONTROL} and {@link #FIXED_TEXT_LINK} */
+    static List<String> unnamedControls(String simplified) {
+        List<String> unnamed = new ArrayList<>();
+        Matcher control = ROW_CONTROL.matcher(simplified);
+        while (control.find()) {
+            if (!ITEM_LABEL.matcher(control.group()).find()) {
+                unnamed.add(control.group().replaceAll("\\s+", " "));
+            }
+        }
+        Matcher link = FIXED_TEXT_LINK.matcher(simplified);
+        while (link.find()) {
+            if (!ITEM_LABEL.matcher(link.group(1)).find()) {
+                unnamed.add(link.group().replaceAll("\\s+", " "));
+            }
+        }
+        return unnamed;
+    }
+
+    /**
+     * Review B13: a control repeated for every item of a list (inside c:forEach), and the post's own
+     * Edit and Delete links, must say in their accessible name which item they act on, so that a
+     * screen reader's list of buttons and links can tell them apart. The name is an aria-label made
+     * from a message with the item as a parameter (see blog.a11y.* in the bundles), printed with
+     * c:out. Buttons, selects and text fields in a c:forEach need one, as do links there whose text is
+     * one fixed message.
+     */
+    @Test
+    void testRepeatedControlsSayWhatTheyActOn() throws IOException {
+        List<String> unnamed = new ArrayList<>();
+        for (Path file : views()) {
+            String view = expanded(file);
+            Matcher repeated = FOR_EACH.matcher(view);
+            while (repeated.find()) {
+                for (String control : unnamedControls(simplified(repeated.group(1)))) {
+                    unnamed.add(file.getFileName() + ": " + control);
+                }
+            }
+            // the post page's Edit and Delete links: one per page, but read out of context they are just as vague
+            for (String control : unnamedControls(simplified(view))) {
+                if (control.contains("URL:editPost") || control.contains("URL:deletePost")) {
+                    unnamed.add(file.getFileName() + ": " + control);
+                }
+            }
+        }
+        assertEquals(new ArrayList<String>(), unnamed, "give these an aria-label that names their item (blog.a11y.*)");
+    }
+
+    @Test
+    void testTheRepeatedControlCheckFindsUnnamedControls() {
+        String unnamed = simplified("<form><input type=\"text\" name=\"title\" value=\"<c:out value='${tag.title}' />\">"
+                + "<button type=\"submit\"><fmt:message key='blog.delete' /></button></form>"
+                + "<a href=\"<c:url value=''><c:param name='action' value='editPost' /></c:url>\"><fmt:message key=\"blog.edit\" /></a>");
+        assertEquals(3, unnamedControls(unnamed).size());
+        String named = simplified("<button type=\"submit\" aria-label=\"<c:out value='${deleteLabel}' />\">"
+                + "<fmt:message key='blog.delete' /></button>"
+                + "<a href=\"x\" class=\"user-login-link\"><c:out value=\"${post.userLogin}\" /></a>");
+        assertEquals(new ArrayList<String>(), unnamedControls(named));
+    }
+
+    /** An aria-label with a value from the model must print it through c:out, which escapes it */
+    @Test
+    void testAriaLabelsWithValuesAreEscaped() throws IOException {
+        List<String> unescaped = new ArrayList<>();
+        for (Path file : views()) {
+            Matcher label = ARIA_LABEL.matcher(expanded(file));
+            while (label.find()) {
+                String value = label.group(1);
+                if (value.contains("${") && !ESCAPED_VARIABLE.matcher(value).matches()) {
+                    unescaped.add(file.getFileName() + ": " + label.group());
+                }
+            }
+        }
+        assertEquals(new ArrayList<String>(), unescaped);
+    }
+
     /** The font and everything else are served by the application: no page calls a third-party server */
     @Test
     void testNothingIsLoadedFromAnotherServer() throws IOException {
