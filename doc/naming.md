@@ -1,6 +1,6 @@
 # Naming conventions: Blog (`by.bsuir:blog`)
 
-*Originally derived from the code on `main` (aec5da2) on 2026-11-16 and reconciled with `develop` (28e5c76) the same day. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes current practice in the code after phase 2, not a target style. Where develop changed a convention, the text says "on develop"; where phase 1 or 2 changed one, it names the commit. On 2026-11-25 it was updated for phase 3 (983dcac..30a1ede) where phase 3 changed a convention: the composition root replaced the singletons (§3.1, §3.6), transactions and `*IT` tests brought new names (§2.5, §7), and the renames of decision 3 were made (§5.4, §8). Counts in the other sections are still those after phase 2 unless they say otherwise.* Phase 4 part 1 (4d448c5..0b77620, 2026-11-25) added the `security` package, five actions, three pages and the session attributes `account`, `csrf` and `target`; phase 4 part 2 (b747c29..faf79d1) added the `view` package, the tag directory `tags/format`, the request parameter `target` and the dotted keys `blog.category.<slug>`, and removed `POST_SLUG`. The sections that changed say so, and line numbers elsewhere may have moved.
+*Originally derived from the code on `main` (aec5da2) on 2026-11-16 and reconciled with `develop` (28e5c76) the same day. It was then updated on 2026-11-17 for phases 1 and 2 of `doc/plan.md` (commits e28a6a4..52b1bc8 and 503a917..2b11202, made on 2026-11-16). It now describes current practice in the code after phase 2, not a target style. Where develop changed a convention, the text says "on develop"; where phase 1 or 2 changed one, it names the commit. On 2026-11-25 it was updated for phase 3 (983dcac..30a1ede) where phase 3 changed a convention: the composition root replaced the singletons (§3.1, §3.6), transactions and `*IT` tests brought new names (§2.5, §7), and the renames of decision 3 were made (§5.4, §8). Counts in the other sections are still those after phase 2 unless they say otherwise.* Phase 4 part 1 (4d448c5..0b77620, 2026-11-25) added the `security` package, five actions, three pages and the session attributes `account`, `csrf` and `target`; phase 4 part 2 (b747c29..faf79d1) added the `view` package, the tag directory `tags/format`, the request parameter `target` and the dotted keys `blog.category.<slug>`, and removed `POST_SLUG`. The sections that changed say so, and line numbers elsewhere may have moved. **Phase 7 part 1** (fd7c094..b834969, 2026-11-30) replaced the 13 `*Metadata` classes of `metadata/impl` with one `metadata.TableBuilder` and table definitions in `BlogMetadata` (§1, §2.2, §2.3, §3.6, §5.4), added `action.ActionResult` (§1), and removed the mapper's `newInstance` factories (§3.1); the notes marked "phase 7" say where, and counts elsewhere are older.
 
 This document records how things are named in the code today, so that new code can be named the same way. It covers Java, the web tier, resources, the database and the build. Where the code disagrees with itself, both patterns and their counts are given. The dominant pattern is the default for new code. Recommendations appear only where the code gives no clear answer, and they are labelled **Recommendation**. Section 8 lists every inconsistency in one place, and section 9 records the corrections this document asked for in `CLAUDE.md` and the other docs.
 
@@ -22,7 +22,7 @@ This document records how things are named in the code today, so that new code c
 | Action | `<ActionValue>Action` in `action/impl`, registered in `CompositionRoot.buildActionFactory` under the lower-cased stem (phase 3) | `PostDetailAction` → `"postdetail"` |
 | Row class with foreign-key ids | `<Noun>Entity` in `entities` | `PostEntity` |
 | View object, or simple table type | Plain noun in `dto` | `Post`, `Tag` |
-| Table metadata | `<PersistedClass>Metadata` in `metadata/impl`, registered in `BlogMetadata` | `PostEntityMetadata`, `TagMetadata` |
+| Table metadata (phase 7) | A private method named after the table (lowerCamel) in `BlogMetadata`, built with `TableBuilder.of("<table>", <Class>::new)`; column-name constants used outside the metadata are the column name in UPPER_SNAKE | `post()`, `userSummary()`; `BlogMetadata.P_TITLE` |
 | Exception | `<ThrowingType>Exception` in the layer's `exception/` package, extending the layer base; a specific reason extends the general exception it refines (phase 1) | `PostServiceException extends ServiceException`; `EmailTakenException extends ValidationException` |
 | Exception constructors | The five standard `Exception` constructors, nothing else | any file in `*/exception/` |
 | Static helper class | `<Concern>Util` | `ValidationUtil` |
@@ -63,7 +63,8 @@ This document records how things are named in the code today, so that new code c
 | Foreign key | `<prefix>_<targetPrefix>_<targetColumn>` | `p_u_id` → `user.u_id` |
 | Timestamp column | `<prefix>_<pastParticiple>At`, `DATETIME` | `p_createdAt` |
 | Boolean column | `<prefix>_<adjective>`, `BOOLEAN` (the same `TINYINT(1)`), no `is` | `p_published` |
-| Java property for a column | Drop the prefix; a foreign key becomes `<target>Id`; the metadata map key is the full column name | `p_c_id` → `categoryId` |
+| Java property for a column | Drop the prefix; a foreign key becomes `<target>Id`; the metadata column name is the full column name | `p_c_id` → `categoryId` |
+| Result of an action (phase 7) | `ActionResult.forward("/WEB-INF/pages/<page>.jsp")`, `ActionResult.redirect("/controller?action=<value>…")` (a path inside the application, never the context path), `ActionResult.home()`, `ActionResult.written()`; a reused result is a `static final ActionResult` named `VIEW` (a page) or `PAGE` (a redirect target) | `SettingsAction.PAGE` |
 
 ## 2. Java types and packages
 
@@ -92,7 +93,7 @@ This document records how things are named in the code today, so that new code c
   | Interface | Implementations named | Count |
   |---|---|---|
   | `Action` | `<Name>Action` | 13 |
-  | `mapper.Table` | `<PersistedClass>Metadata` | 7 |
+  | `mapper.Table` | phase 7: one private class, `TableBuilder.BuiltTable` (before: `<PersistedClass>Metadata`, 7 + 6 projections) | 1 |
   | `mapper.Field` | `DefaultField` | 1 |
   | `mapper.Metadata` | `BlogMetadata` (application name prefix) | 1 |
   | `BaseRepository` | `AbstractBaseRepository`, plus the 7 repository interfaces that extend it | 1 + 7 |
@@ -103,7 +104,7 @@ This document records how things are named in the code today, so that new code c
   - `mapper/AbstractQuery.java:3` is an *interface* with the `Abstract` prefix.
   - `StatementPatternComparator.java:7` is an abstract class without the prefix. A second, nested class of the same name exists at `AbstractRoot.java:45`, and the four criteria classes use the nested one.
   - Two implementation classes sit outside `impl/`: `BlogMetadata` (`metadata/BlogMetadata.java:23`, implements `mapper.Metadata`) and `AbstractBaseRepository` (`repository/AbstractBaseRepository.java:19`).
-  - The `Table` implementations in `metadata/impl` implement an interface from a different package (`mapper`), so "interface in the package root" does not hold for them.
+  - The `Table` implementations in `metadata/impl` implemented an interface from a different package (`mapper`), so "interface in the package root" did not hold for them; since phase 7 the one implementation is nested in `metadata.TableBuilder`, which also sits outside `impl/`, and `metadata/impl` is gone.
 
 ### 2.3 Classes per layer
 
@@ -115,13 +116,13 @@ This document records how things are named in the code today, so that new code c
 | Actions | `<Stem>Action`; the stem is either noun-first (`PostDetail`, `UserProfile`, `RelatedPost`) or verb-first (`WritePost`, `SendPost`, `SendComment`, `Login`, `Logout`, `SignUp`) | `PostDetailAction`, `WritePostAction` | 13 + `ActionFactory`/`ActionFactoryImpl` | `DefaultAction` is the fallback for an empty value and also answers the alias `latestpost` (section 4.1). Main's unregistered `JoinAction` is gone; develop has `LogoutAction` in its place. Develop's `SignInAction` was renamed `SignUpAction` in 7cd9bab. |
 | Services | `<Noun>Service` / `<Noun>ServiceImpl` | `UserService`, `UserServiceImpl` | 6 | — |
 | Repositories | `<Noun>Repository` / `<Noun>RepositoryImpl` | `TagRepository`, `TagRepositoryImpl` | 7, plus `BaseRepository`, `AbstractBaseRepository` | — |
-| Metadata | `<PersistedClass>Metadata`; the persisted class's simple name is kept whole, so entity-backed ones end in `EntityMetadata` | `PostEntityMetadata`, `CategoryMetadata` | 7 | — |
+| Metadata | Phase 7: `BlogMetadata` and `TableBuilder`; each table is a private method of `BlogMetadata` named after the table (`user()`, `postComment()`) or the projection (`postRow()`, `tagCount()`). Until phase 7, `<PersistedClass>Metadata` classes (`PostEntityMetadata`, `CategoryMetadata`) | `TableBuilder` | 2 | — |
 | Entities | `<Noun>Entity` in `entities` | `PostEntity`, `UserEntity`, `PostCommentEntity` | 3 | — |
 | DTOs | Plain domain noun in `dto` | `Post`, `User`, `PostComment`, `Category`, `Tag`, `UserInfo`, `UserRole` | 7 | — |
 | Utilities | `<Concern>Util` | `ValidationUtil`, `AuthenticationUtil` (+ `AuthenticationUtilImpl`) | 2 | `QueryUtils.java:5` is plural. `ConnectionPoolFactory.java:31` sits in `mapper/util` but is named as a factory. |
 | Mapper | Types are named after the JPA / JDBC concept they imitate (section 2.4) | `EntityManager`, `CriteriaSelect`, `TypedQuery`, `ConnectionFactory` | 24 in `mapper`, 17 in `mapper/impl` | — |
 
-**Domain nouns.** The seven nouns are `Post`, `User`, `PostComment`, `Category`, `Tag`, `UserInfo` and `UserRole`. Service, repository and exception names use the bare noun (`PostRepository`, not `PostEntityRepository`), even when the persisted type is the entity (`PostRepository extends BaseRepository<PostEntity>`, `PostRepository.java:9-10`). Only metadata classes include `Entity`.
+**Domain nouns.** The seven nouns are `Post`, `User`, `PostComment`, `Category`, `Tag`, `UserInfo` and `UserRole`. Service, repository and exception names use the bare noun (`PostRepository`, not `PostEntityRepository`), even when the persisted type is the entity (`PostRepository extends BaseRepository<PostEntity>`, `PostRepository.java:9-10`). Only the old metadata classes included `Entity`; since phase 7 no type name does outside `entities`.
 
 **Coverage per noun.**
 
@@ -181,7 +182,7 @@ The `mapper` package reuses JPA names (`EntityManager`, `EntityManagerFactory`, 
 - **Rule (phase 3).** Actions, services and repositories are plain classes with a public constructor that takes their dependencies as interfaces. `CompositionRoot.buildActionFactory(pool)` (78cb56f, d645846, 76f6270) is the one place that calls those constructors, each once, bottom-up: entity-manager factory, `Transactions`, `BlogMetadata`, repositories, services, actions, `ActionFactoryImpl`. A class that needs another object takes it as a constructor parameter; it never looks one up.
 - **History.** Until phase 3 every action, service and repository and `ActionFactoryImpl` (27 classes) was a singleton with a `private static <Interface> instance`, a `public static <Interface> getInstance()` and a private constructor. All 27 accessors are gone.
 - **What is left of static factories.**
-  - The mapper's `newInstance` methods return a cached instance and ignore later arguments: `CriteriaBuilderImpl.newInstance()`, `QueryExecutorImpl.newInstance(pool)` and `EntityManagerFactoryImpl.newInstance(pool)`, which the application no longer calls (`CompositionRoot` uses `new EntityManagerFactoryImpl(pool)`). `BlogMetadata` is created with `new`. `Constructor.newInstance()` (`Constructor.java:5`) does create a new object.
+  - The mapper's `newInstance` methods, which returned a cached instance and ignored later arguments (`CriteriaBuilderImpl.newInstance()`, `QueryExecutorImpl.newInstance(pool)`, `EntityManagerFactoryImpl.newInstance(pool)`), were removed in phase 7; objects are made with `new`. `BlogMetadata` is created with `new`. `Constructor.newInstance()` (`Constructor.java:5`) does create a new object.
   - `AuthenticationUtilImpl` is created with `new` in `CompositionRoot`.
   - `EncodingFilter` and `PersistenceListener` are created by the container, `ConnectionPoolImpl` and `ConnectionFactoryImpl` by `ConnectionPoolFactory`.
 - **Composition-root names.** The class is `CompositionRoot` in the root package, with one public static method `build<Result>` (`buildActionFactory`); local variables are the lowerCamel interface name (`postService`, `tagRepository`, `transactions`, `entityManagerFactory`).
@@ -227,7 +228,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
 | `get<Qualifier><Entity>`, returns `List<T>` | `getLatestPost` (`PostRepository.java:16`) | 1 |
 | `get<Entity>With<Relation>`, returns `List<T>` | `getPostWithUserComment` (`PostRepository.java:18`) | 1 |
 
-- **Phase 5 part 1:** `PostRepository` lost `getLatestPost`, `getByTag`, `getByCategorySlug` and `getPublishedByUserId`. The post lists use `getPage(PostFilter, offset, limit)` (a `List<PostRow>`) and `count(PostFilter)` (a `long`): one finder and one count for every list, with the conditions in a value object named after what it filters (`repository.PostFilter`, built by `published(now)` or `any()` and refined by `with<Condition>` methods: `withOwner`, `withAuthor`, `withCategory`, `withTag`, `withText`). `TagRepository` gained `getByPostIds(Collection<Long>)`, a `getBy<Column>s` for several keys at once (a list of `PostTagRow`). Rows that span tables are `<Entity>Row` classes in `entities/` (`PostRow`, `PostTagRow`, `CountRow`) mapped by `<Row>Metadata` projections (`ProjectionTable`).
+- **Phase 5 part 1:** `PostRepository` lost `getLatestPost`, `getByTag`, `getByCategorySlug` and `getPublishedByUserId`. The post lists use `getPage(PostFilter, offset, limit)` (a `List<PostRow>`) and `count(PostFilter)` (a `long`): one finder and one count for every list, with the conditions in a value object named after what it filters (`repository.PostFilter`, built by `published(now)` or `any()` and refined by `with<Condition>` methods: `withOwner`, `withAuthor`, `withCategory`, `withTag`, `withText`). `TagRepository` gained `getByPostIds(Collection<Long>)`, a `getBy<Column>s` for several keys at once (a list of `PostTagRow`). Rows that span tables are `<Entity>Row` classes in `entities/` (`PostRow`, `PostTagRow`, `CountRow`) mapped by `<Row>Metadata` projections (`ProjectionTable`; since phase 7 tables built by `TableBuilder` without an id, defined in `BlogMetadata` as `postRow()`, `postTagRow()`, `countRow()`).
 - **Dominant.** `get` (17 of 17). `find…` survives only as the inherited `BaseRepository.find(Object id)`.
 - **Single results.** All 8 single-result repository methods, including the inherited `find`, return `Optional`.
 - **Result size is not in the name.** `getBy<Column>` returns an `Optional` in 7 methods and a `List` in 7. No custom finder uses `All` any more, and no name uses a plural noun.
@@ -305,7 +306,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
   - the 14 request-parameter constants in the `Action` interface (`Action.java:10-23`);
   - phase 1: `MAX_EMAIL_LENGTH`, `MAX_LOGIN_LENGTH`, `EMAIL` (`ValidationUtil.java:10-14`) and `ENCODING` (`EncodingFilter.java:22`);
   - phase 2: `DB_PROPERTIES`, `MYSQL_CLEANUP_THREAD` (`PersistenceListener.java:39,42`), `STATEMENT_ERROR_CLASSES` (`QueryExecutorImpl.java:49`), and `ENVIRONMENT_PREFIX`, `KEYS` and six `DEFAULT_<SETTING>` defaults such as `DEFAULT_BORROW_TIMEOUT_MILLIS` (`ConnectionPoolFactory.java:35-47`). `ENVIRONMENT_PREFIX` and `KEYS` are package-private so that `ConnectionPoolFactoryTest` can use them; every other constant outside interfaces is `private`.
-- **Metadata constants are lowerCamel.** In `metadata`, 29 `static final` fields use lowerCamel: `table`, `idField`, `fields`, `col` in each of the 7 `*Metadata` classes (e.g. `TagMetadata.java:16-22`), plus `metadata` (`BlogMetadata.java:28`). This is consistent inside that package.
+- **Metadata constants were lowerCamel.** Until phase 7, 29 `static final` fields in `metadata` used lowerCamel (`table`, `idField`, `fields`, `col` in each `*Metadata` class). Since phase 7 the package has only UPPER_SNAKE column constants named after the column (`BlogMetadata.U_LOGIN = "u_login"`).
 - **Every UPPER_SNAKE constant is final on develop.** Main had 10 `static` but non-final parameter fields spread over the actions. Develop moved all request-parameter names into the `Action` interface (`Action.java:10-23`), where fields are implicitly `public static final`.
   - **Recommendation:** declare other new constants `private static final`, as the rest of the code does.
 - **Request-parameter constants.** All 14 (17 since phase 5 part 1) are in `Action` and visible to every action. Their names follow no single rule:
@@ -342,7 +343,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
   - Develop's `in`, `ma`, `w` for parsed pool settings are gone: since fa53cb2 `ConnectionPoolFactory` names each local after its setting (`initialConnections`, `maxConnections`, `ConnectionPoolFactory.java:57-64`), except `wait` for the parsed `waitIfBusy` (`:60`).
 - **Catch variables** are `e` (123 of 123). The two `ignored` variables of develop's `QueryExecutorImpl` went with its rewrite in d30d998.
 - **Generic-typed parameters** are named after the type parameter: `T t` (`BaseRepository.java:13,17,19`, `ValidationUtil.java:16`) and `U u` (`Field.java:5-7`, `Getter.java:6`, `Setter.java:6`).
-- **`Class` parameters** are `clazz` in 3 places (`Metadata.java:5`, `BlogMetadata.java:49`, `DefaultField.java:17`) and `entityClass` in 1 (`AbstractBaseRepository.java:38`).
+- **`Class` parameters** are `clazz` in 3 places (`Metadata.java:5`, `BlogMetadata.java:49`, `DefaultField.java:17`; since phase 7 two, `DefaultField` being gone, and `TableBuilder` names its `Class` parameter `type`) and `entityClass` in 1 (`AbstractBaseRepository.java:38`).
 - **Deviations.**
   - The local `actParametr` (`ActionFactoryImpl.java:59`) is a misspelling.
   - Single-result locals in repositories are `obj` (`UserRepositoryImpl.java:39,55`); the other repositories return the result directly. (Main also had `entity` in `PostRepositoryImpl`.)
@@ -612,24 +613,23 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 - **Rule.**
   - The Java property is the column name without its prefix.
   - A foreign-key column `<p>_<t>_id` becomes `<targetNoun>Id`. The login reference becomes `userLogin`.
-  - The metadata map key is always the full column name, and the id column's name is held in the metadata constant `idField`.
-  - The table name is held in the constant `table` and returned by `name()` (e.g. `PostEntityMetadata.java:17-19,45-46`).
+  - The metadata column name is always the full column name. Since phase 7 the id column is the one given to `TableBuilder.id(...)` and the table name the first argument of `TableBuilder.of(...)` (until then the constants `idField` and `table` of each `*Metadata` class).
 
-| Column | Property (class) | Metadata key at |
+| Column | Property (class) | Defined in `BlogMetadata` (phase 7) |
 |---|---|---|
-| `ur_id`, `ur_role` | `id`, `role` (`UserRole`) | `UserRoleMetadata.java:18,26` |
-| `ui_id`, `ui_name`, `ui_surname`, `ui_registeredAt` | `id`, `name`, `surname`, `registeredAt` (`UserInfo`) | `UserInfoMetadata.java:19,27-29` |
-| `u_id`, `u_email`, `u_login` | `id`, `email`, `login` (`UserEntity`) | `UserEntityMetadata.java:18,26-27` |
-| `u_passwordHash` | `passwordHash` (`UserEntity`; `hashPassword` until db019ab) | `UserEntityMetadata.java:28` |
-| `u_ur_id`, `u_ui_id` | `userRoleId`, `userInfoId` (`UserEntity`) | `UserEntityMetadata.java:29-30` |
-| `c_id`, `c_title`, `c_slug` | `id`, `title`, `slug` (`Category`) | `CategoryMetadata.java:18,26-27` |
-| `p_id`, `p_title`, `p_slug`, `p_content`, `p_published` | `id`, `title`, `slug`, `content`, `published` (`PostEntity`) | `PostEntityMetadata.java:19,29-32` |
-| `p_u_id`, `p_c_id` | `userId`, `categoryId` (`PostEntity`) | `PostEntityMetadata.java:27-28` |
-| `p_createdAt`, `p_publishedAt` | `createdAt`, `publishedAt` (`PostEntity`) | `PostEntityMetadata.java:33,35` |
-| `p_updatedAt` | `updatedAt` (`PostEntity`; `updateAt` until 58cfcf4) | `PostEntityMetadata.java:34` |
-| `pc_id`, `pc_text`, `pc_publishedAt` | `id`, `text`, `publishedAt` (`PostCommentEntity`) | `PostCommentEntityMetadata.java:19,27-28` |
-| `pc_u_login`, `pc_p_id` | `userLogin`, `postId` (`PostCommentEntity`) | `PostCommentEntityMetadata.java:30,32` |
-| `t_id`, `t_title` | `id`, `title` (`Tag`) | `TagMetadata.java:18,26` |
+| `ur_id`, `ur_role` | `id`, `role` (`UserRole`) | `userRole()` |
+| `ui_id`, `ui_name`, `ui_surname`, `ui_registeredAt` | `id`, `name`, `surname`, `registeredAt` (`UserInfo`) | `userInfo()` |
+| `u_id`, `u_email`, `u_login` | `id`, `email`, `login` (`UserEntity`) | `user()` |
+| `u_passwordHash` | `passwordHash` (`UserEntity`; `hashPassword` until db019ab) | `user()` |
+| `u_ur_id`, `u_ui_id` | `userRoleId`, `userInfoId` (`UserEntity`) | `user()` |
+| `c_id`, `c_title`, `c_slug` | `id`, `title`, `slug` (`Category`) | `category()` |
+| `p_id`, `p_title`, `p_slug`, `p_content`, `p_published` | `id`, `title`, `slug`, `content`, `published` (`PostEntity`) | `post()` |
+| `p_u_id`, `p_c_id` | `userId`, `categoryId` (`PostEntity`) | `post()` |
+| `p_createdAt`, `p_publishedAt` | `createdAt`, `publishedAt` (`PostEntity`) | `post()` |
+| `p_updatedAt` | `updatedAt` (`PostEntity`; `updateAt` until 58cfcf4) | `post()` |
+| `pc_id`, `pc_text`, `pc_publishedAt` | `id`, `text`, `publishedAt` (`PostCommentEntity`) | `postComment()` |
+| `pc_u_login`, `pc_p_id` | `userLogin`, `postId` (`PostCommentEntity`) | `postComment()` |
+| `t_id`, `t_title` | `id`, `title` (`Tag`) | `tag()` |
 
 - **Consistency.** All 32 mapped columns follow the rule since phase 3 (owner decision 3): `p_updatedAt` was mapped to `updateAt` (also in the DTO `Post`) until 58cfcf4, and `u_passwordHash` to `hashPassword` until db019ab. The JSPs never referenced either property.
 
