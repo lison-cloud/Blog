@@ -37,6 +37,8 @@ This document looks at the application as a product: what visitors and members c
 
 ## 1. Summary
 
+**After phase 7 (2026-11-30).** Besides the clean-up of parts 1 and 2, the owner chose the "reading extras" for part 3: every post card shows its number of comments (in correct Russian plural forms), a post lists up to five related posts, the reading pages have a sidebar with the categories, the most used tags and the months with posts and their counts, each month has an archive page, admins pin posts to the top of the feed, and an about page in both languages is linked from the footer. Everything counts only what the public may see, and anonymous reading pages still set no cookie. Sharing and SEO (S12, S13), community features (S7, S9, S10, S14, S15), image upload (S16) and notifications (S17) were not chosen and are not planned.
+
 **After phase 5 (2026-11-25).** Besides the minimum complete blog of phase 4, readers page through, search and subscribe (RSS) to posts written in Markdown and published now or later; members manage their profile, email, login and password; admins manage users, categories and tags. Part 3 made every page work on a 360-px phone (a "Menu" disclosure, a fluid column, nothing wider than the screen) and meet the basics of accessibility (one `<h1>`, landmarks, a skip link, a keyboard- and touch-friendly language menu, 4.5:1 contrast, underlined links, labelled fields with announced errors), with axe-core reporting no violation on the pages checked; the font is served by the application, so no page calls a third party. What follows is the state after phase 4, then after phase 3, kept for the record.
 
 **After phase 4 (2026-11-25).** The app is a minimum complete blog in English and Russian: visitors read, members comment, writers draft, publish, edit and delete their posts, and admins delete any post or comment; access is checked centrally, posts keep their paragraphs, dates are localised, drafts are private and no UI text is left untranslated. What follows is the state after phase 3, kept for the history; the rows of section 2 and the notes of section 3 carry the phase 4 changes.
@@ -113,7 +115,11 @@ The tables below describe the code after phase 2. Since e28a6a4 a fresh install 
 | Search | Working | `SearchAction`, `pages/search.jsp`, the box in `fragment/navbar.jspf` | **Phase 5 part 1 (4022361):** title and text with `LIKE`, ignoring case (Cyrillic too); `%`, `_` and `\` match as typed; only posts the reader may see (published, plus their own drafts and scheduled posts); paginated; an empty search shows a hint. **Observed (phase 5 part 1).** |
 | RSS feed | Working | `RssAction`, `view/RssFeed.java`; `<link rel="alternate">` in every `<head>` and a link in the footer | **Phase 5 part 1 (c08eea2):** RSS 2.0 of the ten newest published posts with absolute links built from the request, RFC 822 dates in UTC and plain-text excerpts. **Observed (phase 5 part 1):** well-formed, with a Cyrillic title and an `&` in a title. |
 | Pagination | Working | `dto/Page.java`, `fragment/pagination.jspf` | **Phase 5 part 1 (8424e22):** every post list (feed, category, tag, a user's posts, search). |
-| Archive, about page | Absent | No action or page | |
+| Comment counts on post cards | Working | `fragment/post.jspf`, `PostCommentRepository.countByPostIds`, `view.Plural` | **Phase 7 part 3 (2d74181, S5):** "3 comments" / "3 комментария" on every card of every list, read for the whole page in one `IN` query (a list page costs four statements). Reading time (the other half of S5) was not added. **Observed** in both languages (0, 1, 3 and 22 comments). |
+| Related posts | Working | `PostService.getRelated`, `PostFilter.relatedTo`, `postDetail.jsp` | **Phase 7 part 3 (28568b0, S3):** up to five visible posts in the post's category or sharing a tag, newest first, in one query; drafts and scheduled posts are not listed. **Observed.** |
+| Sidebar | Working | `view.SidebarContent`, `fragment/sidebar.jspf`, `PostService.getSidebar` | **Phase 7 part 3 (f2a6d7a, S4):** on the feed, category, tag, archive, post, tag index and about pages: the categories (in the page's language), the ten most used tags (and "All tags") and the months with posts, each with its number of visible posts; beside the content from 48em, after it on a phone; three queries per page, not cached. **Observed** in both languages and in the browser checks. |
+| Archive by month | Working | `ArchiveAction`, `view.MonthName`, the sidebar's month links | **Phase 7 part 3 (fe7847d, S6):** `action=archive&year=…&month=…`, paginated, headed "Archive: December 2021" / "Архив: Декабрь 2021"; a malformed or out-of-range month, a month with only hidden posts and a page past the last are 404. **Observed.** |
+| About page | Working | `AboutAction`, `pages/about.jsp`, `src/main/resources/about/` | **Phase 7 part 3 (c907ada, S18):** what the blog is, who writes, how to take part, how to find posts, privacy and contact (the administrator's profile), in English and Russian, linked from the footer. No licence statement: the owner has not chosen one. **Observed.** |
 
 ### 2.2 Logged-in user
 
@@ -139,6 +145,7 @@ Since phase 1 a session comes from the log-in or sign-up form (2.1). On develop 
 - **`writer`.** Since e28a6a4 four seeded accounts have this role (`create.sql:144-151`), but there is no way to become a writer, and no capability is attached to the role.
   - **Judgement:** the name suggests "may publish posts".
 - **`admin`.** One seeded account exists, and since phase 1 it can log in (e28a6a4, cf9aa7d). There is no admin page, action or link.
+- **Phase 7 part 3:** admins pin a post to the top of the feed and unpin it from buttons on its page (`pinPost`, `unpinPost`, both `post(ADMIN)` with the CSRF token; 73bc234, S11). The feed lists the pinned posts the public sees first and marks them "Pinned"; a pinned draft or scheduled post stays hidden until readers may see it. **Observed:** 403 for a writer and without or with a wrong token, 405 for a GET, 404 for an unknown post.
 - **Phase 5 part 2:** admins give roles from the admin area (`changeRole`, 1749047), never their own admin role and never the last admin's, and a role change applies to the user's next request (`AccountCheck`, 9ac6912).
 - **Phase 4 part 1:** roles are checked centrally now (`AccessRule` per action, 26bfc0b): `user` may comment, `writer` may also write and manage their own posts, `admin` may also delete any post or comment. The rest of this section describes the state before.
 - **Roles are never checked.** The role is loaded into the `User` object (`UserServiceImpl.java:143-150`). Apart from `UserServiceImpl.java:99`, which sets it, no action or JSP reads `userRole`. `AuthenticationFilter` (develop) is empty and not declared (review A10).
@@ -663,24 +670,24 @@ These go beyond the essentials. Each is proportionate to a small framework-free 
 |---|---|---|---|---|
 | S1 | Markdown in posts (headings, links, code, emphasis) | Technical posts like the seed ones need code blocks and links | `postDetail.jsp:25-27`; one small library such as commonmark-java, with raw HTML disabled so output stays escaped | Small: render on display. Medium with a live preview in the editor |
 | S2 | RSS/Atom feed | Many blog readers follow by feed; it is cheap | An action that forwards to a JSP producing XML, reusing the newest-first query (`PostService.getLatestPost`) | Small |
-| S3 | Related posts under a post (same category or shared tags) | Keeps readers on the site | `PostService.getCategoryPost` and `getTagPost` already exist | Small |
-| S4 | Category and tag sidebar with post counts | Shows what the blog is about at a glance | `CategoryService.getAll`, `TagService.getAll`; one GROUP BY query | Small |
-| S5 | Comment count and reading time on post cards | Helps readers choose what to open | `post.jspf`; a count query (take care with N+1, review G1) | Small |
-| S6 | Archive by month | Standard blog navigation for older posts | `p_publishedAt`; one GROUP BY query and a list page | Small to medium |
+| S3 | Related posts under a post (same category or shared tags) **Done in phase 7 part 3** (28568b0) | Keeps readers on the site | `PostService.getCategoryPost` and `getTagPost` already exist | Small |
+| S4 | Category and tag sidebar with post counts **Done in phase 7 part 3** (f2a6d7a) | Shows what the blog is about at a glance | `CategoryService.getAll`, `TagService.getAll`; one GROUP BY query | Small |
+| S5 | Comment count and reading time on post cards **Done in phase 7 part 3** (2d74181; comment count only, no reading time) | Helps readers choose what to open | `post.jspf`; a count query (take care with N+1, review G1) | Small |
+| S6 | Archive by month **Done in phase 7 part 3** (fe7847d) | Standard blog navigation for older posts | `p_publishedAt`; one GROUP BY query and a list page | Small to medium |
 | S7 | Richer author pages: bio, registration date, post and comment counts, avatar | Multi-author blogs live on author identity | `userDetail.jspf`; `ui_registeredAt`; a new `ui_bio` column. Gravatar sends a hash of the email to a third party, so generated initials avatars are the private alternative | Small to medium |
 | S8 | Scheduled publishing | Authors can queue posts | `p_publishedAt` plus a `p_publishedAt <= NOW()` filter; no scheduler needed once U8 exists | Small after U8 |
 | S9 | Post language (RU/EN) and a feed filtered by the UI language | The UI is bilingual and so is the content (3.8) | A new `p_lang` column, an editor select, and a filter in the list queries | Medium |
 | S10 | Comment moderation queue (approve before showing) | Protects an open site from spam | `post_comment` plus a new `pc_approved` column; the admin area (U9) | Medium |
-| S11 | Pinned or featured posts | Keeps an introduction or an important post on top | A new `p_pinned` column and an ORDER BY | Small |
+| S11 | Pinned or featured posts **Done in phase 7 part 3** (73bc234) | Keeps an introduction or an important post on top | A new `p_pinned` column and an ORDER BY | Small |
 | S12 | Copy-link and share links; `<meta name="description">` and Open Graph tags | Posts get shared; links look better in messengers | `base.tag` head; the post excerpt | Small |
 | S13 | sitemap.xml and readable URLs (`/blog/post/<slug>`) | Search engines; memorable links | Slugs from U3; a second servlet mapping or a rewrite rule | Small (sitemap) to medium (URLs, because every link is built as `controller?action=...`) |
 | S14 | Likes or bookmarks | Lightweight reader feedback; "read later" | A new table keyed by user and post | Medium |
 | S15 | "Become a writer" request that an admin approves | A path from reader to author that uses the existing roles | U9; a small request table | Medium |
 | S16 | Images in posts (upload) | Design posts (one seed category) need images | Servlet 3 multipart; storage outside the WAR; serving and validation | Large |
 | S17 | Email notifications (reply to your post, new comment) | Brings people back | The same SMTP setup as N7 | Large |
-| S18 | About page and a footer with contact and licence | Readers want to know whose blog this is | `base.tag:22-26` (the footer only says "Blog") | Small |
+| S18 | About page and a footer with contact and licence **Done in phase 7 part 3** (c907ada; no licence statement) | Readers want to know whose blog this is | `base.tag:22-26` (the footer only says "Blog") | Small |
 
-None of S1–S18 was started in phases 1 and 2. **Phase 5 part 1** did S1 (7b76ba7: commonmark-java 0.21.0, raw HTML escaped, no live preview), S2 (c08eea2: RSS 2.0, not Atom) and S8 (546e94b).
+**Phase 7 part 3** (2026-11-30) did S3, S4, S5 (the comment count), S6, S11 and S18, the "reading extras" the owner chose; S7, S9, S10 and S12–S17 were not chosen and are not planned (`doc/plan.md`, phase 7). None of S1–S18 was started in phases 1 and 2. **Phase 5 part 1** did S1 (7b76ba7: commonmark-java 0.21.0, raw HTML escaped, no live preview), S2 (c08eea2: RSS 2.0, not Atom) and S8 (546e94b).
 
 **Not proportionate here** (they make sense only at scale or with a team):
 - a separate search server such as Elasticsearch;

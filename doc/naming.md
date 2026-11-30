@@ -229,6 +229,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
 | `get<Entity>With<Relation>`, returns `List<T>` | `getPostWithUserComment` (`PostRepository.java:18`) | 1 |
 
 - **Phase 5 part 1:** `PostRepository` lost `getLatestPost`, `getByTag`, `getByCategorySlug` and `getPublishedByUserId`. The post lists use `getPage(PostFilter, offset, limit)` (a `List<PostRow>`) and `count(PostFilter)` (a `long`): one finder and one count for every list, with the conditions in a value object named after what it filters (`repository.PostFilter`, built by `published(now)` or `any()` and refined by `with<Condition>` methods: `withOwner`, `withAuthor`, `withCategory`, `withTag`, `withText`). `TagRepository` gained `getByPostIds(Collection<Long>)`, a `getBy<Column>s` for several keys at once (a list of `PostTagRow`). Rows that span tables are `<Entity>Row` classes in `entities/` (`PostRow`, `PostTagRow`, `CountRow`) mapped by `<Row>Metadata` projections (`ProjectionTable`; since phase 7 tables built by `TableBuilder` without an id, defined in `BlogMetadata` as `postRow()`, `postTagRow()`, `countRow()`).
+- **Phase 7 part 3:** new `PostFilter` conditions are `relatedTo(postId)` and `publishedBetween(from, before)`, named after what they ask rather than `with<Condition>`, and `pinnedFirst()` changes only the order. `PostCommentRepository.countByPostIds` and `PostRepository.getMonthCounts` / `CategoryRepository.getWithPostCounts` (after `TagRepository.getWithPostCounts`) are counting finders: `count…` for a count per key, `get…Counts` / `getWithPostCounts` for rows with a count. Their rows are `CommentCountRow` (in `entities/`, like `CountRow`) and the DTOs `CategoryCount` (a `Category` with `posts`) and `MonthCount` (`year`, `month`, `posts`), named after `TagCount`. `PostService.getFeed` (pinned first) sits beside `getLatestPost` (date order, for RSS), `getMonthPost` beside `getTagPost` and `getCategoryPost`, and `getRelated`, `getSidebar` and `setPinned` say what they return or do. The view helpers are `view.SidebarContent` (like `NavigationMenu`: it puts the sidebar into the request), `view.Plural`, `view.MonthName` and `view.AboutText`, each with the EL function named after what it gives (`blog:plural`, `blog:monthName`).
 - **Dominant.** `get` (17 of 17). `find…` survives only as the inherited `BaseRepository.find(Object id)`.
 - **Single results.** All 8 single-result repository methods, including the inherited `find`, return `Optional`.
 - **Result size is not in the name.** `getBy<Column>` returns an `Optional` in 7 methods and a `List` in 7. No custom finder uses `All` any more, and no name uses a plural noun.
@@ -399,6 +400,9 @@ Each layer is consistent within itself, but the verbs differ between layers:
 | `resetPassword` | `resetpassword` | `ResetPasswordAction` | admin, POST | `adminPassword.jsp` (no redirect: the password is shown once) |
 | `createCategory`, `renameCategory`, `deleteCategory` | lower-cased | `CreateCategoryAction`, `RenameCategoryAction`, `DeleteCategoryAction` | admin, POST | redirect to `adminCategories` |
 | `renameTag`, `deleteTag`, `mergeTag` | lower-cased | `RenameTagAction`, `DeleteTagAction`, `MergeTagAction` | admin, POST | redirect to `adminTags` |
+| `archive` | `archive` | `ArchiveAction` | anyone, GET | `main.jsp` (phase 7 part 3) |
+| `about` | `about` | `AboutAction` | anyone, GET | `about.jsp` (phase 7 part 3) |
+| `pinPost`, `unpinPost` | lower-cased | `PinPostAction` (one class, two instances with a flag) | admin, POST | redirect to the post (phase 7 part 3) |
 | `changeSettings` | — | — | — | — (never registered; phase 5 part 2 named the page `settings`) |
 
 Every action that looks something up also returns `notFound.jsp` (through `Action.notFound`, section 4.4) when it does not exist, and the actions that change a post or comment return `forbidden.jsp` (`Action.forbidden`, phase 4) when it is not the user's.
@@ -408,6 +412,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - Resolved in 7cd9bab: develop wrote `signin` as one word for `SignInAction`; the action is now `SignUpAction` and the JSPs write `signUp`.
   - `latestPost` is an alias key for `DefaultAction`, not the stem of a class.
   - Phase 5 part 2: the admin pages are `admin` + plural noun (`adminUsers`), their changes verb + noun like phase 4's (`changeRole`, `renameTag`); the tag index is the bare plural `tags` and the settings page `settings`, nouns because they only show something.
+  - Phase 7 part 3: `archive` and `about` are bare nouns like `tags` (pages that only show something); `pinPost` and `unpinPost` are verb + noun, served by one class, `PinPostAction`, built twice with `pinned` true or false, rather than two near-identical classes.
   - `changeSettings` has no class. On develop it was a live navbar link; since 60910d8 it is inside a JSP comment until profile settings exist. On main the link was `changeProfileSettings`; main's unregistered `JoinAction` is gone.
 
 ### 4.2 Request parameters
@@ -436,6 +441,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | `name`, `surname` | Profile fields (phase 5 part 2) | `settings.jsp` | `NAME_PARAM`, `SURNAME_PARAM`: `UpdateProfileAction` |
 | `userId`, `role` | The user and the role of an admin action (phase 5 part 2) | `adminUsers.jsp` | `USER_ID`, `ROLE_PARAM` |
 | `id`, `title`, `into` | The category or tag of an admin action, its new title, and the tag a merge keeps (phase 5 part 2); `id` is bare because the page says what it is | `adminCategories.jsp`, `adminTags.jsp` | `ITEM_ID`, `TITLE_PARAM`, `MergeTagAction.INTO_PARAM` |
+| `year`, `month` | The archive's month (phase 7 part 3), a number each, `month` from 1 | the sidebar's archive links | `YEAR_PARAM`, `MONTH_PARAM` with `Action.idParameter`: `ArchiveAction` |
 | `comment-content` | Comment text (develop) | `postDetail.jsp:59` | `COMMENT_CONTENT`: `SendCommentAction.java:44` |
 
 - **Rule.** Parameter names are lowerCamel. A bare field name is used when the owner is obvious (`email`, `login`, `password`). Otherwise the owner noun is prefixed (`postSlug`, `userLogin`).
@@ -468,6 +474,11 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   | `navCategories` | The navbar's categories (phase 5 part 2), on every request | `NavigationMenu.CATEGORIES` |
   | `resetLogin`, `temporaryPassword`, `backPage` | The page of a password reset (phase 5 part 2) | `ResetPasswordAction` |
   | `listCategory`, `listTag` | The category (a `Category`) or the tag's stored title of a category or tag list, for its heading and title (phase 5 part 3); `list` + the DTO name, as `listPage` | `RelatedPostAction.LIST_CATEGORY`, `LIST_TAG` |
+  | `relatedPosts` | The posts related to the shown one (phase 7 part 3) | `PostDetailAction.RELATED_POSTS` |
+  | `pinnedFirst` | Set (true) on the feed, whose cards then mark pinned posts (phase 7 part 3) | `PostList.PINNED_FIRST`, by `DefaultAction` |
+  | `archiveYear`, `archiveMonth` | The month an archive page lists, as numbers (phase 7 part 3); `archive` + the field, as `listCategory` | `ArchiveAction.ARCHIVE_YEAR`, `ARCHIVE_MONTH` |
+  | `sidebar` | The `dto.Sidebar` of a reading page (phase 7 part 3), named like the fragment that shows it | `SidebarContent.ATTRIBUTE` |
+  | `aboutText` | The about page's Markdown text in the reader's language (phase 7 part 3) | `AboutAction.ABOUT_TEXT` |
   | `failure_message` | A message key since phase 1 in the log-in and sign-up actions (4868ab0, f291ff4); English text in the two write actions (develop) | `LoginAction.java:68`, `SignUpAction.java:78`, `SendPostAction.java:80,95`, `SendCommentAction.java:55` |
 
   - Rule: a model attribute is named with the lowerCamel DTO name, singular for one object and plural for a list. JSP loop variables use the singular of the collection: `post` over `posts`, `comment` over `post.comments`, `tag` over `post.tags` (`post.jspf:6`, `postDetail.jsp:77`, `tag.jspf:7`).
@@ -548,6 +559,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - Every key is `blog.<word>`; the prefix is the application name. 42 of the 43 keys are lowercase after the prefix. Multi-word keys are run together without separators (`blog.notregistered`, `blog.accountcreate`, added on develop; phase 1's `blog.cantwritecomment`, `blog.notfoundtext`, `blog.servererror`, `blog.loginfailed`, `blog.signupinvalid` and others).
   - Both files have the same 43 keys in the same order, and every key is used in a JSP or as a `failure_message` value in an action. `MessageBundlesTest` (6197baa) checks the first half and that every `blog.*` key the code uses exists.
   - Phase 1 added 23 keys: the 13 that develop's pages used without defining (6197baa), and `blog.notfound`, `blog.notfoundtext`, `blog.tohome` (04bddb2), `blog.servererror`, `blog.servererrortext` (fb0266c), `blog.noposts` (845b994), `blog.loginfailed` (4868ab0), `blog.emailtaken`, `blog.logintaken`, `blog.signupinvalid` (f291ff4). Message keys for errors name the situation (`notfound`, `emailtaken`), not the page or action.
+  - **Phase 7 part 3:** 185 keys each (165 after part 2). A message with a number has one key per plural form, `<base>.one`, `.few` and `.many` (`blog.commentcount.*`, `blog.postcount.*`, which replaced the single `blog.postcount`), chosen by `blog:plural`; the CLDR form names are the suffixes, and every form is in both bundles although English uses two. The sidebar's keys form a group, `blog.sidebar` and `blog.sidebar.<word>` (`categories`, `tags`, `alltags`, `archive`); the rest follow the run-together rule (`blog.relatedposts`, `blog.archiveheading`, `blog.pinned`, `blog.pin`, `blog.unpin`, `blog.postpinned`, `blog.postunpinned`, `blog.about`, `blog.a11y.pinpost`, `blog.a11y.unpinpost`).
   - **Phase 5 part 3:** 151 keys each. New: `blog.pagetitle` (the window title pattern "{0} — {1}"), `blog.skiptocontent`, `blog.menu`, `blog.mainnav`, `blog.adminnav`, `blog.usernav`, `blog.pagination` (the names of the navs), `blog.latestposts`, `blog.tagheading`, `blog.usertab`, `blog.required`, `blog.yourcomment`, `blog.admin.actions`, all following the run-together rule.
   - **Phase 5 part 2:** 138 keys each. The admin area's keys form a group with a second dot, `blog.admin.<word>` (`blog.admin.users`, `blog.admin.rolechanged`, `blog.admin.categoryinuse`, …), and the role names are looked up from data as `blog.role.<role>` like the categories; the settings page's keys follow the run-together rule (`blog.currentpasswd`, `blog.passwordmismatch`, `blog.profilesaved`), except `blog.name.first` and `blog.name.last`, grouped because `blog.name` is the blog's name. `blog.profsettings` now labels the `settings` action.
   - **Phase 5 part 1:** 76 keys each. The new keys follow the run-together rule: `blog.newer`, `blog.older`, `blog.pageof`, `blog.publishat`, `blog.publishathint`, `blog.scheduled`, `blog.baddate`, `blog.search`, `blog.searchplaceholder`, `blog.searchhint`, `blog.searchresults`, `blog.markdownhint`, `blog.rss`, `blog.rssdescription`. `blog.rssdescription` and `blog.name` are also read in Java (`RssAction`, through `ResourceBundle`).
@@ -594,7 +606,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | Reference by a non-id column | Same pattern, no `FOREIGN KEY` | `pc_u_login` → `user.u_login` until phase 7 part 2, now `pc_u_id` with a `FOREIGN KEY` | 0 |
 | Multi-word name | Prefix + `_` + camelCase | `ui_registeredAt`, `u_passwordHash`, `p_createdAt` | 6 of 6 |
 | Timestamp | `<p>_<pastParticiple>At`, `DATETIME` | `p_createdAt`, `p_updatedAt`, `p_publishedAt`, `pc_publishedAt`, `ui_registeredAt` | 5 of 5 |
-| Boolean | `<p>_<adjective>`, `BOOLEAN` (`TINYINT(1)` until e28a6a4, the same type), no `is_` | `p_published` (`create.sql:80`) | 1 of 1 |
+| Boolean | `<p>_<adjective>`, `BOOLEAN` (`TINYINT(1)` until e28a6a4, the same type), no `is_` | `p_published` (`create.sql:80`), `p_pinned` (phase 7 part 3) | 2 of 2 |
 | Slug | `<p>_slug`, `VARCHAR(100)` | `p_slug`, `c_slug` (`create.sql:79,71`) | 2 |
 | Title | `<p>_title`; one per language `<p>_title_<lang>` (phase 7 part 2) | `p_title`, `c_title_en`, `c_title_ru`, `t_title` | 4 |
 
