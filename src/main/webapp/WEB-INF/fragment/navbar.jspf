@@ -12,8 +12,7 @@
             <ul class="nav-list">
                 <li><a href="<c:url value=''><c:param name='action' value='latestPost' /></c:url>" class="nav-link" ${empty navAction or navAction == 'latestpost' ? 'aria-current="page"' : ''}><fmt:message key="blog.feed" /></a></li>
                 <%-- the categories from the database (NavigationMenu, request attribute navCategories),
-                     each named by its blog.category.<slug> key if the bundles have one, else by
-                     its stored title --%>
+                     each under its title in the page's language --%>
                 <c:forEach items="${navCategories}" var="navCategory">
                     <li><a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='category' value='${navCategory.slug}' /></c:url>" class="nav-link" ${navAction == 'relatedpost' and param.category == navCategory.slug ? 'aria-current="page"' : ''}><format:category category="${navCategory}" /></a></li>
                 </c:forEach>

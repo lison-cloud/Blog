@@ -37,7 +37,8 @@ class RssFeedTest {
         post.setPublished(true);
         post.setPublishedAt(Timestamp.from(Instant.parse(publishedAt)));
         Category category = new Category();
-        category.setTitle("Development");
+        category.setTitleEn("Development");
+        category.setTitleRu("Разработка");
         post.setCategory(category);
         return post;
     }
@@ -90,6 +91,14 @@ class RssFeedTest {
         assertEquals(link, text(item, "link"));
         assertEquals(link, text(item, "guid"));
         assertEquals("true", ((Element) item.getElementsByTagName("guid").item(0)).getAttribute("isPermaLink"));
+        assertEquals("Development", text(item, "category"));
+    }
+
+    @Test
+    void testTheCategoryIsInEnglishAlsoInARussianFeed() throws Exception {
+        Element item = (Element) parse(RssFeed.of(BASE, "Блог", "d", "ru",
+                Arrays.asList(post("Пулы", "puly", "x", "2026-11-25T14:03:00Z")))).getElementsByTagName("item").item(0);
+
         assertEquals("Development", text(item, "category"));
     }
 

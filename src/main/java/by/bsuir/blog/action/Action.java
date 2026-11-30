@@ -34,8 +34,11 @@ public interface Action {
     String USER_ID = "userId";
     /** The id of the category or tag an admin action is about */
     String ITEM_ID = "id";
-    /** The new title of a category or tag (admin area) */
+    /** The new title of a tag (admin area) */
     String TITLE_PARAM = "title";
+    /** The English and the Russian title of a category (admin area) */
+    String TITLE_EN_PARAM = "titleEn";
+    String TITLE_RU_PARAM = "titleRu";
     /** The role an admin gives a user: user, writer or admin */
     String ROLE_PARAM = "role";
     /** The page to come back to after logging in, on the log-in link (checked by {@code AccessControl.safeTarget}) */

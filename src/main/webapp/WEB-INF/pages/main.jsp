@@ -3,8 +3,7 @@
      The heading names the list; the window's title is the blog's name on the feed. --%>
 <c:choose>
     <c:when test="${not empty listCategory}">
-        <fmt:message key="blog.category.${listCategory.slug}" var="translated" />
-        <c:set var="listTitle" value="${fn:startsWith(translated, '???') ? listCategory.title : translated}" />
+        <c:set var="listTitle" value="${listCategory.titleIn(pageLang)}" />
         <c:set var="windowTitle" value="${listTitle}" />
     </c:when>
     <c:when test="${not empty listTag}">

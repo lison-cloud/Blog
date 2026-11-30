@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,10 +45,10 @@ class CategoryAdminActionsTest {
 
     @Test
     void testCreateAddsACategoryThatTheNextPageLists() throws Exception {
-        Notice notice = run(new CreateCategoryAction(this.blog.categoryService), post("title", "Путешествия"));
+        Notice notice = run(new CreateCategoryAction(this.blog.categoryService), post("titleEn", "Travel", "titleRu", "Путешествия"));
 
         assertFalse(notice.isFailure());
-        assertEquals("puteshestviya", notice.getArgs().get(1));
+        assertEquals(Arrays.asList("Travel", "Путешествия", "travel"), notice.getArgs());
         FakeHttpServletRequest page = FakeHttpServletRequest.get().session(post().session());
         assertEquals(AdminCategoriesAction.VIEW, new AdminCategoriesAction(this.blog.categoryService)
                 .execute(page.proxy(), new FakeHttpServletResponse().proxy()));
@@ -58,23 +59,35 @@ class CategoryAdminActionsTest {
 
     @Test
     void testATakenOrBlankTitleIsANotice() throws Exception {
-        assertEquals("blog.admin.categorytaken",
-                run(new CreateCategoryAction(this.blog.categoryService), post("title", "java")).getKey());
-        assertEquals("blog.admin.categoryinvalid",
-                run(new CreateCategoryAction(this.blog.categoryService), post("title", " ")).getKey());
-        assertEquals("blog.admin.categorytaken", run(new RenameCategoryAction(this.blog.categoryService),
-                post("id", "" + this.blog.life.getId(), "title", "JAVA")).getKey());
+        Notice taken = run(new CreateCategoryAction(this.blog.categoryService),
+                post("titleEn", "java", "titleRu", "Новая"));
+        assertEquals("blog.admin.categorytaken", taken.getKey());
+        assertEquals(Arrays.asList("java"), taken.getArgs());
+        assertEquals("blog.admin.categoryinvalid", run(new CreateCategoryAction(this.blog.categoryService),
+                post("titleEn", " ", "titleRu", "Пусто")).getKey());
+        assertEquals("blog.admin.categoryinvalid", run(new CreateCategoryAction(this.blog.categoryService),
+                post("titleEn", "Only English")).getKey());
+        Notice renamed = run(new RenameCategoryAction(this.blog.categoryService),
+                post("id", "" + this.blog.life.getId(), "titleEn", "Life", "titleRu", this.blog.java.getTitleRu()));
+        assertEquals("blog.admin.categorytaken", renamed.getKey());
+        assertEquals(Arrays.asList(this.blog.java.getTitleRu()), renamed.getArgs());
         assertEquals(2, this.blog.categories.rows().size());
     }
 
     @Test
-    void testRenameChangesTheTitle() throws Exception {
+    void testRenameChangesEitherTitle() throws Exception {
         Notice notice = run(new RenameCategoryAction(this.blog.categoryService),
-                post("id", "" + this.blog.life.getId(), "title", "Жизнь"));
+                post("id", "" + this.blog.life.getId(), "titleEn", "Life", "titleRu", "Жизнь"));
 
         assertEquals("blog.admin.categoryrenamed", notice.getKey());
-        assertEquals("Жизнь", this.blog.life.getTitle());
+        assertEquals("Life", this.blog.life.getTitleEn());
+        assertEquals("Жизнь", this.blog.life.getTitleRu());
         assertEquals("life", this.blog.life.getSlug());
+
+        run(new RenameCategoryAction(this.blog.categoryService),
+                post("id", "" + this.blog.life.getId(), "titleEn", "Living", "titleRu", "Жизнь"));
+        assertEquals("Living", this.blog.life.getTitleEn());
+        assertEquals("Жизнь", this.blog.life.getTitleRu());
     }
 
     @Test
@@ -83,7 +96,7 @@ class CategoryAdminActionsTest {
                 post("id", "" + this.blog.java.getId()));
         assertTrue(refused.isFailure());
         assertEquals("blog.admin.categoryinuse", refused.getKey());
-        assertEquals("Java", refused.getArgs().get(0));
+        assertEquals(Arrays.asList("Java", this.blog.java.getTitleRu()), refused.getArgs());
 
         Notice deleted = run(new DeleteCategoryAction(this.blog.categoryService),
                 post("id", "" + this.blog.life.getId()));
@@ -96,7 +109,7 @@ class CategoryAdminActionsTest {
         for (Action action : new Action[] { new RenameCategoryAction(this.blog.categoryService),
                 new DeleteCategoryAction(this.blog.categoryService) }) {
             FakeHttpServletResponse response = new FakeHttpServletResponse();
-            action.execute(post("id", "999", "title", "X").proxy(), response.proxy());
+            action.execute(post("id", "999", "titleEn", "X", "titleRu", "Икс").proxy(), response.proxy());
             assertEquals(HttpServletResponse.SC_NOT_FOUND, response.status());
         }
     }

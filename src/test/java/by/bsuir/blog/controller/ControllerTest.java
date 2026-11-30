@@ -266,7 +266,8 @@ class ControllerTest {
     void testEveryRequestGetsTheNavbarsCategoriesAlsoAnUnknownAction() throws Exception {
         FakeCategoryRepository categories = new FakeCategoryRepository();
         Category java = new Category();
-        java.setTitle("Java");
+        java.setTitleEn("Java");
+        java.setTitleRu("Джава");
         java.setSlug("java");
         categories.insert(java);
         Controller withMenu = new Controller(this.controller.factory(), null,

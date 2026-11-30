@@ -69,7 +69,8 @@ class PostServiceImplTest {
 
     private Category category(String title, String slug) {
         Category category = new Category();
-        category.setTitle(title);
+        category.setTitleEn(title);
+        category.setTitleRu(title + " (ru)");
         category.setSlug(slug);
         return this.categories.insert(category);
     }

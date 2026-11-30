@@ -139,7 +139,8 @@ class PostRepositoryImplIT {
         assertEquals(4, row.getId());
         assertEquals("designer", row.getUserLogin());
         assertEquals(3, row.getCategoryId());
-        assertEquals("Design", row.getCategoryTitle());
+        assertEquals("Design", row.getCategoryTitleEn());
+        assertEquals("Дизайн", row.getCategoryTitleRu());
         assertEquals("design", row.getCategorySlug());
         assertEquals("Японский дизайн — больше, чем минимализм", row.getTitle());
         assertEquals(Timestamp.valueOf("2022-01-01 11:43:00"), row.getPublishedAt());

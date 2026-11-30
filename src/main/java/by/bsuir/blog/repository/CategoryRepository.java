@@ -10,6 +10,9 @@ public interface CategoryRepository
     
     Optional<Category> getBySlug(String slug) throws CategoryRepositoryException;
 
-    /** The category with this title, compared without case; c_title is not unique, so the first one */
-    Optional<Category> getByTitle(String title) throws CategoryRepositoryException;
+    /** The category with this English title, compared without case (c_title_en is unique) */
+    Optional<Category> getByTitleEn(String title) throws CategoryRepositoryException;
+
+    /** The category with this Russian title, compared without case (c_title_ru is unique) */
+    Optional<Category> getByTitleRu(String title) throws CategoryRepositoryException;
 }

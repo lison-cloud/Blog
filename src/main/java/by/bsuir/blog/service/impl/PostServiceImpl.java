@@ -494,7 +494,8 @@ public class PostServiceImpl
         post.setUserLogin(row.getUserLogin());
         Category category = new Category();
         category.setId(row.getCategoryId());
-        category.setTitle(row.getCategoryTitle());
+        category.setTitleEn(row.getCategoryTitleEn());
+        category.setTitleRu(row.getCategoryTitleRu());
         category.setSlug(row.getCategorySlug());
         post.setCategory(category);
         post.setTags(tags);

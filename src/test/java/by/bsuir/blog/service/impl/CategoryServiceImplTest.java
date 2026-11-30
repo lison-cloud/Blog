@@ -20,7 +20,7 @@ import by.bsuir.blog.repository.FakeTagRepository;
 import by.bsuir.blog.repository.FakeUserRepository;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryInUseException;
-import by.bsuir.blog.service.exception.TitleTakenException;
+import by.bsuir.blog.service.exception.CategoryTitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 class CategoryServiceImplTest {
@@ -29,9 +29,11 @@ class CategoryServiceImplTest {
 
     private final CategoryService service = new CategoryServiceImpl(this.categories);
 
+    /** A category whose Russian title is the English one with " (ru)" after it */
     private static Category category(String title, String slug) {
         Category category = new Category();
-        category.setTitle(title);
+        category.setTitleEn(title);
+        category.setTitleRu(title + " (ru)");
         category.setSlug(slug);
         return category;
     }
@@ -40,7 +42,8 @@ class CategoryServiceImplTest {
     void testGetByIdFindsCategoryOrGivesEmpty() throws Exception {
         Category java = this.categories.insert(category("Java", "java"));
 
-        assertEquals("Java", this.service.get(java.getId()).get().getTitle());
+        assertEquals("Java", this.service.get(java.getId()).get().getTitleEn());
+        assertEquals("Java (ru)", this.service.get(java.getId()).get().getTitleRu());
         assertFalse(this.service.get(java.getId() + 1).isPresent());
     }
 
@@ -82,12 +85,12 @@ class CategoryServiceImplTest {
         assertEquals(1, this.service.getAll().size());
         assertEquals(1, this.categories.getAllQueries, "the second call comes from the cache");
 
-        Category life = this.service.create("Life");
+        Category life = this.service.create("Life", "Жизнь");
         assertEquals(2, this.service.getAll().size());
         assertEquals(2, this.categories.getAllQueries);
 
-        this.service.rename(life.getId(), "Living");
-        assertEquals("Living", this.service.getAll().get(1).getTitle());
+        this.service.rename(life.getId(), "Living", "Жизнь");
+        assertEquals("Living", this.service.getAll().get(1).getTitleEn());
 
         this.service.delete(life.getId());
         assertEquals(1, this.service.getAll().size());
@@ -112,52 +115,76 @@ class CategoryServiceImplTest {
     // administration (U9)
 
     @Test
-    void testCreateMakesTheSlugFromTheTitleAndNumbersItWhileTaken() throws Exception {
-        this.categories.insert(category("Old news", "novosti"));
+    void testCreateMakesTheSlugFromTheEnglishTitleAndNumbersItWhileTaken() throws Exception {
+        this.categories.insert(category("Old news", "news"));
 
-        Category created = this.service.create("  Новости  ");
-        Category again = this.service.create("Новости!");
-        Category symbols = this.service.create("!!!");
+        Category created = this.service.create("  News  ", "  Новости  ");
+        Category again = this.service.create("News!", "Новости!");
+        Category cyrillic = this.service.create("Новое", "Новое");
+        Category symbols = this.service.create("!!!", "???");
 
-        assertEquals("Новости", created.getTitle());
-        assertEquals("novosti-2", created.getSlug());
-        assertEquals("novosti-3", again.getSlug());
+        assertEquals("News", created.getTitleEn());
+        assertEquals("Новости", created.getTitleRu());
+        assertEquals("news-2", created.getSlug());
+        assertEquals("news-3", again.getSlug());
+        assertEquals("novoe", cyrillic.getSlug());
         assertEquals("category", symbols.getSlug());
-        assertTrue(this.service.getBySlug("novosti-2").isPresent());
+        assertTrue(this.service.getBySlug("news-2").isPresent());
     }
 
     @Test
-    void testCreateRefusesATakenOrInvalidTitle() throws Exception {
-        this.service.create("Java");
+    void testCreateRefusesATakenTitleInEitherLanguageOrAnInvalidOne() throws Exception {
+        this.service.create("Java", "Джава");
 
-        assertThrows(TitleTakenException.class, () -> this.service.create("JAVA"));
-        assertThrows(ValidationException.class, () -> this.service.create("  "));
-        assertThrows(ValidationException.class, () -> this.service.create(null));
-        assertThrows(ValidationException.class, () -> this.service.create(new String(new char[76]).replace('\0', 'x')));
+        CategoryTitleTakenException english = assertThrows(CategoryTitleTakenException.class,
+                () -> this.service.create("JAVA", "Ява"));
+        assertEquals("JAVA", english.getTitle());
+        CategoryTitleTakenException russian = assertThrows(CategoryTitleTakenException.class,
+                () -> this.service.create("Jawa", "джава"));
+        assertEquals("джава", russian.getTitle());
+        assertThrows(ValidationException.class, () -> this.service.create("  ", "Пусто"));
+        assertThrows(ValidationException.class, () -> this.service.create("Empty", " "));
+        assertThrows(ValidationException.class, () -> this.service.create(null, "Ничего"));
+        assertThrows(ValidationException.class, () -> this.service.create("Nothing", null));
+        String tooLong = new String(new char[76]).replace('\0', 'x');
+        assertThrows(ValidationException.class, () -> this.service.create(tooLong, "Длинное"));
+        assertThrows(ValidationException.class, () -> this.service.create("Long", tooLong));
         assertEquals(1, this.categories.rows().size());
     }
 
     @Test
-    void testRenameKeepsTheSlugAndRefusesATakenTitle() throws Exception {
-        Category java = this.service.create("Java");
-        this.service.create("Life");
+    void testTheSameTitleInBothLanguagesIsAllowed() throws Exception {
+        Category design = this.service.create("Design", "Design");
 
-        assertTrue(this.service.rename(java.getId(), "Java и JVM"));
-        assertEquals("Java и JVM", this.service.get(java.getId()).get().getTitle());
+        assertEquals("Design", design.getTitleRu());
+    }
+
+    @Test
+    void testRenameChangesEitherTitleKeepsTheSlugAndRefusesATakenTitle() throws Exception {
+        Category java = this.service.create("Java", "Джава");
+        this.service.create("Life", "Жизнь");
+
+        assertTrue(this.service.rename(java.getId(), "Java and the JVM", "Джава"));
+        assertEquals("Java and the JVM", this.service.get(java.getId()).get().getTitleEn());
+        assertEquals("Джава", this.service.get(java.getId()).get().getTitleRu());
+        assertTrue(this.service.rename(java.getId(), "Java and the JVM", "Java и JVM"));
+        assertEquals("Java и JVM", this.service.get(java.getId()).get().getTitleRu());
         assertEquals("java", this.service.get(java.getId()).get().getSlug());
-        assertEquals("Java и JVM", this.service.getAll().get(0).getTitle(), "the cache sees the new title");
+        assertEquals("Java и JVM", this.service.getAll().get(0).getTitleRu(), "the cache sees the new title");
 
-        assertThrows(TitleTakenException.class, () -> this.service.rename(java.getId(), "life"));
-        assertTrue(this.service.rename(java.getId(), "JAVA и jvm"), "its own title in another case is free");
-        assertFalse(this.service.rename(999, "Other"));
+        assertThrows(CategoryTitleTakenException.class, () -> this.service.rename(java.getId(), "life", "Джава"));
+        assertThrows(CategoryTitleTakenException.class, () -> this.service.rename(java.getId(), "Java", "ЖИЗНЬ"));
+        assertTrue(this.service.rename(java.getId(), "JAVA and the jvm", "java И jvm"),
+                "its own titles in another case are free");
+        assertFalse(this.service.rename(999, "Other", "Другое"));
     }
 
     @Test
     void testDeletingACategoryThatPostsUseIsRefused() throws Exception {
         FakePostRepository posts = new FakePostRepository(new FakeUserRepository(), this.categories,
                 new FakeTagRepository(), new FakePostCommentRepository());
-        Category java = this.service.create("Java");
-        Category empty = this.service.create("Empty");
+        Category java = this.service.create("Java", "Джава");
+        Category empty = this.service.create("Empty", "Пустая");
         PostEntity post = new PostEntity();
         post.setCategoryId(java.getId());
         posts.insert(post);

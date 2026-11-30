@@ -14,7 +14,7 @@ import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryInUseException;
-import by.bsuir.blog.service.exception.TitleTakenException;
+import by.bsuir.blog.service.exception.CategoryTitleTakenException;
 
 /** {@link CategoryServiceImpl} on MySQL: the admin's category management. The seed's categories 1-3 have posts. */
 class CategoryServiceImplIT {
@@ -34,15 +34,18 @@ class CategoryServiceImplIT {
     }
 
     @Test
-    void testCreateRenameAndDeleteACyrillicCategory() throws Exception {
-        Category created = this.service.create("Путешествия");
-        assertEquals("puteshestviya", created.getSlug());
+    void testCreateRenameAndDeleteACategoryWithTwoTitles() throws Exception {
+        Category created = this.service.create("Travel", "Путешествия");
+        assertEquals("travel", created.getSlug());
         assertEquals(4, this.service.getAll().size());
 
-        assertThrows(TitleTakenException.class, () -> this.service.create("ПУТЕШЕСТВИЯ"));
-        assertTrue(this.service.rename(created.getId(), "Поездки"));
-        Category renamed = this.service.getBySlug("puteshestviya").get();
-        assertEquals("Поездки", renamed.getTitle());
+        assertThrows(CategoryTitleTakenException.class, () -> this.service.create("Trips", "ПУТЕШЕСТВИЯ"));
+        assertThrows(CategoryTitleTakenException.class, () -> this.service.create("TRAVEL", "Поездки"));
+        assertTrue(this.service.rename(created.getId(), "Travel", "Поездки"));
+        assertTrue(this.service.rename(created.getId(), "Trips", "Поездки"));
+        Category renamed = this.service.getBySlug("travel").get();
+        assertEquals("Trips", renamed.getTitleEn());
+        assertEquals("Поездки", renamed.getTitleRu());
 
         this.service.delete(created.getId());
         assertFalse(this.service.get(created.getId()).isPresent());
@@ -51,8 +54,18 @@ class CategoryServiceImplIT {
 
     @Test
     void testATakenSlugIsNumbered() throws Exception {
-        // "develop" is the seed's category Development; its title differs, its slug is taken
-        assertEquals("develop-2", this.service.create("Develop").getSlug());
+        // "develop" is the seed's category Development; its titles differ, its slug is taken
+        assertEquals("develop-2", this.service.create("Develop", "Развитие").getSlug());
+    }
+
+    @Test
+    void testTheSeedHasTitlesInBothLanguages() throws Exception {
+        Category develop = this.service.getBySlug("develop").get();
+
+        assertEquals("Development", develop.getTitleEn());
+        assertEquals("Разработка", develop.getTitleRu());
+        assertEquals("Разработка", develop.titleIn("ru"));
+        assertEquals("Development", develop.titleIn("en"));
     }
 
     @Test

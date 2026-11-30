@@ -181,7 +181,8 @@ public final class FakePostRepository
         row.setPublishedAt(post.getPublishedAt());
         row.setUserLogin(loginOf(post));
         Category category = categoryOf(post);
-        row.setCategoryTitle(category.getTitle());
+        row.setCategoryTitleEn(category.getTitleEn());
+        row.setCategoryTitleRu(category.getTitleRu());
         row.setCategorySlug(category.getSlug());
         return row;
     }

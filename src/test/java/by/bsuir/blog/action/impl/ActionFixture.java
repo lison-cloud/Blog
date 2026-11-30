@@ -66,9 +66,11 @@ final class ActionFixture {
         return new SessionUser(user.getId(), login, role);
     }
 
+    /** A category whose Russian title is the English one with " (ru)" after it */
     private Category category(String title, String slug) {
         Category category = new Category();
-        category.setTitle(title);
+        category.setTitleEn(title);
+        category.setTitleRu(title + " (ru)");
         category.setSlug(slug);
         return this.categories.insert(category);
     }

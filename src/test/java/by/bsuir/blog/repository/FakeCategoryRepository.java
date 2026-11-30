@@ -2,6 +2,7 @@ package by.bsuir.blog.repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.repository.exception.CategoryRepositoryException;
@@ -9,7 +10,7 @@ import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 import by.bsuir.blog.repository.exception.RowInUseException;
 
-/** The {@code category} table in memory, with its unique, case-insensitive slug */
+/** The {@code category} table in memory, with its unique, case-insensitive slug and titles */
 public final class FakeCategoryRepository
         extends FakeBaseRepository<Category>
         implements CategoryRepository {
@@ -33,23 +34,30 @@ public final class FakeCategoryRepository
         return super.getAll();
     }
 
-    /** Like the unique key on c_slug, which compares without case */
+    /** Like the unique keys on c_title_en, c_title_ru and c_slug, which compare without case */
     @Override
     public long add(Category category) throws RepositoryException {
-        checkSlugFree(category);
+        checkUniqueValuesFree(category);
         return super.add(category);
     }
 
     @Override
     public void update(Category category) throws RepositoryException {
-        checkSlugFree(category);
+        checkUniqueValuesFree(category);
         super.update(category);
     }
 
-    private void checkSlugFree(Category category) throws DuplicateKeyException {
-        if (first(c -> c.getId() != category.getId() && c.getSlug().equalsIgnoreCase(category.getSlug()))
-                .isPresent()) {
-            throw new DuplicateKeyException("Duplicate entry '" + category.getSlug() + "' for key 'category.c_slug'");
+    private void checkUniqueValuesFree(Category category) throws DuplicateKeyException {
+        checkFree(category, Category::getTitleEn, "c_title_en");
+        checkFree(category, Category::getTitleRu, "c_title_ru");
+        checkFree(category, Category::getSlug, "c_slug");
+    }
+
+    private void checkFree(Category category, Function<Category, String> column, String key)
+            throws DuplicateKeyException {
+        String value = column.apply(category);
+        if (first(c -> c.getId() != category.getId() && column.apply(c).equalsIgnoreCase(value)).isPresent()) {
+            throw new DuplicateKeyException("Duplicate entry '" + value + "' for key 'category." + key + "'");
         }
     }
 
@@ -60,8 +68,13 @@ public final class FakeCategoryRepository
     }
 
     @Override
-    public Optional<Category> getByTitle(String title) throws CategoryRepositoryException {
-        return first(c -> c.getTitle().equalsIgnoreCase(title));
+    public Optional<Category> getByTitleEn(String title) throws CategoryRepositoryException {
+        return first(c -> c.getTitleEn().equalsIgnoreCase(title));
+    }
+
+    @Override
+    public Optional<Category> getByTitleRu(String title) throws CategoryRepositoryException {
+        return first(c -> c.getTitleRu().equalsIgnoreCase(title));
     }
 
     /** The post table, set by the FakePostRepository built on this, for the foreign key from post */

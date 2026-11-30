@@ -16,7 +16,7 @@ import by.bsuir.blog.repository.exception.RowInUseException;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryInUseException;
 import by.bsuir.blog.service.exception.CategoryServiceException;
-import by.bsuir.blog.service.exception.TitleTakenException;
+import by.bsuir.blog.service.exception.CategoryTitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.util.SlugUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
@@ -98,13 +98,13 @@ public class CategoryServiceImpl
     }
 
     @Override
-    public Category create(String title) throws ValidationException, CategoryServiceException {
-        String trimmed = validTitle(title);
+    public Category create(String titleEn, String titleRu) throws ValidationException, CategoryServiceException {
         Category category = new Category();
-        category.setTitle(trimmed);
+        category.setTitleEn(validTitle(titleEn));
+        category.setTitleRu(validTitle(titleRu));
         try {
-            this.checkTitleFree(trimmed, 0);
-            String base = SlugUtil.slugOf(trimmed, SLUG_FALLBACK);
+            this.checkTitlesFree(category, 0);
+            String base = SlugUtil.slugOf(category.getTitleEn(), SLUG_FALLBACK);
             String slug = base;
             for (int n = 2; this.categoryRepository.getBySlug(slug).isPresent(); n++) {
                 slug = SlugUtil.withSuffix(base, n);
@@ -112,8 +112,8 @@ public class CategoryServiceImpl
             category.setSlug(slug);
             category.setId(this.categoryRepository.add(category));
         } catch (DuplicateKeyException e) {
-            // another admin took the slug between the lookup and the insert
-            throw new ValidationException("category slug is taken", e);
+            // another admin took a title or the slug between the lookup and the insert: say which
+            throw this.taken(category, 0, e);
         } catch (RepositoryException e) {
             throw new CategoryServiceException(e);
         } finally {
@@ -123,19 +123,25 @@ public class CategoryServiceImpl
     }
 
     @Override
-    public boolean rename(long categoryId, String title) throws ValidationException, CategoryServiceException {
+    public boolean rename(long categoryId, String titleEn, String titleRu)
+            throws ValidationException, CategoryServiceException {
         ValidationUtil.isZeroOrLess(categoryId);
-        String trimmed = validTitle(title);
+        Category given = new Category();
+        given.setTitleEn(validTitle(titleEn));
+        given.setTitleRu(validTitle(titleRu));
         try {
             // load, modify, save: the slug stays
             Optional<Category> stored = this.categoryRepository.find(categoryId);
             if (!stored.isPresent()) {
                 return false;
             }
-            this.checkTitleFree(trimmed, categoryId);
-            stored.get().setTitle(trimmed);
+            this.checkTitlesFree(given, categoryId);
+            stored.get().setTitleEn(given.getTitleEn());
+            stored.get().setTitleRu(given.getTitleRu());
             this.categoryRepository.update(stored.get());
             return true;
+        } catch (DuplicateKeyException e) {
+            throw this.taken(given, categoryId, e);
         } catch (RepositoryException e) {
             throw new CategoryServiceException(e);
         } finally {
@@ -143,7 +149,7 @@ public class CategoryServiceImpl
         }
     }
 
-    /** The slug of a category whose title has nothing that can be spelt in ASCII */
+    /** The slug of a category whose English title has nothing that can be spelt in ASCII */
     private static final String SLUG_FALLBACK = "category";
 
     private static String validTitle(String title) throws ValidationException {
@@ -155,12 +161,36 @@ public class CategoryServiceImpl
         return trimmed;
     }
 
-    /** Refuses a title another category than {@code ownId} (0 for none) has; MySQL compares without case */
-    private void checkTitleFree(String title, long ownId) throws TitleTakenException, RepositoryException {
-        Optional<Category> holder = this.categoryRepository.getByTitle(title);
+    /**
+     * Refuses titles another category than {@code ownId} (0 for none) has; MySQL compares without case.
+     * The unique keys refuse them too, so a change made between this check and the write is still
+     * refused ({@link #taken}).
+     */
+    private void checkTitlesFree(Category titles, long ownId) throws ValidationException, RepositoryException {
+        Optional<Category> holder = this.categoryRepository.getByTitleEn(titles.getTitleEn());
         if (holder.isPresent() && holder.get().getId() != ownId) {
-            throw new TitleTakenException("category title is taken");
+            throw new CategoryTitleTakenException(titles.getTitleEn());
         }
+        holder = this.categoryRepository.getByTitleRu(titles.getTitleRu());
+        if (holder.isPresent() && holder.get().getId() != ownId) {
+            throw new CategoryTitleTakenException(titles.getTitleRu());
+        }
+    }
+
+    /**
+     * What a unique key's refusal means: the title another category took since the check, if one is
+     * taken now, else the slug
+     */
+    private ValidationException taken(Category titles, long ownId, DuplicateKeyException e)
+            throws CategoryServiceException {
+        try {
+            this.checkTitlesFree(titles, ownId);
+        } catch (ValidationException taken) {
+            return taken;
+        } catch (RepositoryException again) {
+            throw new CategoryServiceException(again);
+        }
+        return new ValidationException("category slug is taken", e);
     }
 
     @Override

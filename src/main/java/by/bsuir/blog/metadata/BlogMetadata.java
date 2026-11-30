@@ -41,6 +41,8 @@ public class BlogMetadata
     public static final String U_LOGIN = "u_login";
     public static final String UR_ROLE = "ur_role";
     public static final String P_TITLE = "p_title";
+    public static final String C_TITLE_EN = "c_title_en";
+    public static final String C_TITLE_RU = "c_title_ru";
     public static final String C_SLUG = "c_slug";
     public static final String T_TITLE = "t_title";
 
@@ -133,7 +135,8 @@ public class BlogMetadata
     private static Table category() {
         return TableBuilder.of("category", Category::new)
                 .id("c_id", Category::getId, Category::setId, Long.class)
-                .column("c_title", Category::getTitle, Category::setTitle, String.class)
+                .column(C_TITLE_EN, Category::getTitleEn, Category::setTitleEn, String.class)
+                .column(C_TITLE_RU, Category::getTitleRu, Category::setTitleRu, String.class)
                 .column(C_SLUG, Category::getSlug, Category::setSlug, String.class)
                 .build();
     }
@@ -153,7 +156,8 @@ public class BlogMetadata
         return TableBuilder.of("post list row", PostRow::new)
                 .columnsOf(post)
                 .column(U_LOGIN, PostRow::getUserLogin, PostRow::setUserLogin, String.class)
-                .column("c_title", PostRow::getCategoryTitle, PostRow::setCategoryTitle, String.class)
+                .column(C_TITLE_EN, PostRow::getCategoryTitleEn, PostRow::setCategoryTitleEn, String.class)
+                .column(C_TITLE_RU, PostRow::getCategoryTitleRu, PostRow::setCategoryTitleRu, String.class)
                 .column(C_SLUG, PostRow::getCategorySlug, PostRow::setCategorySlug, String.class)
                 .build();
     }
