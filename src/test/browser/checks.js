@@ -12,6 +12,10 @@
 //    with an unnamed control, or a refused form without its alert tied to the fields;
 //  - walks the skip link, the language menu, the phone "Menu" and log-out with the keyboard, and
 //    fails if one does not work or a focused element has no visible outline;
+//  - checks that js/menu.js closes the menus (a click outside, Escape with the focus back on the
+//    summary, one menu opening closes the other) and that with JavaScript off they open and close
+//    as plain <details>;
+//  - checks the accessible names of the repeated controls (review B13) in the ARIA snapshots;
 // and fails if any request left the machine. Results, screenshots and snapshots are written to
 // OUT (default target/browser-checks/); summary.json lists every failure.
 'use strict';
@@ -42,9 +46,25 @@ function pagesFor(role, slugs) {
   }
   if (role === 'admin') {
     p.adminusers = '/controller?action=adminUsers';
+    p.admincategories = '/controller?action=adminCategories';
+    p.admintags = '/controller?action=adminTags';
   }
   return p;
 }
+
+// Review B13: names that say what a repeated control acts on, as the ARIA snapshot of a view shows
+// them (role-lang-page: patterns that must all be in it). The seed's first post and its comment are
+// writer's.
+const NAMES = {
+  'writer-en-post': [/link "Edit post: /, /link "Delete post: /, /button "Delete comment by writer, /],
+  'writer-ru-post': [/link "Редактировать пост «/, /link "Удалить пост «/, /button "Удалить комментарий пользователя writer, /],
+  'admin-en-post': [/link "Delete post: /, /button "Delete comment by writer, /],
+  'admin-en-adminusers': [/combobox "Role of writer"/, /button "Change role of writer"/, /button "Reset password of writer"/, /button "Delete user writer"/],
+  'admin-ru-adminusers': [/combobox "Роль пользователя writer"/, /button "Удалить пользователя writer"/],
+  'admin-en-admincategories': [/textbox "English title of develop"/, /textbox "Russian title of develop"/, /button "Rename category Development"/, /button "Delete category Development"/],
+  'admin-ru-admincategories': [/button "Переименовать категорию «Разработка»"/, /button "Удалить категорию «Разработка»"/],
+  'admin-en-admintags': [/textbox "Title of tag Java"/, /button "Rename tag Java"/, /button "Delete tag Java"/],
+};
 
 // Log-in and sign-up have no header, navbar or footer
 const WITHOUT_LAYOUT = ['login', 'signup'];
@@ -71,6 +91,10 @@ async function pages(browser, engine, slugs, failures) {
             await page.screenshot({ path: path.join(shots, view + '.png'), fullPage: true });
             const problems = await lib.ariaSnapshot(page, aria, view, { layout: !WITHOUT_LAYOUT.includes(name) });
             problems.forEach(p => failures.push(`${engine} ${view}: ARIA ${p}`));
+            const yaml = fs.readFileSync(path.join(aria, view + '.yml'), 'utf8');
+            for (const expected of NAMES[`${role}-${lang}-${name}`] || []) {
+              if (!expected.test(yaml)) failures.push(`${engine} ${view}: no control named ${expected}`);
+            }
             // axe on a reloaded page: in Playwright 1.65.1's Firefox, axe.run() and an ARIA snapshot
             // in one document crash the page when it has an element named by aria-labelledby (as a
             // post's comment section is), whichever runs first; each alone works. Reproduced on a
@@ -285,6 +309,104 @@ async function keyboard(browser, engine, failures) {
   return log.filter(l => !l.includes(': Tab -> '));
 }
 
+// js/menu.js: with JavaScript on, a click outside an open menu closes it, Escape closes it and puts
+// the focus on its summary, and opening one menu closes the other; with JavaScript off, the menus
+// are plain <details> that open and close with a click on their summary, as before the script
+async function menus(browser, engine, failures) {
+  const log = [];
+  for (const js of [true, false]) {
+    for (const vp of VIEWPORTS) {
+      const label = `${vp[0]}-js-${js ? 'on' : 'off'}`;
+      const fail = msg => { failures.push(`${engine} menus ${label}: ${msg}`); log.push(`${label}: FAIL ${msg}`); };
+      const ok = msg => log.push(`${label}: ${msg}`);
+      const ctx = await lib.newContext(browser, vp, { javaScriptEnabled: js });
+      const page = await ctx.newPage();
+      const isOpen = sel => page.evaluate(s => document.querySelector(s).open, sel);
+      const focusedClass = () => page.evaluate(() => String(document.activeElement.className || ''));
+      // a click on the page's heading, outside both menus
+      const clickOutside = async () => {
+        const box = await page.locator('main h1').boundingBox();
+        await page.mouse.click(box.x + 4, box.y + box.height / 2);
+      };
+      try {
+        await page.goto(`${BASE}/controller?action=tags`);
+        const scripts = await page.evaluate(() => [...document.scripts].map(x => x.getAttribute('src') + (x.defer ? ' defer' : '')));
+        ok(`scripts: ${scripts.join(', ')}`);
+
+        await page.click('.language-toggle');
+        if (!await isOpen('.language-menu')) fail('a click did not open the language menu');
+        await clickOutside();
+        const afterOutside = await isOpen('.language-menu');
+        ok(`language menu after a click outside: ${afterOutside ? 'open' : 'closed'}`);
+        if (js && afterOutside) fail('a click outside did not close the language menu');
+        if (!js && !afterOutside) fail('without JavaScript a click outside closed the language menu');
+        if (afterOutside) await page.click('.language-toggle');
+        if (await isOpen('.language-menu')) fail('a click on the summary did not close the language menu');
+
+        await page.focus('.language-toggle');
+        await page.keyboard.press('Enter');
+        if (!await isOpen('.language-menu')) fail('Enter did not open the language menu');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Escape');
+        const afterEscape = await isOpen('.language-menu');
+        const focus = await focusedClass();
+        ok(`language menu after Escape: ${afterEscape ? 'open' : 'closed'}, focus on ${focus}`);
+        if (js && (afterEscape || !focus.includes('language-toggle'))) fail(`Escape left the menu ${afterEscape ? 'open' : 'closed'} and the focus on "${focus}"`);
+        if (afterEscape) await page.click('.language-toggle');
+        await page.screenshot({ path: path.join(lib.mkdir(engine, 'menus'), `${label}-closed.png`) });
+
+        if (vp[0] < 768) {
+          await page.click('.nav-toggle-button');
+          if (!await isOpen('.nav-toggle') || !await page.isVisible('.nav-items')) fail('a tap did not open "Menu"');
+          // the search field is shown by the menu, outside its <details>: a tap on it keeps the menu open
+          await page.click('#nav-search-text');
+          if (!await isOpen('.nav-toggle')) fail('a tap on the search field closed "Menu"');
+          await page.click('.language-toggle');
+          const both = [await isOpen('.nav-toggle'), await isOpen('.language-menu')];
+          ok(`"Menu" open, then the language menu opened: Menu ${both[0] ? 'open' : 'closed'}, language ${both[1] ? 'open' : 'closed'}`);
+          if (!both[1]) fail('the language menu did not open');
+          if (js && both[0]) fail('opening the language menu did not close "Menu"');
+          if (!js && !both[0]) fail('without JavaScript opening the language menu closed "Menu"');
+          await page.screenshot({ path: path.join(lib.mkdir(engine, 'menus'), `${label}-both.png`) });
+          if (!both[0]) await page.click('.nav-toggle-button');
+          else if (both[1]) await page.click('.language-toggle');
+          const other = [await isOpen('.nav-toggle'), await isOpen('.language-menu')];
+          if (js && (!other[0] || other[1])) fail(`opening "Menu" did not close the language menu (Menu ${other[0]}, language ${other[1]})`);
+          if (!other[0]) await page.click('.nav-toggle-button');
+          await clickOutside();
+          const menuAfterOutside = await isOpen('.nav-toggle');
+          ok(`"Menu" after a tap outside: ${menuAfterOutside ? 'open' : 'closed'}`);
+          if (js && menuAfterOutside) fail('a tap outside did not close "Menu"');
+          if (!js && !menuAfterOutside) fail('without JavaScript a tap outside closed "Menu"');
+          if (menuAfterOutside) await page.click('.nav-toggle-button');
+          if (await isOpen('.nav-toggle') || await page.isVisible('.nav-items')) fail('a tap on "Menu" did not close it');
+          if (js) {
+            await page.focus('.nav-toggle-button');
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Tab');
+            await page.keyboard.press('Escape');
+            const f = await focusedClass();
+            ok(`"Menu" after Escape: ${await isOpen('.nav-toggle') ? 'open' : 'closed'}, focus on ${f}`);
+            if (await isOpen('.nav-toggle') || !f.includes('nav-toggle-button')) fail('Escape did not close "Menu" and focus its summary');
+          }
+        }
+
+        // a link in an open menu still works
+        await page.click('.language-toggle');
+        await Promise.all([page.waitForNavigation(), page.click('.language-link[href*="language=ru"]')]);
+        const lang = await page.getAttribute('html', 'lang');
+        ok(`the Russian link -> ${page.url().split('/blog')[1]}, <html lang="${lang}">`);
+        if (lang !== 'ru' || !page.url().includes('action=tags')) fail(`the Russian link led to ${page.url()} in "${lang}"`);
+      } catch (e) {
+        fail(e.message.split('\n')[0]);
+      }
+      await ctx.close();
+    }
+  }
+  fs.writeFileSync(path.join(lib.mkdir(engine, 'menus'), 'menus.txt'), log.join('\n') + '\n');
+  return log;
+}
+
 // Snapshots that differ between engines (the same page, the same data)
 function compareAria(engines) {
   if (engines.length < 2) return [];
@@ -315,8 +437,9 @@ async function main() {
     const views = await pages(browser, engine, slugs, failures);
     const formResults = await forms(browser, engine, slugs, failures);
     const keys = await keyboard(browser, engine, failures);
+    const menuLog = await menus(browser, engine, failures);
     await browser.close();
-    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys };
+    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys, menus: menuLog };
     console.log(`${engine} ${version}: ${views} page views, ${failures.length - before} failures`);
   }
   summary.external = [...lib.external];
