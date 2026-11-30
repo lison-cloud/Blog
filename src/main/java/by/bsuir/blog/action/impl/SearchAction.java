@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
@@ -23,7 +24,7 @@ import by.bsuir.blog.service.exception.ValidationException;
 public class SearchAction
         implements Action {
 
-    static final String VIEW = "/WEB-INF/pages/search.jsp";
+    static final ActionResult VIEW = ActionResult.forward("/WEB-INF/pages/search.jsp");
 
     private final PostService postService;
 
@@ -32,7 +33,7 @@ public class SearchAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         String text = request.getParameter(SEARCH_TEXT);
         if (text == null || text.trim().isEmpty()) {
             return VIEW;

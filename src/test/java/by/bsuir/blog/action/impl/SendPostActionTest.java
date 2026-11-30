@@ -10,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.dto.Category;
@@ -27,16 +28,16 @@ class SendPostActionTest {
                 .param(Action.POST_TYPE, type).param(Action.POST_TAG, tags);
     }
 
-    private String send(FakeHttpServletRequest request) throws Exception {
+    private ActionResult send(FakeHttpServletRequest request) throws Exception {
         return this.action.execute(request.proxy(), new FakeHttpServletResponse().proxy());
     }
 
     @Test
     void testPublishedPostIsStoredByTheSessionUserAndShown() throws Exception {
-        String view = send(form("  Пулы соединений ", "life", "publish", " java  jdbc "));
+        ActionResult view = send(form("  Пулы соединений ", "life", "publish", " java  jdbc "));
 
         PostEntity stored = this.blog.posts.getBySlug("puly-soedineniy").get();
-        assertEquals("/blog/controller?action=postDetail&postSlug=puly-soedineniy", view);
+        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=puly-soedineniy"), view);
         assertEquals("Пулы соединений", stored.getTitle());
         assertEquals(this.blog.anna.getId(), stored.getUserId());
         assertEquals(this.blog.life.getId(), stored.getCategoryId());
@@ -46,9 +47,9 @@ class SendPostActionTest {
 
     @Test
     void testDraftGoesToTheAuthorsOwnList() throws Exception {
-        String view = send(form("Not ready", "java", "draft", ""));
+        ActionResult view = send(form("Not ready", "java", "draft", ""));
 
-        assertEquals("/blog/controller?action=userPost&userLogin=anna", view);
+        assertEquals(ActionResult.redirect("/controller?action=userPost&userLogin=anna"), view);
         assertFalse(this.blog.posts.getBySlug("not-ready").get().isPublished());
     }
 
@@ -57,9 +58,9 @@ class SendPostActionTest {
         this.blog.post("taken", this.blog.boris);
         FakeHttpServletRequest request = form("title OF taken", "life", "publish", "java jdbc");
 
-        String view = send(request);
+        ActionResult view = send(request);
 
-        assertEquals("/WEB-INF/pages/postWrite.jsp", view);
+        assertEquals(ActionResult.forward("/WEB-INF/pages/postWrite.jsp"), view);
         assertEquals(true, request.attribute("write_failure"));
         assertEquals("blog.titletaken", request.attribute("failure_message"));
         Post typed = (Post) request.attribute("post");
@@ -78,7 +79,7 @@ class SendPostActionTest {
     void testInvalidPostShowsTheEditorWithTheGeneralMessage() throws Exception {
         for (FakeHttpServletRequest request : Arrays.asList(form("   ", "java", "publish", ""),
                 form("Fine title", "no-such-category", "publish", ""), form("Fine title", null, "publish", ""))) {
-            assertEquals("/WEB-INF/pages/postWrite.jsp", send(request));
+            assertEquals(ActionResult.forward("/WEB-INF/pages/postWrite.jsp"), send(request));
             assertEquals("blog.postinvalid", request.attribute("failure_message"));
         }
         assertTrue(this.blog.posts.rows().isEmpty());
@@ -86,10 +87,10 @@ class SendPostActionTest {
 
     @Test
     void testAPublicationDateInUtcSchedulesThePost() throws Exception {
-        String view = send(form("Queued", "java", "publish", "").param(Action.POST_PUBLISHED_AT, "2026-08-01T09:30"));
+        ActionResult view = send(form("Queued", "java", "publish", "").param(Action.POST_PUBLISHED_AT, "2026-08-01T09:30"));
 
         PostEntity stored = this.blog.posts.getBySlug("queued").get();
-        assertEquals("/blog/controller?action=postDetail&postSlug=queued", view);
+        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=queued"), view);
         assertEquals(java.time.Instant.parse("2026-08-01T09:30:00Z"), stored.getPublishedAt().toInstant());
         assertTrue(this.blog.postService.getBySlug("queued").get().isScheduled());
     }

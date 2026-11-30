@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.security.PostVisibility;
@@ -28,7 +29,7 @@ public class PostDetailAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String postSlug = (String) request.getParameter(SLUG_PARAM);
 
@@ -46,7 +47,7 @@ public class PostDetailAction
             return Action.notFound(response);
 
         request.setAttribute("post", post.get());
-        return "/WEB-INF/pages/postDetail.jsp";
+        return ActionResult.forward("/WEB-INF/pages/postDetail.jsp");
     }
 
 }

@@ -11,6 +11,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -56,7 +57,7 @@ class LoginActionTest {
         FakeHttpServletRequest request = FakeHttpServletRequest.get().session(new FakeHttpSession())
                 .param(Action.EMAIL_PARAM, "writer@example.com").param(Action.PASSWD_PARAM, "secret");
 
-        assertEquals("/WEB-INF/pages/login.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/login.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         assertNull(request.session().attribute(SessionUser.ATTRIBUTE));
     }
 
@@ -65,21 +66,22 @@ class LoginActionTest {
         FakeHttpSession session = new FakeHttpSession();
         String before = session.id();
 
-        String view = this.action.execute(logIn(session, "secret").proxy(), this.response.proxy());
+        ActionResult view = this.action.execute(logIn(session, "secret").proxy(), this.response.proxy());
 
-        assertEquals("/blog", view);
+        assertEquals(ActionResult.home(), view);
         assertNotEquals(before, session.id());
         assertEquals("writer", ((SessionUser) session.attribute(SessionUser.ATTRIBUTE)).getLogin());
     }
 
     @Test
     void testPostGoesBackToThePageThatAskedForTheLogIn() throws Exception {
+        // the session keeps the path inside the application
         FakeHttpSession session = new FakeHttpSession().with(AccessControl.TARGET_ATTRIBUTE,
-                "/blog/controller?action=writePost");
+                "/controller?action=writePost");
 
-        String view = this.action.execute(logIn(session, "secret").proxy(), this.response.proxy());
+        ActionResult view = this.action.execute(logIn(session, "secret").proxy(), this.response.proxy());
 
-        assertEquals("/blog/controller?action=writePost", view);
+        assertEquals(ActionResult.redirect("/controller?action=writePost"), view);
         assertNull(session.attribute(AccessControl.TARGET_ATTRIBUTE));
     }
 
@@ -88,7 +90,7 @@ class LoginActionTest {
         FakeHttpSession session = new FakeHttpSession();
         FakeHttpServletRequest request = logIn(session, "wrong");
 
-        assertEquals("/WEB-INF/pages/login.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/login.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         assertEquals(true, request.attribute("login_failure"));
         assertNull(session.attribute(SessionUser.ATTRIBUTE));
         assertTrue(session.id().equals("session-1"));
@@ -99,8 +101,8 @@ class LoginActionTest {
         FakeHttpServletRequest request = FakeHttpServletRequest.get().session(new FakeHttpSession())
                 .param(Action.TARGET_PARAM, "/blog/controller?action=postDetail&postSlug=pools");
 
-        assertEquals("/WEB-INF/pages/login.jsp", this.action.execute(request.proxy(), this.response.proxy()));
-        assertEquals("/blog/controller?action=postDetail&postSlug=pools",
+        assertEquals(ActionResult.forward("/WEB-INF/pages/login.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals("/controller?action=postDetail&postSlug=pools",
                 request.session().attribute(AccessControl.TARGET_ATTRIBUTE));
     }
 
@@ -111,9 +113,9 @@ class LoginActionTest {
                 .param(Action.TARGET_PARAM, "/blog/controller?action=postDetail&postSlug=pools").proxy(),
                 this.response.proxy());
 
-        String view = this.action.execute(logIn(session, "secret").proxy(), this.response.proxy());
+        ActionResult view = this.action.execute(logIn(session, "secret").proxy(), this.response.proxy());
 
-        assertEquals("/blog/controller?action=postDetail&postSlug=pools", view);
+        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), view);
     }
 
     @Test
@@ -125,14 +127,14 @@ class LoginActionTest {
             assertNull(session.attribute(AccessControl.TARGET_ATTRIBUTE), target);
         }
 
-        assertEquals("/blog", this.action.execute(logIn(session, "secret").proxy(), this.response.proxy()));
+        assertEquals(ActionResult.home(), this.action.execute(logIn(session, "secret").proxy(), this.response.proxy()));
     }
 
     @Test
     void testUnsafeTargetPlantedInTheSessionIsNotFollowed() throws Exception {
         FakeHttpSession session = new FakeHttpSession().with(AccessControl.TARGET_ATTRIBUTE, "https://evil.example/");
 
-        assertEquals("/blog", this.action.execute(logIn(session, "secret").proxy(), this.response.proxy()));
+        assertEquals(ActionResult.home(), this.action.execute(logIn(session, "secret").proxy(), this.response.proxy()));
     }
 
 }

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.CompositionRoot;
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.repository.IntegrationDatabase;
@@ -54,10 +55,10 @@ class DeletePostActionIT {
         long tags = this.db.count("SELECT COUNT(*) FROM blog.tag");
         assertEquals(1, count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_p_id = ?"));
 
-        String view = this.deletePost.execute(ActionFixture.request("POST", new SessionUser(1, "admin", "admin"))
+        ActionResult view = this.deletePost.execute(ActionFixture.request("POST", new SessionUser(1, "admin", "admin"))
                 .param(Action.POST_ID, String.valueOf(POST_ID)).proxy(), new FakeHttpServletResponse().proxy());
 
-        assertEquals("/blog", view);
+        assertEquals(ActionResult.home(), view);
         assertEquals(0, count("SELECT COUNT(*) FROM blog.post WHERE p_id = ?"));
         assertEquals(0, count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_p_id = ?"));
         assertEquals(0, count("SELECT COUNT(*) FROM blog.post_tag WHERE pt_p_id = ?"));
@@ -69,10 +70,10 @@ class DeletePostActionIT {
     void testWriterCannotDeleteAnotherWritersPost() throws Exception {
         FakeHttpServletResponse response = new FakeHttpServletResponse();
 
-        String view = this.deletePost.execute(ActionFixture.request("POST", new SessionUser(2, "writer", "writer"))
+        ActionResult view = this.deletePost.execute(ActionFixture.request("POST", new SessionUser(2, "writer", "writer"))
                 .param(Action.POST_ID, String.valueOf(POST_ID)).proxy(), response.proxy());
 
-        assertEquals("/WEB-INF/pages/forbidden.jsp", view);
+        assertEquals(ActionResult.forward("/WEB-INF/pages/forbidden.jsp"), view);
         assertEquals(403, response.status());
         assertEquals(1, count("SELECT COUNT(*) FROM blog.post WHERE p_id = ?"));
     }

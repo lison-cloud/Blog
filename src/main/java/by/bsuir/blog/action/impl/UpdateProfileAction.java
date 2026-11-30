@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
@@ -22,7 +23,7 @@ public class UpdateProfileAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         try {
             this.userService.updateProfile(SessionUser.current(request).getId(), request.getParameter(NAME_PARAM),
                     request.getParameter(SURNAME_PARAM));

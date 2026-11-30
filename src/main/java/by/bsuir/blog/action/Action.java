@@ -46,20 +46,19 @@ public interface Action {
     String PAGE_PARAM = "page";
 
     /**
-     * The view of an action that has written the whole response itself (the RSS feed): the
-     * controller then neither forwards nor redirects
+     * Runs the action and says what the controller does next: forward to a view, redirect to a page
+     * of the application (after a change: post/redirect/get), or nothing, if the action has written
+     * the response itself
      */
-    String RESPONSE_WRITTEN = "";
-
-    String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException;
+    ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException;
 
     /**
      * The view for a request that names a post, user, category or tag that does not exist (or no
      * valid one at all). Sets status 404.
      */
-    static String notFound(HttpServletResponse response) {
+    static ActionResult notFound(HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-        return "/WEB-INF/pages/notFound.jsp";
+        return ActionResult.forward("/WEB-INF/pages/notFound.jsp");
     }
 
     /**
@@ -67,9 +66,9 @@ public interface Action {
      * member's post or comment (the access rule lets them run the action; the action finds that the
      * content is not theirs). Sets status 403.
      */
-    static String forbidden(HttpServletResponse response) {
+    static ActionResult forbidden(HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-        return "/WEB-INF/pages/forbidden.jsp";
+        return ActionResult.forward("/WEB-INF/pages/forbidden.jsp");
     }
 
     /** The positive id in the parameter; 0 if it is missing or not a number */

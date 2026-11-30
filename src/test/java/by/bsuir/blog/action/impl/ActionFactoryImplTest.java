@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.security.Access;
@@ -39,7 +40,7 @@ class ActionFactoryImplTest {
     }
 
     private static RegisteredAction registered(String view) {
-        Action action = (request, response) -> view;
+        Action action = (request, response) -> ActionResult.forward("/WEB-INF/pages/" + view + ".jsp");
         return new RegisteredAction(AccessRule.get(Access.ANYONE), action);
     }
 
@@ -89,7 +90,7 @@ class ActionFactoryImplTest {
 
     @Test
     void testAnActionCannotBeRegisteredWithoutARule() {
-        assertThrows(NullPointerException.class, () -> new RegisteredAction(null, (request, response) -> "x"));
+        assertThrows(NullPointerException.class, () -> new RegisteredAction(null, (request, response) -> ActionResult.written()));
         assertThrows(NullPointerException.class, () -> new RegisteredAction(AccessRule.get(Access.ANYONE), null));
     }
 

@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.UserSummary;
@@ -20,7 +21,7 @@ import by.bsuir.blog.view.Notice;
 public class AdminUsersAction
         implements Action {
 
-    static final String VIEW = "/WEB-INF/pages/adminUsers.jsp";
+    static final ActionResult VIEW = ActionResult.forward("/WEB-INF/pages/adminUsers.jsp");
 
     private final UserService userService;
 
@@ -29,7 +30,7 @@ public class AdminUsersAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         Optional<Page<UserSummary>> page;
         try {
             page = this.userService.getPage(Action.pageParameter(request));
@@ -49,8 +50,8 @@ public class AdminUsersAction
      * Where an admin action on a user goes back to: the page of the list it was sent from (the
      * form's {@code page} field, if it is a positive number)
      */
-    static String listPage(HttpServletRequest request) {
+    static ActionResult listPage(HttpServletRequest request) {
         int page = Action.pageParameter(request);
-        return "/blog/controller?action=adminUsers" + (page > 1 ? "&page=" + page : "");
+        return ActionResult.redirect("/controller?action=adminUsers" + (page > 1 ? "&page=" + page : ""));
     }
 }

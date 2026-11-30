@@ -3,7 +3,8 @@ package by.bsuir.blog.security;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.Test;
 
@@ -112,12 +113,19 @@ class AccessControlTest {
         assertEquals(Verdict.ALLOW, check(AccessRule.get(Access.ANYONE), "HEAD", null));
     }
 
+    /** A request to the application under this context path */
+    private static HttpServletRequest under(String contextPath) {
+        return FakeHttpServletRequest.get().contextPath(contextPath).proxy();
+    }
+
     @Test
-    void testControllerAddressesAreSafeTargets() {
-        for (String target : new String[] { "/blog/controller", "/blog/controller?action=writePost",
-                "/blog/controller?action=postDetail&postSlug=puly-soedineniy",
-                "/blog/controller?action=userComment&userLogin=%D0%90%D0%BD%D1%8F" }) {
-            assertEquals(target, AccessControl.safeTarget(target).orElse(null), target);
+    void testControllerAddressesAreSafeTargetsAndBecomePathsInsideTheApplication() {
+        for (String path : new String[] { "/controller", "/controller?action=writePost",
+                "/controller?action=postDetail&postSlug=puly-soedineniy",
+                "/controller?action=userComment&userLogin=%D0%90%D0%BD%D1%8F" }) {
+            assertEquals(path, AccessControl.safeTarget(under("/blog"), "/blog" + path).orElse(null), path);
+            assertEquals(path, AccessControl.safeTarget(under("/journal"), "/journal" + path).orElse(null), path);
+            assertEquals(path, AccessControl.safeTarget(under(""), path).orElse(null), path);
         }
     }
 
@@ -128,33 +136,43 @@ class AccessControlTest {
                 "/blog", "/blog/", "/blog/css/main.css", "/other/controller", "/blog/controllerX",
                 "/blog/controller/../../evil", "/blog/controller?a=1//evil.example", "/blog/controller?a=1\r\nSet-Cookie:x=y",
                 "/blog/controller?a=<script>", "/blog/controller?a=1 b", "blog/controller?action=login",
-                " /blog/controller" }) {
-            assertFalse(AccessControl.safeTarget(target).isPresent(), String.valueOf(target));
+                " /blog/controller", "/blogx/controller", "/blog//controller" }) {
+            assertFalse(AccessControl.safeTarget(under("/blog"), target).isPresent(), String.valueOf(target));
         }
     }
 
     @Test
-    void testRememberTargetIgnoresAnUnsafeOne() {
-        FakeHttpSession session = new FakeHttpSession();
-
-        AccessControl.rememberTarget(session.proxy(), "https://evil.example/");
-        assertNull(session.attribute(AccessControl.TARGET_ATTRIBUTE));
-
-        AccessControl.rememberTarget(session.proxy(), "/blog/controller?action=postDetail&postSlug=a");
-        assertEquals("/blog/controller?action=postDetail&postSlug=a", session.attribute(AccessControl.TARGET_ATTRIBUTE));
+    void testATargetMustBeUnderTheRequestsOwnContextPath() {
+        assertFalse(AccessControl.safeTarget(under("/journal"), "/blog/controller?action=x").isPresent());
+        assertFalse(AccessControl.safeTarget(under("/blog"), "/journal/controller?action=x").isPresent());
+        assertFalse(AccessControl.safeTarget(under(""), "//evil.example/controller").isPresent());
+        assertFalse(AccessControl.safeTarget(under(""), "/blog/controller").isPresent());
     }
 
     @Test
-    void testTakeTargetRemovesItAndFallsBackToHome() {
-        FakeHttpSession session = new FakeHttpSession().with(AccessControl.TARGET_ATTRIBUTE, "/blog/controller?action=x");
+    void testRememberTargetKeepsAPathInsideTheApplicationAndIgnoresAnUnsafeOne() {
+        FakeHttpSession session = new FakeHttpSession();
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().session(session);
 
-        assertEquals("/blog/controller?action=x", AccessControl.takeTarget(session.proxy()));
+        AccessControl.rememberTarget(request.proxy(), "https://evil.example/");
         assertNull(session.attribute(AccessControl.TARGET_ATTRIBUTE));
-        assertEquals(AccessControl.HOME, AccessControl.takeTarget(session.proxy()));
+
+        AccessControl.rememberTarget(request.proxy(), "/blog/controller?action=postDetail&postSlug=a");
+        assertEquals("/controller?action=postDetail&postSlug=a", session.attribute(AccessControl.TARGET_ATTRIBUTE));
+    }
+
+    @Test
+    void testTakeTargetRemovesItAndGivesNothingForNoneOrAnUnsafeOne() {
+        FakeHttpSession session = new FakeHttpSession().with(AccessControl.TARGET_ATTRIBUTE, "/controller?action=x");
+
+        assertEquals("/controller?action=x", AccessControl.takeTarget(session.proxy()).orElse(null));
+        assertNull(session.attribute(AccessControl.TARGET_ATTRIBUTE));
+        assertFalse(AccessControl.takeTarget(session.proxy()).isPresent());
 
         session.with(AccessControl.TARGET_ATTRIBUTE, "//evil.example/");
-        assertEquals(AccessControl.HOME, AccessControl.takeTarget(session.proxy()));
-        assertTrue(AccessControl.HOME.startsWith("/blog"));
+        assertFalse(AccessControl.takeTarget(session.proxy()).isPresent());
+        session.with(AccessControl.TARGET_ATTRIBUTE, "https://evil.example/controller");
+        assertFalse(AccessControl.takeTarget(session.proxy()).isPresent());
     }
 
 }

@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.entities.PostCommentEntity;
@@ -20,7 +21,7 @@ class DeleteUserActionTest {
     private final DeleteUserAction action = new DeleteUserAction(this.blog.userService);
 
     private Notice run(FakeHttpServletRequest request) throws Exception {
-        assertEquals("/blog/controller?action=adminUsers", this.action.execute(request.proxy(),
+        assertEquals(ActionResult.redirect("/controller?action=adminUsers"), this.action.execute(request.proxy(),
                 new FakeHttpServletResponse().proxy()));
         return (Notice) request.session().attribute(Notice.ATTRIBUTE);
     }

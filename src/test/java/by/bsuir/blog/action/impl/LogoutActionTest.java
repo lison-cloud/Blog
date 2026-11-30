@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -19,7 +20,7 @@ class LogoutActionTest {
                 .with("csrf", "token").with("lang", "ru");
         FakeHttpServletRequest request = FakeHttpServletRequest.post().session(session);
 
-        assertEquals("/blog", new LogoutAction().execute(request.proxy(), new FakeHttpServletResponse().proxy()));
+        assertEquals(ActionResult.home(), new LogoutAction().execute(request.proxy(), new FakeHttpServletResponse().proxy()));
 
         assertTrue(session.isInvalidated());
         FakeHttpSession next = request.session();
@@ -32,6 +33,6 @@ class LogoutActionTest {
     void testLogOutWithoutASessionDoesNothing() throws Exception {
         FakeHttpServletRequest request = FakeHttpServletRequest.post();
 
-        assertEquals("/blog", new LogoutAction().execute(request.proxy(), new FakeHttpServletResponse().proxy()));
+        assertEquals(ActionResult.home(), new LogoutAction().execute(request.proxy(), new FakeHttpServletResponse().proxy()));
     }
 }

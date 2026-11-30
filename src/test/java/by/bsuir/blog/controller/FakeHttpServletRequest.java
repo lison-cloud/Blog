@@ -24,6 +24,7 @@ public final class FakeHttpServletRequest {
     private String scheme = "http";
     private String serverName = "localhost";
     private int serverPort = 8080;
+    private String contextPath = "/blog";
     private String forwardedTo;
 
     private final HttpServletRequest proxy;
@@ -61,7 +62,7 @@ public final class FakeHttpServletRequest {
                     }
                     return this.session.changeId();
                 case "getContextPath":
-                    return "/blog";
+                    return this.contextPath;
                 case "getScheme":
                     return this.scheme;
                 case "getServerName":
@@ -69,9 +70,9 @@ public final class FakeHttpServletRequest {
                 case "getServerPort":
                     return this.serverPort;
                 case "getRequestURL":
-                    return new StringBuffer(this.scheme + "://" + this.serverName + ":" + this.serverPort + "/blog/controller");
+                    return new StringBuffer(this.scheme + "://" + this.serverName + ":" + this.serverPort + this.contextPath + "/controller");
                 case "getRequestURI":
-                    return "/blog/controller";
+                    return this.contextPath + "/controller";
                 case "getQueryString":
                     return this.queryString();
                 case "getRequestDispatcher":
@@ -110,6 +111,12 @@ public final class FakeHttpServletRequest {
         this.scheme = scheme;
         this.serverName = serverName;
         this.serverPort = serverPort;
+        return this;
+    }
+
+    /** The context path the application is deployed under, "/blog" unless set; "" for the root */
+    public FakeHttpServletRequest contextPath(String contextPath) {
+        this.contextPath = contextPath;
         return this;
     }
 

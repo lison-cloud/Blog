@@ -11,6 +11,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -29,7 +30,7 @@ class RssActionTest {
 
     private FakeHttpServletResponse run(FakeHttpServletRequest request) throws Exception {
         FakeHttpServletResponse response = new FakeHttpServletResponse();
-        assertEquals(Action.RESPONSE_WRITTEN, this.action.execute(request.proxy(), response.proxy()));
+        assertEquals(ActionResult.written(), this.action.execute(request.proxy(), response.proxy()));
         return response;
     }
 
@@ -66,7 +67,7 @@ class RssActionTest {
                 });
         FakeHttpServletResponse response = new FakeHttpServletResponse();
 
-        assertEquals(Action.RESPONSE_WRITTEN, new RssAction(none).execute(
+        assertEquals(ActionResult.written(), new RssAction(none).execute(
                 FakeHttpServletRequest.get().session(new FakeHttpSession()).proxy(), response.proxy()));
 
         assertTrue(response.body().contains("<channel>"), response.body());

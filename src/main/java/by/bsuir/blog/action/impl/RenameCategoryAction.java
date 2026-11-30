@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryServiceException;
@@ -22,7 +23,7 @@ public class RenameCategoryAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         long id = Action.idParameter(request, ITEM_ID);
         if (id == 0) {
             return Action.notFound(response);

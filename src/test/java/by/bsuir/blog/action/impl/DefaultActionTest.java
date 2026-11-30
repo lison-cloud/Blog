@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.dto.Page;
@@ -44,7 +45,7 @@ class DefaultActionTest {
     void testWithoutAPageNumberShowsTheFirstPage() throws Exception {
         FakeHttpServletRequest request = feed(null);
 
-        assertEquals("/WEB-INF/pages/main.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/main.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         assertEquals(Page.SIZE, slugs(request).size());
         assertEquals(1, ((Page<?>) request.attribute("postPage")).getNumber());
     }
@@ -53,7 +54,7 @@ class DefaultActionTest {
     void testShowsTheRequestedPageWithoutDrafts() throws Exception {
         FakeHttpServletRequest request = feed(" 2 ");
 
-        assertEquals("/WEB-INF/pages/main.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/main.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         // the fixture's posts share one date, so the higher id comes first
         assertEquals(java.util.Arrays.asList("p2", "p1"), slugs(request));
         assertEquals(2, ((Page<?>) request.attribute("postPage")).getNumber());
@@ -65,7 +66,7 @@ class DefaultActionTest {
             FakeHttpServletRequest request = feed(page);
             FakeHttpServletResponse response = new FakeHttpServletResponse();
 
-            assertEquals("/WEB-INF/pages/notFound.jsp", this.action.execute(request.proxy(), response.proxy()), page);
+            assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), this.action.execute(request.proxy(), response.proxy()), page);
             assertEquals(HttpServletResponse.SC_NOT_FOUND, response.status(), page);
             assertNull(request.attribute("posts"), page);
         }

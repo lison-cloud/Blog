@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
@@ -37,7 +38,7 @@ public class RssAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         Optional<Page<Post>> page;
         try {
             page = this.postService.getLatestPost(1);
@@ -59,6 +60,6 @@ public class RssAction
         } catch (IOException e) {
             throw new ActionException("Can't write the feed", e);
         }
-        return RESPONSE_WRITTEN;
+        return ActionResult.written();
     }
 }

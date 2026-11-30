@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.security.SessionUser;
@@ -34,7 +35,7 @@ public class ChangePasswordAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         SessionUser user = SessionUser.current(request);
         String newPasswd = request.getParameter(NEW_PASSWD_PARAM);
         if (newPasswd == null || !newPasswd.equals(request.getParameter(PASSWD_REPEAT_PARAM))) {

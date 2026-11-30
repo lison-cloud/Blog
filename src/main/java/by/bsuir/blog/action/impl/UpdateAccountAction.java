@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
@@ -29,7 +30,7 @@ public class UpdateAccountAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         try {
             this.userService.changeAccount(SessionUser.current(request).getId(), request.getParameter(PASSWD_PARAM),
                     request.getParameter(EMAIL_PARAM), request.getParameter(LOGIN_PARAM));

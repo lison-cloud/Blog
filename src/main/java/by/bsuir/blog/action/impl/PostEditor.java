@@ -14,6 +14,7 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Post;
@@ -28,7 +29,7 @@ import by.bsuir.blog.service.exception.ValidationException;
  */
 final class PostEditor {
 
-    static final String VIEW = "/WEB-INF/pages/postWrite.jsp";
+    static final ActionResult VIEW = ActionResult.forward("/WEB-INF/pages/postWrite.jsp");
 
     /** The value of the form's type select for a published post; anything else is a draft */
     private static final String PUBLISH = "publish";
@@ -105,7 +106,7 @@ final class PostEditor {
      * The editor showing this post (null: an empty editor) with the categories from the database
      * and, if {@code failureKey} is not null, that message above the form
      */
-    static String show(HttpServletRequest request, CategoryService categoryService, Post post, String failureKey)
+    static ActionResult show(HttpServletRequest request, CategoryService categoryService, Post post, String failureKey)
             throws ActionException {
         try {
             request.setAttribute("categories", categoryService.getAll());
@@ -127,11 +128,12 @@ final class PostEditor {
      * Where to go after saving: a published post is shown, a draft (which only its author can find)
      * is shown in the author's list of posts
      */
-    static String afterSave(Post post, String authorLogin) {
+    static ActionResult afterSave(Post post, String authorLogin) {
         if (post.isPublished()) {
-            return "/blog/controller?action=postDetail&" + Action.SLUG_PARAM + "=" + encode(post.getSlug());
+            return ActionResult.redirect(
+                    "/controller?action=postDetail&" + Action.SLUG_PARAM + "=" + encode(post.getSlug()));
         }
-        return "/blog/controller?action=userPost&" + Action.USER_LOGIN + "=" + encode(authorLogin);
+        return ActionResult.redirect("/controller?action=userPost&" + Action.USER_LOGIN + "=" + encode(authorLogin));
     }
 
     /** A query-string value; a login may hold any character */

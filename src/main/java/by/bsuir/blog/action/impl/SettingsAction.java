@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.security.SessionUser;
@@ -23,7 +24,7 @@ import by.bsuir.blog.view.Notice;
 public class SettingsAction
         implements Action {
 
-    static final String VIEW = "/WEB-INF/pages/settings.jsp";
+    static final ActionResult VIEW = ActionResult.forward("/WEB-INF/pages/settings.jsp");
 
     private final UserService userService;
 
@@ -32,10 +33,10 @@ public class SettingsAction
     }
 
     /** The address of the settings page, for the redirect after a successful change */
-    static final String PAGE = "/blog/controller?action=settings";
+    static final ActionResult PAGE = ActionResult.redirect("/controller?action=settings");
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         Notice.take(request);
         return show(this.userService, request, response);
     }
@@ -44,7 +45,7 @@ public class SettingsAction
      * Sets {@code user}, the stored account of the logged-in member, and returns the settings page;
      * the other settings actions call it to show the page again after a failure
      */
-    static String show(UserService userService, HttpServletRequest request, HttpServletResponse response)
+    static ActionResult show(UserService userService, HttpServletRequest request, HttpServletResponse response)
             throws ActionException {
         Optional<User> user;
         try {
@@ -62,7 +63,7 @@ public class SettingsAction
     }
 
     /** Shows the settings page again with the failure of the form {@code form} and its message */
-    static String failure(UserService userService, HttpServletRequest request, HttpServletResponse response,
+    static ActionResult failure(UserService userService, HttpServletRequest request, HttpServletResponse response,
             String form, String messageKey) throws ActionException {
         request.setAttribute(form + "_failure", true);
         request.setAttribute("failure_message", messageKey);

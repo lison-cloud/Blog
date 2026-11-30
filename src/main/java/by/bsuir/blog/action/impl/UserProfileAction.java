@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.service.UserService;
@@ -22,7 +23,7 @@ public class UserProfileAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String userLogin = (String) request.getParameter(USER_LOGIN);
 
@@ -39,7 +40,7 @@ public class UserProfileAction
             return Action.notFound(response);
 
         request.setAttribute("user", user.get());
-        return "/WEB-INF/pages/userProfile.jsp";
+        return ActionResult.forward("/WEB-INF/pages/userProfile.jsp");
     }
 
 }

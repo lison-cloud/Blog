@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.security.SessionUser;
 
 /**
@@ -18,8 +19,8 @@ public class LogoutAction
     static final String LANGUAGE_ATTRIBUTE = SessionUser.LANGUAGE_ATTRIBUTE;
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) {
         SessionUser.logOut(request);
-        return "/blog";
+        return ActionResult.home();
     }
 }

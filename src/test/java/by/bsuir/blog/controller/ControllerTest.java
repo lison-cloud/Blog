@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.repository.FakeCategoryRepository;
@@ -41,7 +42,7 @@ class ControllerTest {
     ControllerTest() {
         Action action = (request, response) -> {
             this.runs++;
-            return "/WEB-INF/pages/page.jsp";
+            return ActionResult.forward("/WEB-INF/pages/page.jsp");
         };
         Map<String, RegisteredAction> actions = new HashMap<>();
         actions.put("page", new RegisteredAction(AccessRule.get(Access.ANYONE), action));
@@ -49,7 +50,11 @@ class ControllerTest {
         actions.put("change", new RegisteredAction(AccessRule.post(Access.MEMBER), action));
         actions.put("written", new RegisteredAction(AccessRule.get(Access.ANYONE), (request, response) -> {
             this.runs++;
-            return Action.RESPONSE_WRITTEN;
+            return ActionResult.written();
+        }));
+        actions.put("saved", new RegisteredAction(AccessRule.get(Access.ANYONE), (request, response) -> {
+            this.runs++;
+            return ActionResult.redirect("/controller?action=page&postSlug=a%20b");
         }));
         this.controller = new Controller(new ActionFactoryImpl(actions));
     }
@@ -94,6 +99,28 @@ class ControllerTest {
     }
 
     @Test
+    void testARedirectGoesToThePathUnderTheRequestsContextPath() throws Exception {
+        FakeHttpServletResponse atBlog = run(FakeHttpServletRequest.get().param("action", "saved"));
+        FakeHttpServletResponse atOther = run(FakeHttpServletRequest.get().param("action", "saved")
+                .contextPath("/journal"));
+        FakeHttpServletResponse atRoot = run(FakeHttpServletRequest.get().param("action", "saved").contextPath(""));
+
+        assertEquals("/blog/controller?action=page&postSlug=a%20b", atBlog.redirectedTo());
+        assertEquals("/journal/controller?action=page&postSlug=a%20b", atOther.redirectedTo());
+        assertEquals("/controller?action=page&postSlug=a%20b", atRoot.redirectedTo());
+    }
+
+    @Test
+    void testAnonymousGetUnderAnotherContextPathIsSentToItsLogInAndRemembered() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "write").contextPath("/journal");
+
+        FakeHttpServletResponse response = run(request);
+
+        assertEquals("/journal/controller?action=login", response.redirectedTo());
+        assertEquals("/controller?action=write", request.session().attribute(AccessControl.TARGET_ATTRIBUTE));
+    }
+
+    @Test
     void testUnknownActionIsNotFound() throws Exception {
         FakeHttpServletResponse response = run(FakeHttpServletRequest.get().param("action", "nothing"));
 
@@ -119,7 +146,8 @@ class ControllerTest {
         FakeHttpServletResponse response = run(request);
 
         assertEquals("/blog/controller?action=login", response.redirectedTo());
-        assertEquals("/blog/controller?action=write", request.session().attribute(AccessControl.TARGET_ATTRIBUTE));
+        // the page as a path inside the application, which the log-in redirects to
+        assertEquals("/controller?action=write", request.session().attribute(AccessControl.TARGET_ATTRIBUTE));
         assertEquals(0, this.runs);
     }
 

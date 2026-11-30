@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
@@ -25,7 +26,7 @@ class DeleteCommentActionTest {
 
     private final FakeHttpServletResponse response = new FakeHttpServletResponse();
 
-    private String delete(SessionUser user, Object commentId) throws Exception {
+    private ActionResult delete(SessionUser user, Object commentId) throws Exception {
         return this.action.execute(ActionFixture.request("POST", user).param(Action.COMMENT_ID, String.valueOf(commentId))
                 .param(Action.SLUG_PARAM, "pools").proxy(), this.response.proxy());
     }
@@ -36,14 +37,14 @@ class DeleteCommentActionTest {
 
     @Test
     void testAuthorDeletesOwnCommentAndGoesBackToThePost() throws Exception {
-        assertEquals("/blog/controller?action=postDetail&postSlug=pools", delete(this.blog.carl, this.byCarl.getId()));
+        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), delete(this.blog.carl, this.byCarl.getId()));
         assertFalse(exists(this.byCarl));
         assertTrue(exists(this.byBoris));
     }
 
     @Test
     void testMemberCannotDeleteAnothersCommentEvenWithAForgedRequest() throws Exception {
-        assertEquals("/WEB-INF/pages/forbidden.jsp", delete(this.blog.carl, this.byBoris.getId()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/forbidden.jsp"), delete(this.blog.carl, this.byBoris.getId()));
         assertEquals(HttpServletResponse.SC_FORBIDDEN, this.response.status());
         assertTrue(exists(this.byBoris));
         // the post's author is not the comment's author either
@@ -60,9 +61,9 @@ class DeleteCommentActionTest {
 
     @Test
     void testUnknownOrMalformedIdIsNotFound() throws Exception {
-        assertEquals("/WEB-INF/pages/notFound.jsp", delete(this.blog.admin, 999));
-        assertEquals("/WEB-INF/pages/notFound.jsp", delete(this.blog.admin, "abc"));
-        assertEquals("/WEB-INF/pages/notFound.jsp", delete(this.blog.admin, -1));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), delete(this.blog.admin, 999));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), delete(this.blog.admin, "abc"));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), delete(this.blog.admin, -1));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
         assertEquals(2, this.blog.comments.rows().size());
     }

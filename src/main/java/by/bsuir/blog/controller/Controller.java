@@ -12,7 +12,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import by.bsuir.blog.Application;
-import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.exception.ActionException;
@@ -110,7 +110,7 @@ public class Controller
                 return;
             case LOG_IN:
                 if (AccessRule.GET.equals(request.getMethod())) {
-                    AccessControl.rememberTarget(request.getSession(), target(request));
+                    AccessControl.rememberTarget(request, target(request));
                 }
                 response.sendRedirect(request.getContextPath() + "/controller?action=login");
                 return;
@@ -120,14 +120,17 @@ public class Controller
             case ALLOW:
                 break;
             }
-            String view = found.get().getAction().execute(request, response);
-            if (Action.RESPONSE_WRITTEN.equals(view)) {
-                return;
-            }
-            if (!view.startsWith("/blog")) {
-                request.getRequestDispatcher(view).forward(request, response);
-            } else {
-                response.sendRedirect(view);
+            ActionResult result = found.get().getAction().execute(request, response);
+            switch (result.getKind()) {
+            case FORWARD:
+                request.getRequestDispatcher(result.getPath()).forward(request, response);
+                break;
+            case REDIRECT:
+                // a path inside the application: the context path is the request's, whatever it is
+                response.sendRedirect(request.getContextPath() + result.getPath());
+                break;
+            case WRITTEN:
+                break;
             }
         } catch (ActionException | UserServiceException | ServletException | IOException | RuntimeException e) {
             // the query string is left out of the log because it can hold a password

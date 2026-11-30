@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.dto.Post;
@@ -28,15 +29,15 @@ class UpdatePostActionTest {
                 .param(Action.POST_CATEGORY, "life").param(Action.POST_TYPE, type).param(Action.POST_TAG, "jdbc");
     }
 
-    private String send(FakeHttpServletRequest request) throws Exception {
+    private ActionResult send(FakeHttpServletRequest request) throws Exception {
         return this.action.execute(request.proxy(), this.response.proxy());
     }
 
     @Test
     void testAuthorChangesThePostInPlaceAndKeepsTheSlug() throws Exception {
-        String view = send(form(this.blog.anna, this.pools.getId(), "Пулы, исправлено", "publish"));
+        ActionResult view = send(form(this.blog.anna, this.pools.getId(), "Пулы, исправлено", "publish"));
 
-        assertEquals("/blog/controller?action=postDetail&postSlug=pools", view);
+        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), view);
         PostEntity stored = this.blog.posts.find(this.pools.getId()).get();
         assertEquals("Пулы, исправлено", stored.getTitle());
         assertEquals("pools", stored.getSlug());
@@ -48,23 +49,23 @@ class UpdatePostActionTest {
 
     @Test
     void testBackToDraftGoesToTheAuthorsList() throws Exception {
-        assertEquals("/blog/controller?action=userPost&userLogin=anna",
+        assertEquals(ActionResult.redirect("/controller?action=userPost&userLogin=anna"),
                 send(form(this.blog.anna, this.pools.getId(), "Later", "draft")));
         assertFalse(this.blog.posts.find(this.pools.getId()).get().isPublished());
     }
 
     @Test
     void testAnotherMembersPostIsForbiddenEvenForAnAdmin() throws Exception {
-        assertEquals("/WEB-INF/pages/forbidden.jsp", send(form(this.blog.anna, this.other.getId(), "Mine now", "publish")));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/forbidden.jsp"), send(form(this.blog.anna, this.other.getId(), "Mine now", "publish")));
         assertEquals(HttpServletResponse.SC_FORBIDDEN, this.response.status());
-        assertEquals("/WEB-INF/pages/forbidden.jsp", send(form(this.blog.admin, this.other.getId(), "Admin's", "publish")));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/forbidden.jsp"), send(form(this.blog.admin, this.other.getId(), "Admin's", "publish")));
         assertEquals("Title of other", this.blog.posts.find(this.other.getId()).get().getTitle());
     }
 
     @Test
     void testUnknownOrMissingIdIsNotFound() throws Exception {
-        assertEquals("/WEB-INF/pages/notFound.jsp", send(form(this.blog.anna, 999, "x", "publish")));
-        assertEquals("/WEB-INF/pages/notFound.jsp", send(form(this.blog.anna, "", "x", "publish")));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), send(form(this.blog.anna, 999, "x", "publish")));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), send(form(this.blog.anna, "", "x", "publish")));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
     }
 
@@ -72,7 +73,7 @@ class UpdatePostActionTest {
     void testTakenTitleShowsTheEditorStillEditingThePost() throws Exception {
         FakeHttpServletRequest request = form(this.blog.anna, this.pools.getId(), "TITLE OF OTHER", "publish");
 
-        assertEquals("/WEB-INF/pages/postWrite.jsp", send(request));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/postWrite.jsp"), send(request));
         assertEquals("blog.titletaken", request.attribute("failure_message"));
         Post shown = (Post) request.attribute("post");
         assertEquals(this.pools.getId(), shown.getId());

@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -52,7 +53,7 @@ class ResetPasswordActionTest {
         String hash = this.blog.root.getPasswordHash();
         FakeHttpServletRequest request = this.blog.post(this.blog.root, "userId", "" + this.blog.root.getId());
 
-        assertEquals("/blog/controller?action=adminUsers", this.action.execute(request.proxy(),
+        assertEquals(ActionResult.redirect("/controller?action=adminUsers"), this.action.execute(request.proxy(),
                 new FakeHttpServletResponse().proxy()));
 
         assertEquals(hash, this.blog.root.getPasswordHash());

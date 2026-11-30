@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -37,13 +38,13 @@ class PostDetailActionTest {
 
     private void assertShown(String slug, SessionUser user) throws Exception {
         FakeHttpServletRequest request = show(slug, user);
-        assertEquals("/WEB-INF/pages/postDetail.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/postDetail.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         assertEquals(slug, ((Post) request.attribute("post")).getSlug());
     }
 
     private void assertNotFound(String slug, SessionUser user) throws Exception {
         FakeHttpServletRequest request = show(slug, user);
-        assertEquals("/WEB-INF/pages/notFound.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
         assertNull(request.attribute("post"));
     }

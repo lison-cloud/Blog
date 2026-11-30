@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
 import by.bsuir.blog.security.SessionUser;
@@ -23,7 +24,7 @@ public class UserHomeAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String userLogin = SessionUser.current(request).getLogin();
 
@@ -40,6 +41,6 @@ public class UserHomeAction
             return Action.notFound(response);
 
         request.setAttribute("user", user.get());
-        return "/WEB-INF/pages/userHome.jsp";
+        return ActionResult.forward("/WEB-INF/pages/userHome.jsp");
     }
 }

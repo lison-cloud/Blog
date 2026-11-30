@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
@@ -41,7 +42,7 @@ public class RelatedPostAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String categoryTitle = (String) request.getParameter(CATEGORY_SLUG);
         String tagTitle = (String) request.getParameter(TAG_TITLE);
@@ -74,7 +75,7 @@ public class RelatedPostAction
             return Action.notFound(response);
         }
         PostList.show(request, page.get());
-        return "/WEB-INF/pages/main.jsp";
+        return ActionResult.forward("/WEB-INF/pages/main.jsp");
     }
 
 }
