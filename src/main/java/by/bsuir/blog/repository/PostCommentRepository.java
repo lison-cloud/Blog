@@ -13,8 +13,6 @@ public interface PostCommentRepository
 
     List<PostCommentEntity> getByPostId(Object postId) throws PostCommentRepositoryException;
 
-    List<PostCommentEntity> getByPostIdAndUserLogin(Object postId, String login) throws PostCommentRepositoryException;
-
     /** Removes every comment on the post */
     void removeByPostId(Object postId) throws PostCommentRepositoryException;
 

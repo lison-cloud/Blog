@@ -142,7 +142,7 @@ public final class CompositionRoot {
                 postRepository, postCommentRepository, new AuthenticationUtilImpl(), transactions);
         TagService tagService = new TagServiceImpl(tagRepository, transactions);
         CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
-        PostCommentService postCommentService = new PostCommentServiceImpl(postRepository, postCommentRepository);
+        PostCommentService postCommentService = new PostCommentServiceImpl(postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
                 tagRepository, postCommentRepository, postCommentService, transactions, Clock.systemUTC());
 

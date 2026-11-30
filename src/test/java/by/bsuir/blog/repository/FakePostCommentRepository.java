@@ -45,13 +45,6 @@ public final class FakePostCommentRepository
     }
 
     @Override
-    public List<PostCommentEntity> getByPostIdAndUserLogin(Object postId, String login)
-            throws PostCommentRepositoryException {
-        long post = ((Number) postId).longValue();
-        return where(c -> c.getPostId() == post && c.getUserLogin().equals(login));
-    }
-
-    @Override
     public void updateUserLogin(String oldLogin, String newLogin) throws PostCommentRepositoryException {
         for (PostCommentEntity comment : where(c -> c.getUserLogin().equals(oldLogin))) {
             comment.setUserLogin(newLogin);

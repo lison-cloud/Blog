@@ -68,7 +68,6 @@ class PostCommentRepositoryImplIT {
 
         assertEquals(Arrays.asList("Cool", "Second on post 1"), texts(this.comments.getByPostId(1)));
         assertEquals(2, this.comments.getByUserLogin("Andrey2008").size());
-        assertEquals(Arrays.asList("Second on post 1"), texts(this.comments.getByPostIdAndUserLogin(1, "writer")));
         assertTrue(this.comments.getByPostId(2).isEmpty());
         assertTrue(this.comments.getByUserLogin("nobody").isEmpty());
     }
@@ -88,8 +87,6 @@ class PostCommentRepositoryImplIT {
 
         assertEquals(Arrays.asList("earlier", "Cool", "same second, first", "same second, second"),
                 texts(this.comments.getByPostId(1)));
-        assertEquals(Arrays.asList("same second, first", "same second, second"),
-                texts(this.comments.getByPostIdAndUserLogin(1, "alexey")));
         assertEquals(Arrays.asList("older on post 3", "Cool", "Thanks, the dual-boot part was exactly what I needed."),
                 texts(this.comments.getByUserLogin("Andrey2008")));
     }
@@ -99,7 +96,7 @@ class PostCommentRepositoryImplIT {
         long first = this.comments.add(comment(2, "alexey", "first"));
         long second = this.comments.add(comment(2, "alexey", "second"));
 
-        assertEquals(Arrays.asList("first", "second"), texts(this.comments.getByPostIdAndUserLogin(2, "alexey")));
+        assertEquals(Arrays.asList("first", "second"), texts(this.comments.getByPostId(2)));
         assertTrue(second > first);
     }
 

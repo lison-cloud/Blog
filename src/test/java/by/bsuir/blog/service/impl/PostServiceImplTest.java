@@ -52,7 +52,7 @@ class PostServiceImplTest {
     private final FakeTransactions transactions = new FakeTransactions();
 
     private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
-            this.comments, new PostCommentServiceImpl(this.posts, this.comments), this.transactions, CLOCK);
+            this.comments, new PostCommentServiceImpl(this.comments), this.transactions, CLOCK);
 
     private final UserEntity anna = user("anna");
     private final UserEntity boris = user("boris");
@@ -656,7 +656,7 @@ class PostServiceImplTest {
     /** A service whose clock says it is this UTC time */
     private PostService serviceAt(String utc) {
         return new PostServiceImpl(this.posts, this.users, this.categories, this.tags, this.comments,
-                new PostCommentServiceImpl(this.posts, this.comments), this.transactions,
+                new PostCommentServiceImpl(this.comments), this.transactions,
                 Clock.fixed(Instant.parse(utc), ZoneOffset.UTC));
     }
 

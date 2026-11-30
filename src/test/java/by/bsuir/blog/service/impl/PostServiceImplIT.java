@@ -64,7 +64,7 @@ class PostServiceImplIT {
 
     private PostService service(PostRepository posts, TagRepository tags) {
         return new PostServiceImpl(posts, new UserRepositoryImpl(this.db.entityManager(), this.db.metadata()),
-                this.categories, tags, this.comments, new PostCommentServiceImpl(posts, this.comments),
+                this.categories, tags, this.comments, new PostCommentServiceImpl(this.comments),
                 new TransactionsImpl(this.db.entityManagerFactory().transactionManager()), Clock.systemUTC());
     }
 

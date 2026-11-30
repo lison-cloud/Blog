@@ -31,12 +31,6 @@ public class PostCommentRepositoryImpl
                 return this.select("pc_p_id=?", Collections.<Object>singletonList(postId));
         }
 
-        @Override
-        public List<PostCommentEntity> getByPostIdAndUserLogin(Object postId, String login)
-                        throws PostCommentRepositoryException {
-                return this.select("pc_p_id=? AND pc_u_login=?", Arrays.<Object>asList(postId, login));
-        }
-
         /**
          * The comments that meet the condition, oldest first: by date, and by id for comments of the
          * same second, so that a conversation reads in the order it was written whatever order the
