@@ -50,7 +50,7 @@ public class SendCommentAction
 
             PostComment postComment = new PostComment();
             postComment.setText(commentContent);
-            postComment.setUserLogin(user.getLogin());
+            postComment.setUserId(user.getId());
             try {
                 this.postCommentService.save(postComment, post.get().getId());
             } catch (ValidationException e) {

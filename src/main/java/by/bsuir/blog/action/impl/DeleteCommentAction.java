@@ -16,7 +16,7 @@ import by.bsuir.blog.service.exception.ValidationException;
 
 /**
  * Deletes a comment: its author may delete it, and an admin may delete any. Who is asking comes
- * from the session, never from the request. Goes back to the post the form names (only used to build
+ * from the session, never from the request, and is compared with the comment's author by id. Goes back to the post the form names (only used to build
  * the address, so a wrong one costs nothing); an unknown comment is 404, someone else's 403.
  */
 public class DeleteCommentAction
@@ -40,7 +40,7 @@ public class DeleteCommentAction
             if (!comment.isPresent()) {
                 return Action.notFound(response);
             }
-            if (!user.mayDelete(comment.get().getUserLogin())) {
+            if (!user.mayDelete(comment.get().getUserId())) {
                 return Action.forbidden(response);
             }
             this.postCommentService.delete(commentId);

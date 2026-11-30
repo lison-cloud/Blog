@@ -43,7 +43,7 @@ class DeleteUserActionTest {
     @Test
     void testAUserWithCommentsIsRefusedWithAHint() throws Exception {
         PostCommentEntity comment = new PostCommentEntity();
-        comment.setUserLogin("carl");
+        comment.setUserId(this.blog.carl.getId());
         comment.setText("hi");
         this.blog.comments.insert(comment);
 

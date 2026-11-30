@@ -61,8 +61,8 @@ public interface UserService {
     void updateProfile(long userId, String name, String surname) throws ValidationException, UserServiceException;
 
     /**
-     * Changes the user's email and login, after checking their current password; a changed login is
-     * also changed on their comments. Nothing else changes.
+     * Changes the user's email and login, after checking their current password. Nothing else
+     * changes: posts and comments refer to their author by id and show the new login at once.
      *
      * @throws WrongPasswordException
      *             if {@code currentPasswd} is not the user's password; nothing changes then

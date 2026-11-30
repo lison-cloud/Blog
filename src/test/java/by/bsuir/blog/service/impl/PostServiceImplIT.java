@@ -228,7 +228,7 @@ class PostServiceImplIT {
             for (int c = 0; c < 2; c++) {
                 PostCommentEntity comment = new PostCommentEntity();
                 comment.setPostId(post.getId());
-                comment.setUserLogin("Andrey2008");
+                comment.setUserId(6); // Andrey2008
                 comment.setText("comment " + c + " on " + i);
                 comment.setPublishedAt(Timestamp.valueOf("2026-11-2" + c + " 10:00:00"));
                 this.comments.add(comment);
@@ -237,7 +237,7 @@ class PostServiceImplIT {
         PostService service = service();
         this.db.statements();
 
-        List<Post> posts = service.getWithUserComment("Andrey2008");
+        List<Post> posts = service.getWithUserComment(6);
 
         // the posts with their authors and categories in one join, and all of the user's comments
         assertEquals(2, this.db.statements());
@@ -246,7 +246,7 @@ class PostServiceImplIT {
         assertEquals(Arrays.asList("comment 0 on 6", "comment 1 on 6"),
                 posts.get(0).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
         // a user who commented on nothing costs only the first
-        assertTrue(service.getWithUserComment("alexey").isEmpty());
+        assertTrue(service.getWithUserComment(3).isEmpty());
         assertEquals(1, this.db.statements());
     }
 

@@ -331,7 +331,7 @@ class UserServiceImplTest {
     @Test
     void testDeleteRefusesUserWithComments() throws Exception {
         PostCommentEntity comment = new PostCommentEntity();
-        comment.setUserLogin("anna");
+        comment.setUserId(this.anna.getId());
         comment.setText("mine");
         this.comments.insert(comment);
 
@@ -396,9 +396,9 @@ class UserServiceImplTest {
     }
 
     @Test
-    void testChangeAccountChangesEmailAndLoginAndRenamesTheComments() throws Exception {
+    void testChangeAccountChangesEmailAndLoginAndTheCommentsShowTheNewLogin() throws Exception {
         PostCommentEntity comment = new PostCommentEntity();
-        comment.setUserLogin("anna");
+        comment.setUserId(this.anna.getId());
         comment.setText("mine");
         this.comments.insert(comment);
 
@@ -406,7 +406,8 @@ class UserServiceImplTest {
 
         assertEquals("anna.k@example.com", this.anna.getEmail());
         assertEquals("annak", this.anna.getLogin());
-        assertEquals("annak", comment.getUserLogin());
+        assertEquals(this.anna.getId(), comment.getUserId());
+        assertEquals("annak", this.comments.getRow(comment.getId()).get().getUserLogin());
         assertEquals(FakeUserRoleRepository.WRITER, this.anna.getUserRoleId());
         assertTrue(this.service.authenticate("anna.k@example.com", "anna-dev").isPresent());
     }
@@ -453,7 +454,7 @@ class UserServiceImplTest {
         this.users.withInfos(this.userInfos);
         UserEntity boris = this.users.insert(entity("boris@example.com", "boris", "x", FakeUserRoleRepository.USER, null));
         PostCommentEntity comment = new PostCommentEntity();
-        comment.setUserLogin("boris");
+        comment.setUserId(boris.getId());
         comment.setText("hi");
         this.comments.insert(comment);
         PostEntity post = new PostEntity();

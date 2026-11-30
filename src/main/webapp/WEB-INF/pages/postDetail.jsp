@@ -89,7 +89,7 @@
                                 ${blog:paragraphs(comment.text)}
                             </div>
                             <%-- its author and admins; DeleteCommentAction checks it again --%>
-                            <c:if test="${not empty account and (account.admin or account.login == comment.userLogin)}">
+                            <c:if test="${not empty account and (account.admin or account.id == comment.userId)}">
                                 <form class="inline-form" action="<c:url value=''><c:param name='action' value='deleteComment' /></c:url>" method="post">
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="commentId" value="<c:out value='${comment.id}' />">

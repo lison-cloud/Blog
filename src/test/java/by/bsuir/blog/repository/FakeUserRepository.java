@@ -101,7 +101,7 @@ public final class FakeUserRepository
             summary.setPosts(this.posts == null ? 0
                     : this.posts.rows().stream().filter(p -> p.getUserId() == user.getId()).count());
             summary.setComments(this.comments == null ? 0
-                    : this.comments.rows().stream().filter(c -> c.getUserLogin().equalsIgnoreCase(user.getLogin())).count());
+                    : this.comments.rows().stream().filter(c -> c.getUserId() == user.getId()).count());
             page.add(summary);
         }
         return page;

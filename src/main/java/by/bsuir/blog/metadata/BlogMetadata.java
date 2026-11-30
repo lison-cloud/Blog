@@ -13,6 +13,7 @@ import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
+import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
@@ -22,8 +23,9 @@ import by.bsuir.blog.mapper.Table;
 
 /**
  * The table of every class the application persists, and the result columns of the read-only
- * queries that span tables or count ({@code PostRow}, {@code PostTagRow}, {@code CountRow},
- * {@code AccountRow}, {@code TagCount}, {@code UserSummary}); immutable once constructed.
+ * queries that span tables or count ({@code PostRow}, {@code PostCommentRow}, {@code PostTagRow},
+ * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code UserSummary}); immutable once
+ * constructed.
  * <p>
  * Each table is written out below with {@link TableBuilder}, and {@code BlogMetadataTest} checks the
  * persisted ones against {@code create.sql}. Adding a column means adding it to {@code create.sql},
@@ -46,15 +48,17 @@ public class BlogMetadata
 
     public BlogMetadata() {
         Table post = post();
+        Table postComment = postComment();
         this.metadata.put(UserEntity.class, user());
         this.metadata.put(PostEntity.class, post);
-        this.metadata.put(PostCommentEntity.class, postComment());
+        this.metadata.put(PostCommentEntity.class, postComment);
         this.metadata.put(UserRole.class, userRole());
         this.metadata.put(UserInfo.class, userInfo());
         this.metadata.put(Tag.class, tag());
         this.metadata.put(Category.class, category());
         // projections: rows of joins and counts, which no table of the schema holds
         this.metadata.put(PostRow.class, postRow(post));
+        this.metadata.put(PostCommentRow.class, postCommentRow(postComment));
         this.metadata.put(PostTagRow.class, postTagRow());
         this.metadata.put(CountRow.class, countRow());
         this.metadata.put(AccountRow.class, accountRow());
@@ -121,7 +125,7 @@ public class BlogMetadata
                 .column("pc_text", PostCommentEntity::getText, PostCommentEntity::setText, String.class)
                 .column("pc_publishedAt", PostCommentEntity::getPublishedAt, PostCommentEntity::setPublishedAt,
                         Timestamp.class)
-                .column("pc_u_login", PostCommentEntity::getUserLogin, PostCommentEntity::setUserLogin, String.class)
+                .column("pc_u_id", PostCommentEntity::getUserId, PostCommentEntity::setUserId, Long.class)
                 .column("pc_p_id", PostCommentEntity::getPostId, PostCommentEntity::setPostId, Long.class)
                 .build();
     }
@@ -151,6 +155,14 @@ public class BlogMetadata
                 .column(U_LOGIN, PostRow::getUserLogin, PostRow::setUserLogin, String.class)
                 .column("c_title", PostRow::getCategoryTitle, PostRow::setCategoryTitle, String.class)
                 .column(C_SLUG, PostRow::getCategorySlug, PostRow::setCategorySlug, String.class)
+                .build();
+    }
+
+    /** A comment as it is shown: the columns of {@code post_comment}, then its author's login */
+    private static Table postCommentRow(Table postComment) {
+        return TableBuilder.of("comment row", PostCommentRow::new)
+                .columnsOf(postComment)
+                .column(U_LOGIN, PostCommentRow::getUserLogin, PostCommentRow::setUserLogin, String.class)
                 .build();
     }
 

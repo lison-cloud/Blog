@@ -98,7 +98,7 @@ class PostServiceImplTest {
     private PostCommentEntity comment(PostEntity post, UserEntity author, String text) {
         PostCommentEntity comment = new PostCommentEntity();
         comment.setPostId(post.getId());
-        comment.setUserLogin(author.getLogin());
+        comment.setUserId(author.getId());
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
         return this.comments.insert(comment);
@@ -379,7 +379,7 @@ class PostServiceImplTest {
         comment(second, this.boris, "by boris on second");
         comment(first, this.boris, "again by boris on first");
 
-        List<Post> commented = this.service.getWithUserComment("boris");
+        List<Post> commented = this.service.getWithUserComment(this.boris.getId());
 
         // each commented post once (review F2), newest first
         assertEquals(Arrays.asList("second", "first"), slugs(commented));
@@ -387,7 +387,7 @@ class PostServiceImplTest {
                 commented.get(0).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
         assertEquals(Arrays.asList("by boris on first", "again by boris on first"),
                 commented.get(1).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
-        assertTrue(this.service.getWithUserComment("nobody").isEmpty());
+        assertTrue(this.service.getWithUserComment(999).isEmpty());
     }
 
     @Test
@@ -398,7 +398,7 @@ class PostServiceImplTest {
             comment(post, this.boris, "on p" + i);
         }
 
-        List<Post> commented = this.service.getWithUserComment("boris");
+        List<Post> commented = this.service.getWithUserComment(this.boris.getId());
 
         assertEquals(5, commented.size());
         assertEquals(1, this.posts.commentedQueries);

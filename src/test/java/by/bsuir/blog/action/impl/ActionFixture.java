@@ -5,7 +5,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Optional;
 
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -112,24 +111,25 @@ final class ActionFixture {
     PostCommentEntity comment(PostEntity post, SessionUser author, String text) {
         PostCommentEntity comment = new PostCommentEntity();
         comment.setPostId(post.getId());
-        comment.setUserLogin(author.getLogin());
+        comment.setUserId(author.getId());
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
         return this.comments.insert(comment);
     }
 
-    /** A user service that knows the fixture's logins and answers nothing but {@code getByLogin} */
-    static UserService userService() {
+    /** A user service that knows the fixture's users (id and login) and answers nothing but {@code getByLogin} */
+    UserService userService() {
         return (UserService) Proxy.newProxyInstance(ActionFixture.class.getClassLoader(),
                 new Class<?>[] { UserService.class }, (proxy, method, args) -> {
                     if ("getByLogin".equals(method.getName())) {
                         String login = (String) args[0];
-                        if (!login.matches("anna|boris|carl|admin")) {
-                            return Optional.empty();
-                        }
-                        User user = new User();
-                        user.setLogin(login);
-                        return Optional.of(user);
+                        return this.users.rows().stream().filter(u -> u.getLogin().equals(login)).findFirst()
+                                .map(u -> {
+                                    User user = new User();
+                                    user.setId(u.getId());
+                                    user.setLogin(u.getLogin());
+                                    return user;
+                                });
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });

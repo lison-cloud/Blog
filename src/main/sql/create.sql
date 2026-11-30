@@ -94,11 +94,15 @@ CREATE TABLE post (
 CREATE TABLE post_comment (
     pc_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
     pc_p_id BIGINT UNSIGNED NOT NULL,
-    pc_u_login VARCHAR(50) NOT NULL,
+    -- the author, by id: a login can change, and the author's login is read with a join
+    pc_u_id BIGINT UNSIGNED NOT NULL,
     pc_text TEXT NOT NULL,
     pc_publishedAt DATETIME NOT NULL,
-    INDEX (pc_u_login),
+    INDEX (pc_u_id),
     FOREIGN KEY (pc_p_id) REFERENCES post (p_id) 
+    ON DELETE NO ACTION
+    ON UPDATE NO ACTION,
+    FOREIGN KEY (pc_u_id) REFERENCES user (u_id)
     ON DELETE NO ACTION
     ON UPDATE NO ACTION
 ) ENGINE = InnoDB;
@@ -188,13 +192,13 @@ VALUES (5, 3, 'Японский дизайн — больше, чем миним
  
  
 
--- comment table
-INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
-VALUES (1, 'Andrey2008', 'Cool', '2014-08-4 22:00:00');
-INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
-VALUES (3, 'Andrey2008', 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00');
-INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
-VALUES (4, 'writer', 'Отличная статья, спасибо!', '2022-01-03 18:40:00');
+-- comment table: user 6 is Andrey2008, user 2 is writer
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
+VALUES (1, 6, 'Cool', '2014-08-4 22:00:00');
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
+VALUES (3, 6, 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00');
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
+VALUES (4, 2, 'Отличная статья, спасибо!', '2022-01-03 18:40:00');
 
 -- tag table 
 

@@ -81,7 +81,7 @@ class DeletePostActionIT {
     @Test
     void testAdminDeletesAnotherMembersComment() throws Exception {
         long comments = this.db.count("SELECT COUNT(*) FROM blog.post_comment");
-        long commentId = this.db.count("SELECT MIN(pc_id) FROM blog.post_comment WHERE pc_u_login <> 'admin'");
+        long commentId = this.db.count("SELECT MIN(pc_id) FROM blog.post_comment WHERE pc_u_id <> 1");
 
         this.deleteComment.execute(ActionFixture.request("POST", new SessionUser(1, "admin", "admin"))
                 .param(Action.COMMENT_ID, String.valueOf(commentId)).proxy(), new FakeHttpServletResponse().proxy());

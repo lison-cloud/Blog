@@ -317,14 +317,14 @@ class PostRepositoryImplIT {
     void testGetPostWithUserCommentListsEachCommentedPostOnceNewestFirst() throws Exception {
         PostCommentEntity again = new PostCommentEntity();
         again.setPostId(1);
-        again.setUserLogin("Andrey2008");
+        again.setUserId(6); // Andrey2008
         again.setText("Still cool");
         again.setPublishedAt(Timestamp.valueOf("2026-11-20 10:00:00"));
         new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata()).add(again);
 
-        assertEquals(Arrays.asList(3L, 1L), ids(this.posts.getPostWithUserComment("Andrey2008")));
-        assertEquals(Arrays.asList(4L), ids(this.posts.getPostWithUserComment("writer")));
-        assertTrue(this.posts.getPostWithUserComment("alexey").isEmpty());
+        assertEquals(Arrays.asList(3L, 1L), ids(this.posts.getPostWithUserComment(6)));
+        assertEquals(Arrays.asList(4L), ids(this.posts.getPostWithUserComment(2)));
+        assertTrue(this.posts.getPostWithUserComment(3).isEmpty());
     }
 
     @Test

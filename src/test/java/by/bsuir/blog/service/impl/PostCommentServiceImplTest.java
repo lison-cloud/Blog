@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.FakeCategoryRepository;
 import by.bsuir.blog.repository.FakePostCommentRepository;
 import by.bsuir.blog.repository.FakePostRepository;
@@ -26,9 +27,12 @@ import by.bsuir.blog.service.exception.ValidationException;
 
 class PostCommentServiceImplTest {
 
+    private final FakeUserRepository users = new FakeUserRepository();
     private final FakePostCommentRepository comments = new FakePostCommentRepository();
-    private final FakePostRepository posts = new FakePostRepository(new FakeUserRepository(), new FakeCategoryRepository(),
+    private final FakePostRepository posts = new FakePostRepository(this.users, new FakeCategoryRepository(),
             new FakeTagRepository(), this.comments);
+    private final UserEntity anna = user("anna");
+    private final UserEntity boris = user("boris");
 
     private final PostCommentService service = new PostCommentServiceImpl(this.comments);
 
@@ -43,9 +47,17 @@ class PostCommentServiceImplTest {
         return this.posts.insert(post);
     }
 
-    private static PostComment comment(String login, String text) {
+    private UserEntity user(String login) {
+        UserEntity user = new UserEntity();
+        user.setLogin(login);
+        user.setEmail(login + "@example.com");
+        return this.users.insert(user);
+    }
+
+    /** A comment as SendCommentAction makes it: the author by id */
+    private PostComment comment(String login, String text) {
         PostComment comment = new PostComment();
-        comment.setUserLogin(login);
+        comment.setUserId("anna".equals(login) ? this.anna.getId() : this.boris.getId());
         comment.setText(text);
         return comment;
     }
@@ -60,7 +72,7 @@ class PostCommentServiceImplTest {
 
         PostCommentEntity stored = this.comments.rows().get(0);
         assertEquals(this.pools.getId(), stored.getPostId());
-        assertEquals("anna", stored.getUserLogin());
+        assertEquals(this.anna.getId(), stored.getUserId());
         assertEquals("Nice post", stored.getText());
         assertNotNull(stored.getPublishedAt());
     }
@@ -88,6 +100,9 @@ class PostCommentServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.save(comment("anna", " \n"), this.pools.getId()));
         assertThrows(ValidationException.class, () -> this.service.save(comment("anna", null), this.pools.getId()));
         assertThrows(ValidationException.class, () -> this.service.save(comment("anna", ""), this.drafts.getId()));
+        PostComment anonymous = comment("anna", "no author");
+        anonymous.setUserId(0);
+        assertThrows(ValidationException.class, () -> this.service.save(anonymous, this.pools.getId()));
         assertTrue(this.comments.rows().isEmpty());
     }
 
@@ -101,6 +116,7 @@ class PostCommentServiceImplTest {
 
         assertEquals(Arrays.asList("first", "second"), texts(comments));
         assertEquals("boris", comments.get(1).getUserLogin());
+        assertEquals(this.boris.getId(), comments.get(1).getUserId());
         assertNotNull(comments.get(1).getPublishedAt());
         assertTrue(this.service.getPostComment(999).isEmpty());
     }

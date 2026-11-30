@@ -44,6 +44,7 @@ public final class FakePostRepository
         this.comments = comments;
         tags.usedBy(this);
         users.usedBy(this, comments);
+        comments.usedBy(users);
         categories.usedBy(this);
     }
 
@@ -95,9 +96,9 @@ public final class FakePostRepository
 
     /** Each post the user commented on once, newest first, as the real query's IN subquery gives them */
     @Override
-    public List<PostRow> getPostWithUserComment(String login) throws PostRepositoryException {
+    public List<PostRow> getPostWithUserComment(long userId) throws PostRepositoryException {
         this.commentedQueries++;
-        List<Long> commented = this.comments.rows().stream().filter(c -> c.getUserLogin().equalsIgnoreCase(login))
+        List<Long> commented = this.comments.rows().stream().filter(c -> c.getUserId() == userId)
                 .map(PostCommentEntity::getPostId).collect(Collectors.toList());
         return where(p -> commented.contains(p.getId())).stream().sorted(NEWEST_FIRST_THEN_ID).map(this::row)
                 .collect(Collectors.toList());

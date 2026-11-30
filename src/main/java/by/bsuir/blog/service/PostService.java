@@ -45,7 +45,7 @@ public interface PostService {
      * published flag and that user's comments on it; drafts included, which the
      * caller filters with {@code PostVisibility}
      */
-    List<Post> getWithUserComment(String login) throws ValidationException, PostServiceException;
+    List<Post> getWithUserComment(long userId) throws ValidationException, PostServiceException;
 
     /**
      * Page {@code page} of every post of the user, drafts included, newest first (a draft by its

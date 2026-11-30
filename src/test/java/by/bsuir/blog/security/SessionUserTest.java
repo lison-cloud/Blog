@@ -43,6 +43,16 @@ class SessionUserTest {
     }
 
     @Test
+    void testMayDeleteByAuthorIdComparesIds() {
+        assertTrue(WRITER.mayDelete(WRITER.getId()));
+        assertFalse(WRITER.mayDelete(USER.getId()));
+        assertTrue(USER.mayDelete(USER.getId()));
+        assertTrue(ADMIN.mayDelete(WRITER.getId()));
+        // the id is what counts: the same id under a login the session has not seen yet is still the author
+        assertTrue(new SessionUser(USER.getId(), "renamed", "user").mayDelete(USER.getId()));
+    }
+
+    @Test
     void testAnonymousRequestHasNoSessionUser() {
         assertFalse(SessionUser.of(FakeHttpServletRequest.get().proxy()).isPresent());
         assertFalse(SessionUser.of(FakeHttpServletRequest.get().session(new FakeHttpSession()).proxy()).isPresent());

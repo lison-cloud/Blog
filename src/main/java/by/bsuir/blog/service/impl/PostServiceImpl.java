@@ -16,7 +16,7 @@ import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.TagCount;
-import by.bsuir.blog.entities.PostCommentEntity;
+import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
@@ -105,18 +105,18 @@ public class PostServiceImpl
      * commented on nothing)
      */
     @Override
-    public List<Post> getWithUserComment(String login) throws ValidationException, PostServiceException {
-        ValidationUtil.isValidLogin(login);
+    public List<Post> getWithUserComment(long userId) throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(userId);
 
         Timestamp now = now();
         List<Post> posts = new ArrayList<>();
         try {
-            List<PostRow> rows = this.postRepository.getPostWithUserComment(login);
+            List<PostRow> rows = this.postRepository.getPostWithUserComment(userId);
             if (rows.isEmpty()) {
                 return posts;
             }
             Map<Long, List<PostComment>> comments = new HashMap<>();
-            for (PostCommentEntity entity : this.postCommentRepository.getByUserLogin(login)) {
+            for (PostCommentRow entity : this.postCommentRepository.getByUserId(userId)) {
                 comments.computeIfAbsent(entity.getPostId(), id -> new ArrayList<>()).add(toComment(entity));
             }
             for (PostRow row : rows) {
@@ -131,11 +131,12 @@ public class PostServiceImpl
         return posts;
     }
 
-    private static PostComment toComment(PostCommentEntity entity) {
+    private static PostComment toComment(PostCommentRow entity) {
         PostComment comment = new PostComment();
         comment.setId(entity.getId());
         comment.setText(entity.getText());
         comment.setPublishedAt(entity.getPublishedAt());
+        comment.setUserId(entity.getUserId());
         comment.setUserLogin(entity.getUserLogin());
         return comment;
     }

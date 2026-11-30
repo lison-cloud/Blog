@@ -23,7 +23,7 @@ import by.bsuir.blog.security.SessionUser;
 class UserCommentActionTest {
 
     private final ActionFixture blog = new ActionFixture();
-    private final Action action = new UserCommentAction(this.blog.postService, ActionFixture.userService());
+    private final Action action = new UserCommentAction(this.blog.postService, this.blog.userService());
 
     private final FakeHttpServletResponse response = new FakeHttpServletResponse();
 

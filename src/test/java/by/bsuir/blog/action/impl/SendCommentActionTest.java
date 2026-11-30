@@ -37,7 +37,7 @@ class SendCommentActionTest {
         assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), view);
         assertEquals(HttpServletResponse.SC_OK, this.response.status());
         assertEquals("Nice post", this.blog.comments.rows().get(0).getText());
-        assertEquals("carl", this.blog.comments.rows().get(0).getUserLogin());
+        assertEquals(this.blog.carl.getId(), this.blog.comments.rows().get(0).getUserId());
     }
 
     @Test
@@ -69,7 +69,7 @@ class SendCommentActionTest {
         ActionResult view = this.action.execute(request.proxy(), this.response.proxy());
 
         assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=secret"), view);
-        assertEquals("anna", this.blog.comments.rows().get(0).getUserLogin());
+        assertEquals(this.blog.anna.getId(), this.blog.comments.rows().get(0).getUserId());
     }
 
     @Test

@@ -49,7 +49,7 @@ public class UserCommentAction
                 return Action.notFound(response);
             // drafts only for the viewers who may open them; the others would get 404 from the link
             Optional<SessionUser> viewer = SessionUser.of(request);
-            posts = this.postService.getWithUserComment(userLogin).stream()
+            posts = this.postService.getWithUserComment(user.get().getId()).stream()
                     .filter(post -> PostVisibility.isVisible(post, viewer))
                     .collect(Collectors.toList());
         } catch (ValidationException e) {

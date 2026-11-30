@@ -367,18 +367,11 @@ public class UserServiceImpl
         this.checkPassword(entity, currentPasswd);
         this.checkEmailAndLoginFree(email, login, userId);
 
-        String oldLogin = entity.getLogin();
         entity.setEmail(email);
         entity.setLogin(login);
         try {
-            this.transactions.inTransaction(() -> {
-                this.userRepository.update(entity);
-                if (!oldLogin.equals(login)) {
-                    // comments name their author by login
-                    this.postCommentRepository.updateUserLogin(oldLogin, login);
-                }
-                return null;
-            });
+            // one row: posts and comments refer to their author by id, so a new login touches nothing else
+            this.userRepository.update(entity);
         } catch (DuplicateKeyException e) {
             this.checkEmailAndLoginFree(email, login, userId);
             throw new UserServiceException(e);
@@ -446,7 +439,7 @@ public class UserServiceImpl
         try {
             deleted = this.transactions.inTransaction(() -> {
                 if (!this.postRepository.getByUserId(entity.getId()).isEmpty()
-                        || !this.postCommentRepository.getByUserLogin(entity.getLogin()).isEmpty()) {
+                        || !this.postCommentRepository.getByUserId(entity.getId()).isEmpty()) {
                     return false;
                 }
                 // user refers to user_info, so the user row goes first
