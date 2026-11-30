@@ -138,6 +138,13 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 | New in phase 6 part 2, open | B13 |
 | Unchanged | H8, second half (the fakes); B5 |
 
+**Changed by phase 7, part 1** (fd7c094..3fb7f02, 2026-11-30; code hygiene, recorded in `doc/plan.md`, phase 7):
+
+| Status after phase 7 part 1 | Findings |
+|---|---|
+| Fixed | B5 (an `ActionResult` and redirects under the request's context path; run under `/blog` and `/journal`), D5 (the dead code and the static factories; two documented traps stay), D6 (one `TableBuilder`), H8 second half (the user and post fakes compare without case) |
+| Unchanged | B13 (out of scope of part 1) |
+
 ### A. Authentication, identity, security
 
 **A1. A failed sign-up still logs you in as the requested login, which allows account impersonation.** *Defect, high.*
@@ -295,6 +302,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - Actions return the literal `"/blog"` 7 times (`LoginAction.java:73`, `LogoutAction.java:34`, `SignInAction.java:49,79`, `SendPostAction.java:60,105`, `SendCommentAction.java:65`).
 - Redirects break under any other context path. Going to `/blog` also costs an extra hop (`index.jsp` then `c:redirect`).
 - **Fix:** return a small result object (forward or redirect) and build URLs with `request.getContextPath()`.
+- **After phase 7 part 1: fixed** (4b8ab0c, b834969). `Action.execute` returns an `ActionResult`: `forward(view)`, `redirect(pathInsideApp)` (a path such as `/controller?action=settings`, never with the context path) or `written()`. The controller sends `request.getContextPath()` + the path. `AccessControl.safeTarget(request, target)` accepts only the request's own context path followed by `/controller` and a URL-safe query, and the session keeps the target as a path inside the application. Going home redirects to `/controller` directly, without the hop through `index.jsp`. `SiteUrl`, `Pagination`, `LocaleFilter` and the views (`<c:url>`) already used the context path; no code in `src/main` names the context path `/blog` any more (one Javadoc example does); `/blog` is only the default of the POM's `blog.context` property, which Cargo deploys under. **Observed (2026-11-30):** on Tomcat 11.0.29 under `/blog` and under `/journal` (`-Dblog.context=/journal`), the same 33 checks passed: home, a post, its log-in link coming back to the post, an editor GET sent to log in and back, publishing, commenting, log-out, sign-up, an external target ignored, the admin pages and a category created, settings, the language switch, deleting a post, 404 for an unknown post and action, and RSS links under the context path.
 
 **B6. Pages cannot tell "error" from "empty".** *Weakness.*
 - **After phase 1: fixed** (845b994): a missing post, user, category or tag answers 404, an empty list says "No posts here yet.", and errors reach the 500 page (fb0266c).
@@ -485,12 +493,14 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
   - `EntryImpl.addAllObject` adds the whole collection as one element (`:38-40`).
   - `AbstractRoot.listValues` would throw an NPE on clause entries (`:27-33`).
   - Neither of those two methods is called.
+- **After phase 7 part 1: fixed, except the two documented traps** (fd7c094, 6ee8dc2, 5530f63..d76ffa8). The cached `newInstance` factories of `EntityManagerFactoryImpl`, `QueryExecutorImpl` and `CriteriaBuilderImpl` are gone with the `EntityManagerImpl(ConnectionPool)` constructor; the mapper keeps no static mutable state. The top-level `StatementPatternComparator`, `EntryImpl.addObject`, `addAllObject` and its `List` constructor, `AbstractRoot.listValues`, and the never-thrown `EntityManagerException`, `QueryException`, `TypedQueryException` and `AuthenticationException` are removed, as are `UserInfoService` (with its implementation and exception) and the service and repository methods no production code called: `PostService.getAll` (the last N+1 path), `UserService.update(User)` and `getByEmail`, `PostCommentService.getPostUserComment`, `save(comment, slug)` and `update`, `CategoryService.save` and `update`, `TagService.getAll`, `getPostTag`, `addPostTag`, both `save` and `update`, `TagRepository.add(String)` and `removePostTag`, `PostCommentRepository.getByPostIdAndUserLogin`. `createQuery` still executes at once and `select(CriteriaSelect)` still ignores its argument; both are documented in `CLAUDE.md`.
 
 **D6. The metadata classes are boilerplate and stringly typed.** *Taste or weakness.* **On develop: unchanged.**
 - The seven `metadata/impl/*Metadata` classes (584 lines in total) differ only in their static maps.
 - They use raw types, e.g. `Map<String, Field>` (`PostEntityMetadata.java:21`).
 - Column names are strings checked only when a request runs, so a typo becomes a 500.
 - **Fix:** one generic table-definition builder plus column constants would remove most of this.
+- **After phase 7 part 1: fixed** (261853a). `metadata.TableBuilder` builds every table, the seven of the schema and the six projections, from explicit getter and setter references with typed `id`, `column` and `nullable` steps; `BlogMetadata` holds the thirteen definitions (`BlogMetadata` and `TableBuilder`, 420 lines with their Javadoc, in place of 16 files and about 830 lines), and `metadata/impl` is gone. Column order is the order of definition. The six columns that repositories name in criteria queries are constants in `BlogMetadata`. `BlogMetadataTest` is stricter: it also checks the ids and that every projection column exists in `create.sql` or is computed.
 
 **D7. `UserRoleRepositoryImpl` bypasses the database.** *Weakness.* **On develop: unchanged.**
 - **After phase 3: fixed** (420ee1e). `getByRole` is a criteria query on `ur_role` and `find` is the inherited lookup by id; `UserRoleRepositoryImplIT` shows that a role added to the table is found.
@@ -532,7 +542,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 - So no service can be tested without a live MySQL. The constructor injection proposed in E1 solves this.
 
 **E3. Double-checked locking without `volatile`.** *Weakness, not an active bug.* **On develop: changed in form.**
-- **After phase 3: no longer applicable** (78cb56f..76f6270). The singletons of actions, services and repositories are gone; every object is built once by `CompositionRoot` before any request thread exists and published through the `ServletContext`. The mapper's cached `newInstance` factories (D5) remain.
+- **After phase 3: no longer applicable** (78cb56f..76f6270). The singletons of actions, services and repositories are gone; every object is built once by `CompositionRoot` before any request thread exists and published through the `ServletContext`. The mapper's cached `newInstance` factories (D5) remained until phase 7 part 1 removed them (fd7c094).
 - The pattern appears in every singleton, e.g. `PostServiceImpl.java:40-49`.
 - Actions and services hold only `final` fields, which makes them safe even if published without proper synchronization.
 - Repositories (non-final `entityManager`, `AbstractBaseRepository.java:36`) and `EntityManagerImpl` (`:24-25`) are not protected that way.
@@ -713,6 +723,7 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 **H8. The integration tests are opt-in, and the fakes only approximate MySQL.** *New in phase 3. Weakness, accepted.*
 - `./mvnw clean verify` runs only the unit tests, so that it needs no Docker; the 78 `*IT` tests run only with `-Pit` (22c00cb), which needs the `docker` CLI and port 3307. A change can pass the default build and break them. **Fix:** run `-Pit` in CI (plan phase 6). **Phase 6 part 2: done** (7a0de86): the workflow's integration-test job runs `./mvnw -B clean verify -Pit` on every push and pull request; its commands passed in a container, and the first run on GitHub comes with the owner's push.
 - The in-memory fakes store the objects they are given (a test that changes a returned object changes the "row"), check no foreign keys, and, for users and posts, compare logins, slugs and titles with case, while MySQL's `utf8mb4_unicode_ci` does not. The category and tag fakes do compare without case (61abac1). Behaviour that depends on these belongs in an integration test.
+- **After phase 7 part 1: second half fixed** (154f8d7). `FakeUserRepository` finds logins and emails without case and refuses a taken one on add and update, `FakePostRepository` refuses a taken title or slug, and the comment and role fakes compare logins and roles without case too. `UserServiceImplTest.testGetByLoginOfUnknownUserGivesEmpty` no longer asserts that "Anna" is unknown; `testGetByLoginIgnoresCaseAsMySqlDoes` asserts the opposite, and `UserRepositoryImplIT` and `PostRepositoryImplIT` show the same on MySQL. The fakes still store the objects they are given and check no foreign keys.
 
 **H9. Deeply nested Markdown overflowed the stack.** *Found in phase 6 part 1. Defect, low; fixed.*
 - commonmark-java 0.21.0, kept for Java 8 (phase 5 part 1), parses and renders nested emphasis and image brackets recursively. **Observed (2026-11-29):** a post body of 20,000 nested `*` or `![` threw `StackOverflowError` in `Markdown.html`, so the post page answered 500. Only writers and admins write posts, which limits it to a nuisance.
