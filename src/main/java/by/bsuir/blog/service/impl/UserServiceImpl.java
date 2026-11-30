@@ -326,45 +326,6 @@ public class UserServiceImpl
         }
     }
 
-    /**
-     * Changes the user's email, login and role, and the name and surname of their user_info row
-     * (creating the row if they have none); the password hash and the registration date are kept.
-     * A changed login is also changed on the user's comments, which name their author by login. All
-     * of it in one transaction.
-     */
-    @Override
-    public void update(User user) throws ValidationException, UserServiceException {
-        ValidationUtil.isPresented(user);
-        ValidationUtil.isValidEmail(user.getEmail());
-        ValidationUtil.isValidLogin(user.getLogin());
-        ValidationUtil.isPresented(user.getUserRole());
-        this.checkEmailAndLoginFree(user.getEmail(), user.getLogin(), user.getId());
-
-        UserEntity entity = this.loadEntity(user);
-        String oldLogin = entity.getLogin();
-        entity.setEmail(user.getEmail());
-        entity.setLogin(user.getLogin());
-        entity.setUserRoleId(this.roleId(user.getUserRole()));
-        UserInfo given = user.getUserInfo();
-        try {
-            this.transactions.inTransaction(() -> {
-                if (given != null) {
-                    this.saveInfo(entity, given);
-                }
-                this.userRepository.update(entity);
-                if (!oldLogin.equals(entity.getLogin())) {
-                    this.postCommentRepository.updateUserLogin(oldLogin, entity.getLogin());
-                }
-                return null;
-            });
-        } catch (DuplicateKeyException e) {
-            this.checkEmailAndLoginFree(user.getEmail(), user.getLogin(), user.getId());
-            throw new UserServiceException(e);
-        } catch (RepositoryException e) {
-            throw new UserServiceException(e);
-        }
-    }
-
     @Override
     public void updateProfile(long userId, String name, String surname)
             throws ValidationException, UserServiceException {
@@ -501,21 +462,6 @@ public class UserServiceImpl
         if (!deleted) {
             throw new UserHasContentException("user " + entity.getId() + " has posts or comments");
         }
-    }
-
-    @Override
-    public Optional<User> getByEmail(String userEmail) throws ValidationException, UserServiceException {
-        ValidationUtil.isValidEmail(userEmail);
-
-        Optional<UserEntity> entity;
-        try {
-            entity = this.userRepository.getByEmail(userEmail);
-        } catch (UserRepositoryException e) {
-            throw new UserServiceException(e);
-        }
-        if (!entity.isPresent())
-            return Optional.empty();
-        return Optional.of(this.convertToUser(entity.get()));
     }
 
     @Override

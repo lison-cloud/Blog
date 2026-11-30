@@ -2,11 +2,9 @@ package by.bsuir.blog.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.sql.Timestamp;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -20,7 +18,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.User;
-import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.repository.Failing;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.UserInfoRepository;
@@ -98,37 +95,6 @@ class UserServiceImplIT {
     @Test
     void testRegisterReportsTakenLogin() {
         assertThrows(LoginTakenException.class, () -> service().register("other@example.com", "writer", "x"));
-    }
-
-    @Test
-    void testUpdateChangesProfileAndRenamesComments() throws Exception {
-        User user = service().getByLogin("Andrey2008").get();
-        user.setLogin("Andrey");
-        user.getUserInfo().setSurname("Petrov");
-
-        service().update(user);
-
-        User stored = service().getByLogin("Andrey").get();
-        assertEquals("Andrey", stored.getUserInfo().getName());
-        assertEquals("Petrov", stored.getUserInfo().getSurname());
-        assertEquals(Timestamp.valueOf("2014-08-01 20:00:00"), stored.getUserInfo().getRegisteredAt());
-        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey'"));
-        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey2008'"));
-        assertTrue(service().authenticate("andrey2008@example.com", "Andrey2008-dev").isPresent());
-    }
-
-    @Test
-    void testUpdateThatFailsLeavesInfoRowAndCommentsUnchanged() throws Exception {
-        UserService failing = service(Failing.on(UserRepository.class, users(), "update", 1));
-        User user = service().getByLogin("Andrey2008").get();
-        user.setLogin("Andrey");
-        user.getUserInfo().setSurname("Petrov");
-
-        assertThrows(UserServiceException.class, () -> failing.update(user));
-
-        UserInfo info = service().getByLogin("Andrey2008").get().getUserInfo();
-        assertNull(info.getSurname());
-        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey2008'"));
     }
 
     @Test

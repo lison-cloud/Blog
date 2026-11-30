@@ -17,8 +17,6 @@ public interface UserService {
 
     Optional<User> authenticate(String email, String passwd) throws ValidationException, UserServiceException;
 
-    Optional<User> getByEmail(String userEmail) throws ValidationException, UserServiceException;
-
     Optional<User> getByLogin(String userLogin) throws ValidationException, UserServiceException;
 
     /**
@@ -105,17 +103,6 @@ public interface UserService {
      *             if the role is not one of the roles
      */
     Optional<String> changeRole(long adminId, long userId, String role) throws ValidationException, UserServiceException;
-
-    /**
-     * Changes the stored user with the id of {@code user}: email, login, role, and the name and surname
-     * of their profile. The password hash and the registration date are kept.
-     *
-     * @throws EmailTakenException
-     *             if another account uses the email
-     * @throws LoginTakenException
-     *             if another account uses the login
-     */
-    void update(User user) throws ValidationException, UserServiceException;
 
     /**
      * Deletes the user with the id of {@code user} and their profile row.
