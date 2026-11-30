@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.Test;
@@ -100,4 +104,18 @@ class PostDetailActionTest {
         assertNotFound("later", this.blog.boris);
         assertNotFound("later", this.blog.carl);
     }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void testThePostComesWithTheRelatedPostsThePublicSees() throws Exception {
+        // all in java: pools is published, secret a draft, later scheduled
+        this.blog.post("threads", this.blog.boris);
+        FakeHttpServletRequest request = show("pools", this.blog.anna);
+
+        this.action.execute(request.proxy(), this.response.proxy());
+
+        List<Post> related = (List<Post>) request.attribute(PostDetailAction.RELATED_POSTS);
+        assertEquals(Arrays.asList("threads"), related.stream().map(Post::getSlug).collect(Collectors.toList()));
+    }
+
 }

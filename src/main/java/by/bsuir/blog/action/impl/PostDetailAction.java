@@ -16,11 +16,14 @@ import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 /**
- * Shows a post with its comments. A post that does not exist, and a draft the user may not see
- * ({@link PostVisibility}), is 404.
+ * Shows a post with its comments and the posts related to it (same category or a shared tag). A post
+ * that does not exist, and a draft the user may not see ({@link PostVisibility}), is 404.
  */
 public class PostDetailAction
         implements Action {
+
+    /** The request attribute with the posts related to the shown one (a list of dto.Post) */
+    static final String RELATED_POSTS = "relatedPosts";
 
     private final PostService postService;
 
@@ -47,6 +50,12 @@ public class PostDetailAction
             return Action.notFound(response);
 
         request.setAttribute("post", post.get());
+        try {
+            // only posts the public sees, also under a draft its author is reading
+            request.setAttribute(RELATED_POSTS, this.postService.getRelated(post.get().getId()));
+        } catch (ValidationException | PostServiceException e) {
+            throw new ActionException(e);
+        }
         return ActionResult.forward("/WEB-INF/pages/postDetail.jsp");
     }
 

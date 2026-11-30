@@ -4,27 +4,34 @@ import java.sql.Timestamp;
 
 /**
  * Which posts a list shows, for {@link PostRepository#getPage} and {@link PostRepository#count}:
- * immutable; each {@code with...} method returns a copy with one more condition, and all conditions
- * must hold. Start from {@link #published(Timestamp)} for public lists or {@link #any()} for an author's own
+ * immutable; each {@code with...} (or {@code relatedTo}) method returns a copy with one more
+ * condition, and all conditions must hold. Start from {@link #published(Timestamp)} for public lists or {@link #any()} for an author's own
  * list.
  */
 public final class PostFilter {
 
-    private final Timestamp liveAt;
-    private final long ownerId;
-    private final String authorLogin;
-    private final String categorySlug;
-    private final String tagTitle;
-    private final String text;
+    private Timestamp liveAt;
+    private long ownerId;
+    private String authorLogin;
+    private String categorySlug;
+    private String tagTitle;
+    private String text;
+    private long relatedTo;
 
-    private PostFilter(Timestamp liveAt, long ownerId, String authorLogin, String categorySlug,
-            String tagTitle, String text) {
+    private PostFilter(Timestamp liveAt) {
         this.liveAt = liveAt;
-        this.ownerId = ownerId;
-        this.authorLogin = authorLogin;
-        this.categorySlug = categorySlug;
-        this.tagTitle = tagTitle;
-        this.text = text;
+    }
+
+    /** A copy to add one condition to; the fields of a filter are never changed once it is returned */
+    private PostFilter copy() {
+        PostFilter copy = new PostFilter(this.liveAt);
+        copy.ownerId = this.ownerId;
+        copy.authorLogin = this.authorLogin;
+        copy.categorySlug = this.categorySlug;
+        copy.tagTitle = this.tagTitle;
+        copy.text = this.text;
+        copy.relatedTo = this.relatedTo;
+        return copy;
     }
 
     /**
@@ -33,12 +40,12 @@ public final class PostFilter {
      * The caller passes its clock's time, so that the database's clock plays no part.
      */
     public static PostFilter published(Timestamp now) {
-        return new PostFilter(now, 0, null, null, null, null);
+        return new PostFilter(now);
     }
 
     /** Every post, drafts and scheduled posts included */
     public static PostFilter any() {
-        return new PostFilter(null, 0, null, null, null, null);
+        return new PostFilter(null);
     }
 
     /**
@@ -47,23 +54,30 @@ public final class PostFilter {
      * anonymous viewer).
      */
     public PostFilter withOwner(long userId) {
-        return new PostFilter(this.liveAt, userId, this.authorLogin, this.categorySlug, this.tagTitle,
-                this.text);
+        PostFilter filter = copy();
+        filter.ownerId = userId;
+        return filter;
     }
 
     /** Only the posts of the user with this login */
     public PostFilter withAuthor(String login) {
-        return new PostFilter(this.liveAt, this.ownerId, login, this.categorySlug, this.tagTitle, this.text);
+        PostFilter filter = copy();
+        filter.authorLogin = login;
+        return filter;
     }
 
     /** Only the posts in the category with this slug */
     public PostFilter withCategory(String slug) {
-        return new PostFilter(this.liveAt, this.ownerId, this.authorLogin, slug, this.tagTitle, this.text);
+        PostFilter filter = copy();
+        filter.categorySlug = slug;
+        return filter;
     }
 
     /** Only the posts that have the tag with this title */
     public PostFilter withTag(String title) {
-        return new PostFilter(this.liveAt, this.ownerId, this.authorLogin, this.categorySlug, title, this.text);
+        PostFilter filter = copy();
+        filter.tagTitle = title;
+        return filter;
     }
 
     /**
@@ -71,8 +85,19 @@ public final class PostFilter {
      * typed ({@code %} and {@code _} are not wildcards)
      */
     public PostFilter withText(String text) {
-        return new PostFilter(this.liveAt, this.ownerId, this.authorLogin, this.categorySlug, this.tagTitle,
-                text);
+        PostFilter filter = copy();
+        filter.text = text;
+        return filter;
+    }
+
+    /**
+     * Only the posts related to the post with this id: in its category or sharing at least one of its
+     * tags, the post itself left out
+     */
+    public PostFilter relatedTo(long postId) {
+        PostFilter filter = copy();
+        filter.relatedTo = postId;
+        return filter;
     }
 
     /** The time at which the posts must be visible to the public; null for posts in any state */
@@ -103,5 +128,10 @@ public final class PostFilter {
     /** Null for any text */
     public String getText() {
         return text;
+    }
+
+    /** The post whose related posts are wanted; 0 for any post */
+    public long getRelatedTo() {
+        return relatedTo;
     }
 }

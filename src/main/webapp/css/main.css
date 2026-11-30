@@ -916,6 +916,33 @@ textarea {
     font-size: 1.2rem;
 }
 
+/* ---------- related posts under a post ---------- */
+
+.related-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.related-list li {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.related-list li:last-child {
+    border-bottom: 0;
+}
+
+.related-link {
+    font-family: var(--ui-font);
+}
+
+.related-meta {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
 /* ---------- tag index ---------- */
 
 .tag-index-list li {

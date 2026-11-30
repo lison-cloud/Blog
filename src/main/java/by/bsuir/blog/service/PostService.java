@@ -67,6 +67,17 @@ public interface PostService {
 
     Optional<Post> getBySlug(String slug) throws ValidationException, PostServiceException;
 
+    /**
+     * Up to {@link #RELATED_POSTS} posts related to the post with this id, newest first: visible to
+     * the public (published, dated now or earlier), in its category or sharing at least one of its
+     * tags, the post itself left out; in one query. Each has its title, slug, author, category and
+     * dates, but no tags or comments.
+     */
+    List<Post> getRelated(long postId) throws ValidationException, PostServiceException;
+
+    /** How many related posts are shown under a post at most */
+    int RELATED_POSTS = 5;
+
     /** The post with this id, with its author, category, tags and comments; empty if there is none */
     Optional<Post> getById(long postId) throws ValidationException, PostServiceException;
 

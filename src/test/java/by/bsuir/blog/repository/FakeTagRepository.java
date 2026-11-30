@@ -168,4 +168,12 @@ public final class FakeTagRepository
                 .collect(Collectors.toList());
     }
 
+    /** The titles, in lower case, of the tags linked to the post; tags are one per title without case */
+    Set<String> titlesOf(long postId) {
+        Set<Long> tagIds = this.postTags.stream().filter(pt -> pt.get(1) == postId).map(pt -> pt.get(0))
+                .collect(Collectors.toSet());
+        return where(t -> tagIds.contains(t.getId())).stream().map(t -> t.getTitle().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+    }
+
 }

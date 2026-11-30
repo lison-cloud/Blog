@@ -159,6 +159,16 @@ public class PostRepositoryImpl
                         values.add(pattern);
                         values.add(pattern);
                 }
+                if (filter.getRelatedTo() > 0) {
+                        // the post's category is read by a subquery, and so are the posts that share a tag
+                        // with it: the caller needs to know nothing of the post but its id
+                        conditions.add("p_id <> ? AND (p_c_id = (SELECT related.p_c_id FROM post related WHERE related.p_id = ?)"
+                                        + " OR p_id IN (SELECT other.pt_p_id FROM post_tag other"
+                                        + " JOIN post_tag own ON own.pt_t_id = other.pt_t_id WHERE own.pt_p_id = ?))");
+                        values.add(filter.getRelatedTo());
+                        values.add(filter.getRelatedTo());
+                        values.add(filter.getRelatedTo());
+                }
                 return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
         }
 

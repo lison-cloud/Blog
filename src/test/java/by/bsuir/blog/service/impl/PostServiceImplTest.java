@@ -868,4 +868,57 @@ class PostServiceImplTest {
         assertEquals(3, later.get(0).getPosts());
     }
 
+
+    private long idOf(String slug) throws Exception {
+        return this.posts.getBySlug(slug).get().getId();
+    }
+
+    @Test
+    void testRelatedPostsShareTheCategoryOrATagNewestFirstWithoutThePostItself() throws Exception {
+        seedFeed();
+
+        // newest is in java with java and jdbc: old is in java, middle (in life) has jdbc
+        assertEquals(Arrays.asList("middle", "old"), slugs(this.service.getRelated(idOf("newest"))));
+        // middle is in life with jdbc: only newest shares the tag; boris-draft in life is a draft
+        assertEquals(Arrays.asList("newest"), slugs(this.service.getRelated(idOf("middle"))));
+        Post related = this.service.getRelated(idOf("old")).get(0);
+        assertEquals("newest", related.getSlug());
+        assertEquals("boris", related.getUserLogin());
+        assertEquals("java", related.getCategory().getSlug());
+    }
+
+    @Test
+    void testRelatedPostsLeaveOutDraftsAndScheduledPostsUntilTheirDate() throws Exception {
+        seedScheduled();
+
+        // anna-draft (java, java) and later (java, scheduled) are related to old but hidden
+        assertEquals(Arrays.asList("newest"), slugs(this.service.getRelated(idOf("old"))));
+        assertEquals(Arrays.asList("later", "newest"),
+                slugs(serviceAt("2026-07-01T09:00:00Z").getRelated(idOf("old"))));
+        // a draft's page lists the posts the public sees
+        assertEquals(Arrays.asList("newest", "old"), slugs(this.service.getRelated(idOf("anna-draft"))));
+    }
+
+    @Test
+    void testRelatedPostsAreAtMostFiveAndCostOneQuery() throws Exception {
+        seedMany(8);
+        int pages = this.posts.pageQueries;
+
+        List<Post> related = this.service.getRelated(idOf("p1"));
+
+        assertEquals(PostService.RELATED_POSTS, related.size());
+        assertEquals(Arrays.asList("p8", "p7", "p6", "p5", "p4"), slugs(related));
+        assertEquals(pages + 1, this.posts.pageQueries);
+        assertEquals(0, this.posts.countQueries);
+    }
+
+    @Test
+    void testAPostWithNothingRelatedHasAnEmptyList() throws Exception {
+        PostEntity alone = post("alone", this.anna, this.life, "2026-01-01 10:00:00", "2026-01-01 10:00:00", "solo");
+        post("other", this.anna, this.java, "2026-01-02 10:00:00", "2026-01-02 10:00:00", "java");
+
+        assertTrue(this.service.getRelated(alone.getId()).isEmpty());
+        assertThrows(ValidationException.class, () -> this.service.getRelated(0));
+    }
+
 }

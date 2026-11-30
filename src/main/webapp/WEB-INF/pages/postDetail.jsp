@@ -1,5 +1,6 @@
-<%-- A post with its comments (PostDetailAction). Request attributes: post; comment_failure,
-     failure_message and commentText after a refused comment. The post's title is the page's <h1>. --%>
+<%-- A post with its related posts and its comments (PostDetailAction). Request attributes: post,
+     relatedPosts; comment_failure, failure_message and commentText after a refused comment. The
+     post's title is the page's <h1>. --%>
 <template:base htmlTitle="${post.title}">
     <article class="post card post-full">
         <div class="meta-info">
@@ -45,6 +46,21 @@
             </div>
         </div>
     </article>
+    <%-- up to five visible posts in the same category or with a shared tag, newest first (relatedPosts,
+         PostDetailAction); nothing when there are none --%>
+    <c:if test="${not empty relatedPosts}">
+        <section class="related-posts card" aria-labelledby="related-heading">
+            <h2 id="related-heading" class="section-title"><fmt:message key="blog.relatedposts" /></h2>
+            <ul class="related-list">
+                <c:forEach items="${relatedPosts}" var="related">
+                    <li>
+                        <a href="<c:url value=''><c:param name='action' value='postDetail' /><c:param name='postSlug' value='${related.slug}' /></c:url>" class="related-link"><c:out value="${related.title}" /></a>
+                        <span class="related-meta"><c:out value="${related.userLogin}" />, <format:date value="${related.publishedAt}" /></span>
+                    </li>
+                </c:forEach>
+            </ul>
+        </section>
+    </c:if>
     <section class="content-comment card" aria-labelledby="comments-heading">
         <h2 id="comments-heading" class="section-title"><fmt:message key="blog.comments" />: ${fn:length(post.comments)}</h2>
         <div class="write-comment">

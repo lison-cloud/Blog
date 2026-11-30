@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -291,6 +293,45 @@ class PostServiceImplIT {
         assertEquals("designer", page.get(1).getUserLogin());
         assertEquals(Arrays.asList("Web design", "Graphic design"), page.get(1).getTags());
         assertEquals(Arrays.asList("Java"), page.get(4).getTags());
+    }
+
+
+    private static List<String> slugs(List<Post> posts) {
+        return posts.stream().map(Post::getSlug).collect(Collectors.toList());
+    }
+
+    /** A moment a day from now, for a scheduled post */
+    private static Timestamp tomorrow() {
+        return Timestamp.from(Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    @Test
+    void testRelatedPostsShareTheCategoryOrATagLeaveOutHiddenPostsAndCostOneStatement() throws Exception {
+        // the seed: post 1 in develop with Java, 2 (slug 599503) in develop, 3 in admin, 4 in design
+        Post designJava = post("design-java", "Java");
+        designJava.setCategory(this.categories.getBySlug("design").get());
+        service().save(designJava);
+        Post draft = post("develop-draft", "Java");
+        draft.setPublished(false);
+        service().save(draft);
+        Post scheduled = post("scheduled-java", "Java");
+        scheduled.setPublishedAt(tomorrow());
+        service().save(scheduled);
+        Post unrelated = post("admin-kotlin", "Kotlin");
+        unrelated.setCategory(this.categories.getBySlug("admin").get());
+        service().save(unrelated);
+        PostService service = service();
+        this.db.statements();
+
+        List<Post> related = service.getRelated(1);
+
+        assertEquals(1, this.db.statements());
+        // design-java by the tag, 599503 by the category; newest first, post 1 itself left out
+        assertEquals(Arrays.asList("design-java", "599503"), slugs(related));
+        assertEquals("writer", related.get(0).getUserLogin());
+        assertEquals("design", related.get(0).getCategory().getSlug());
+        // Kotlin is on no other post, so only the seed's post in admin
+        assertEquals(Arrays.asList("597959"), slugs(service.getRelated(unrelated.getId())));
     }
 
 }

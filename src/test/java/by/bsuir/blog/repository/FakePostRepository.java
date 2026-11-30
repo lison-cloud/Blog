@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -150,6 +151,15 @@ public final class FakePostRepository
             String text = filter.getText().toLowerCase(Locale.ROOT);
             condition = condition.and(p -> p.getTitle().toLowerCase(Locale.ROOT).contains(text)
                     || (p.getContent() != null && p.getContent().toLowerCase(Locale.ROOT).contains(text)));
+        }
+        if (filter.getRelatedTo() > 0) {
+            // p_id <> ? AND (the same category OR a shared tag)
+            long id = filter.getRelatedTo();
+            Optional<PostEntity> post = first(p -> p.getId() == id);
+            Set<String> ownTags = this.tags.titlesOf(id);
+            condition = condition.and(p -> p.getId() != id && post.isPresent()
+                    && (p.getCategoryId() == post.get().getCategoryId()
+                            || this.tags.titlesOf(p.getId()).stream().anyMatch(ownTags::contains)));
         }
         return where(condition);
     }

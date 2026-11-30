@@ -162,6 +162,22 @@ public class PostServiceImpl
     }
 
     @Override
+    public List<Post> getRelated(long postId) throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(postId);
+        Timestamp now = now();
+        try {
+            List<Post> related = new ArrayList<>();
+            for (PostRow row : this.postRepository.getPage(PostFilter.published(now).relatedTo(postId), 0,
+                    RELATED_POSTS)) {
+                related.add(convertToPost(row, Collections.<String>emptyList(), now));
+            }
+            return related;
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
+
+    @Override
     public Optional<Post> getById(long postId) throws ValidationException, PostServiceException {
         ValidationUtil.isZeroOrLess(postId);
         try {
