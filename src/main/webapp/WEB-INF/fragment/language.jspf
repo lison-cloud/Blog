@@ -1,7 +1,8 @@
 <%-- The language menu: a disclosure (<details>), so it opens with a click, a tap, Enter or Space and
-     needs no script. Each link switches the session's language (LocaleFilter) and comes back to the
-     page it is on (target: this page's address if it was asked for by GET), else to the last page
-     shown; the current language is marked. --%>
+     needs no script (js/menu.js only closes it on a click outside it or Escape). Each link switches
+     the session's language (LocaleFilter) and comes back to the page it is on (target: this page's
+     address if it was asked for by GET), else to the last page shown; the current language is
+     marked. --%>
 <c:set var="languageTarget" value="${blog:currentPage(pageContext.request)}" />
 <details class="language-menu">
     <summary class="language-toggle"><fmt:message key="blog.language" /></summary>

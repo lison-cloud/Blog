@@ -366,15 +366,67 @@ class ViewStructureTest {
         assertEquals(new ArrayList<String>(), wrong, "read the session through base.jspf (pageLang, account)");
     }
 
-    /** The font and everything else are served by the application: no page calls a third-party server */
+    private static final Pattern SCRIPT = Pattern.compile("<script\\b((?:<[^>]*>|[^<>])*)>(.*?)</script>", Pattern.DOTALL);
+    /** A local script's address: a c:url of a file under /js/ */
+    private static final Pattern LOCAL_SCRIPT = Pattern.compile("src=\"<c:url value='/js/[a-zA-Z0-9-]+\\.js' />\"");
+    private static final Pattern EVENT_HANDLER_ATTRIBUTE = Pattern.compile("<[a-zA-Z][^>]*\\son[a-z]+\\s*=", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The only JavaScript is an optional enhancement in a local file: every script element loads a
+     * file under /js/ with defer and has no body, and no element has an on... attribute (an inline
+     * handler), so the pages work as they are without scripts and a Content-Security-Policy without
+     * 'unsafe-inline' would fit them
+     */
+    @Test
+    void testScriptsAreLocalDeferredAndExternal() throws IOException {
+        List<String> wrong = new ArrayList<>();
+        int scripts = 0;
+        for (Path file : views()) {
+            String view = JSP_COMMENT.matcher(read(file)).replaceAll("");
+            Matcher script = SCRIPT.matcher(view);
+            while (script.find()) {
+                scripts++;
+                String attributes = script.group(1);
+                if (!LOCAL_SCRIPT.matcher(attributes).find() || !attributes.matches("(?s).*\\sdefer[\\s>]?.*")
+                        || !script.group(2).trim().isEmpty()) {
+                    wrong.add(file.getFileName() + ": " + script.group().replaceAll("\\s+", " "));
+                }
+            }
+            if (count(Pattern.compile("<script\\b"), view) != count(SCRIPT, view)) {
+                wrong.add(file.getFileName() + ": a <script> without </script>");
+            }
+            Matcher handler = EVENT_HANDLER_ATTRIBUTE.matcher(view);
+            while (handler.find()) {
+                wrong.add(file.getFileName() + ": " + handler.group());
+            }
+        }
+        assertEquals(new ArrayList<String>(), wrong);
+        assertEquals(1, scripts, "the one script, js/menu.js, is loaded by head.jspf");
+    }
+
+    @Test
+    void testTheScriptCheckRefusesInlineAndRemoteScripts() {
+        assertTrue(SCRIPT.matcher("<script>alert(1)</script>").find());
+        assertFalse(LOCAL_SCRIPT.matcher(" src=\"https://cdn.example/x.js\" defer").find());
+        assertTrue(LOCAL_SCRIPT.matcher(" src=\"<c:url value='/js/menu.js' />\" defer").find());
+        assertTrue(EVENT_HANDLER_ATTRIBUTE.matcher("<button onclick=\"go()\">").find());
+        assertTrue(EVENT_HANDLER_ATTRIBUTE.matcher("<body\n  onLoad='x()'>").find());
+        assertFalse(EVENT_HANDLER_ATTRIBUTE.matcher("<a href=\"x\" class=\"one\">").find());
+    }
+
+    /** The font, the script and everything else are served by the application: no page calls a third-party server */
     @Test
     void testNothingIsLoadedFromAnotherServer() throws IOException {
         List<String> remote = new ArrayList<>();
         try (Stream<Path> paths = Files.walk(WEBAPP)) {
-            for (Path file : paths.filter(p -> p.toString().matches(".*\\.(jsp|jspf|tag|css)$")).collect(Collectors.toList())) {
+            for (Path file : paths.filter(p -> p.toString().matches(".*\\.(jsp|jspf|tag|css|js)$")).collect(Collectors.toList())) {
                 String text = read(file);
                 if (text.contains("fonts.googleapis.com") || text.contains("fonts.gstatic.com")
-                        || Pattern.compile("(src|href)=\"https?://|url\\(['\"]?https?://|@import").matcher(text).find()) {
+                        || Pattern.compile("(src|href)=\"https?://|url\\(['\"]?https?://|@import").matcher(text).find()
+                        // a script fetches nothing and names no server
+                        || (file.toString().endsWith(".js")
+                                && Pattern.compile("https?:|//[a-z0-9.-]+\\.[a-z]|fetch\\(|XMLHttpRequest|import\\(|WebSocket")
+                                        .matcher(text.replaceAll("(?m)^\\s*//.*$", "")).find())) {
                     remote.add(file.getFileName().toString());
                 }
             }
