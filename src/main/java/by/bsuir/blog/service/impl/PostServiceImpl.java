@@ -16,6 +16,7 @@ import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.TagCount;
+import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -446,9 +447,10 @@ public class PostServiceImpl
     }
 
     /**
-     * Page {@code number} of the posts that pass the filter, in three queries whatever the page size
-     * (review G1): the count, the posts with their authors and categories, and the tags of those
-     * posts. A page that does not exist costs only the count.
+     * Page {@code number} of the posts that pass the filter, in four queries whatever the page size
+     * (review G1): the count, the posts with their authors and categories, the tags of those posts
+     * and their numbers of comments. A page that does not exist costs only the count, an empty one
+     * only the count and the posts.
      */
     private Optional<Page<Post>> page(PostFilter filter, int number) throws PostServiceException {
         if (number < 1) {
@@ -464,14 +466,20 @@ public class PostServiceImpl
             List<PostRow> rows = total == 0 ? Collections.<PostRow>emptyList()
                     : this.postRepository.getPage(filter, Page.offset(number), Page.SIZE);
 
+            List<Long> ids = rows.stream().map(PostRow::getId).collect(Collectors.toList());
             Map<Long, List<String>> tags = new HashMap<>();
-            for (PostTagRow tag : this.tagRepository.getByPostIds(
-                    rows.stream().map(PostRow::getId).collect(Collectors.toList()))) {
+            for (PostTagRow tag : this.tagRepository.getByPostIds(ids)) {
                 tags.computeIfAbsent(tag.getPostId(), id -> new ArrayList<>()).add(tag.getTagTitle());
+            }
+            Map<Long, Long> commentCounts = new HashMap<>();
+            for (CommentCountRow count : this.postCommentRepository.countByPostIds(ids)) {
+                commentCounts.put(count.getPostId(), count.getTotal());
             }
             List<Post> posts = new ArrayList<>();
             for (PostRow row : rows) {
-                posts.add(convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>()), now));
+                Post post = convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>()), now);
+                post.setCommentCount(commentCounts.getOrDefault(row.getId(), 0L));
+                posts.add(post);
             }
             return Optional.of(new Page<>(posts, number, total));
         } catch (RepositoryException e) {

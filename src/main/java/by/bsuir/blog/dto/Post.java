@@ -28,6 +28,9 @@ public class Post
 
     private List<PostComment> comments;
 
+    /** How many comments the post has; set on the posts of a list page, whose comments are not read */
+    private long commentCount;
+
     public Post() {
 
     }
@@ -140,11 +143,19 @@ public class Post
         this.comments = comments;
     }
 
+    public long getCommentCount() {
+        return commentCount;
+    }
+
+    public void setCommentCount(long commentCount) {
+        this.commentCount = commentCount;
+    }
+
     @Override
     public String toString() {
         return "Post [category=" + category + ", comments=" + comments + ", content=" + content + ", createdAt="
                 + createdAt + ", id=" + id + ", published=" + published + ", scheduled=" + scheduled + ", publishedAt=" + publishedAt + ", slug="
-                + slug + ", tags=" + tags + ", title=" + title + ", updatedAt=" + updatedAt + ", userLogin=" + userLogin
+                + slug + ", commentCount=" + commentCount + ", tags=" + tags + ", title=" + title + ", updatedAt=" + updatedAt + ", userLogin=" + userLogin
                 + "]";
     }
 

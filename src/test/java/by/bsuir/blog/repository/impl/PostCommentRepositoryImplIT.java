@@ -6,14 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.repository.IntegrationDatabase;
@@ -167,6 +170,33 @@ class PostCommentRepositoryImplIT {
 
         assertTrue(this.comments.getByPostId(1).isEmpty());
         assertEquals(2, this.comments.getAll().size());
+    }
+
+
+    @Test
+    void testCountByPostIdsCountsTheCommentsOfEachPostInOneStatement() throws Exception {
+        this.comments.add(comment(3, WRITER, "second on 3"));
+        this.comments.add(comment(3, ALEXEY, "third on 3"));
+        this.db.statements();
+
+        List<CommentCountRow> counts = this.comments.countByPostIds(Arrays.asList(1L, 2L, 3L, 4L));
+
+        assertEquals(1, this.db.statements());
+        Map<Long, Long> byPost = counts.stream()
+                .collect(Collectors.toMap(CommentCountRow::getPostId, CommentCountRow::getTotal));
+        // post 2 has none, so no row
+        assertEquals(3, byPost.size());
+        assertEquals(Long.valueOf(1), byPost.get(1L));
+        assertEquals(Long.valueOf(3), byPost.get(3L));
+        assertEquals(Long.valueOf(1), byPost.get(4L));
+    }
+
+    @Test
+    void testCountByNoPostIdsSendsNoStatement() throws Exception {
+        this.db.statements();
+
+        assertTrue(this.comments.countByPostIds(new ArrayList<Long>()).isEmpty());
+        assertEquals(0, this.db.statements());
     }
 
 }

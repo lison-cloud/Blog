@@ -30,6 +30,8 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.view.Plural;
+
 /**
  * Checks Blog-messages_en and Blog-messages_ru against each other and against the keys used in the
  * views and the Java code (a missing key renders as ???blog.key??? in the page), and that the views
@@ -42,6 +44,8 @@ class MessageBundlesTest {
 
     /** fmt:message key="blog.x" or key='blog.x.y'; keys taken from EL expressions are not checked */
     private static final Pattern VIEW_KEY = Pattern.compile("key\\s*=\\s*[\"'](blog(\\.[A-Za-z]+)+)[\"']");
+    /** the base of a plural message, blog:plural('blog.x', n, lang), whose forms are blog.x.one, .few and .many */
+    private static final Pattern PLURAL_BASE = Pattern.compile("blog:plural\\(\\s*'(blog(\\.[A-Za-z]+)+)'");
     /** a message key passed from Java code, e.g. as a request attribute */
     private static final Pattern JAVA_KEY = Pattern.compile("\"(blog(\\.[A-Za-z]+)+)\"");
 
@@ -132,6 +136,14 @@ class MessageBundlesTest {
         Set<String> used = keysUsedIn(Paths.get("src", "main", "webapp"), "jsp|jspf|tag", VIEW_KEY);
         assertFalse(used.isEmpty(), "no keys found; is the working directory the project directory?");
         used.addAll(keysUsedIn(Paths.get("src", "main", "java"), "java", JAVA_KEY));
+        Set<String> plurals = keysUsedIn(Paths.get("src", "main", "webapp"), "jsp|jspf|tag", PLURAL_BASE);
+        assertFalse(plurals.isEmpty(), "no plural messages found");
+        for (String base : plurals) {
+            // every form in both bundles, also those a language does not use (English has no "few")
+            for (String form : new String[] { Plural.ONE, Plural.FEW, Plural.MANY }) {
+                used.add(base + "." + form);
+            }
+        }
 
         Properties en = load(EN);
         Properties ru = load(RU);

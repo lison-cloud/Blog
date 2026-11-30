@@ -251,7 +251,7 @@ class PostServiceImplIT {
     }
 
     @Test
-    void testEveryListPageCostsThreeStatementsWhateverItsSize() throws Exception {
+    void testEveryListPageCostsFourStatementsWhateverItsSize() throws Exception {
         // 26 published posts by writer in develop with two tags each, 4 of them seeded
         for (int i = 1; i <= 22; i++) {
             service().save(post("page-" + i, "Java", "Tag " + i));
@@ -259,19 +259,20 @@ class PostServiceImplIT {
         PostService service = service();
         this.db.statements();
 
-        // the count, one join for the posts with their authors and categories, one IN query for the tags
+        // the count, one join for the posts with their authors and categories, one IN query for the
+        // tags and one for the numbers of comments
         assertEquals(10, service.getLatestPost(1).get().getItems().size());
-        assertEquals(3, this.db.statements());
+        assertEquals(4, this.db.statements());
         assertEquals(6, service.getLatestPost(3).get().getItems().size());
-        assertEquals(3, this.db.statements());
+        assertEquals(4, this.db.statements());
         assertEquals(10, service.getCategoryPost("develop", 2).get().getItems().size());
-        assertEquals(3, this.db.statements());
+        assertEquals(4, this.db.statements());
         assertEquals(3, service.getTagPost("Java", 3).get().getItems().size());
-        assertEquals(3, this.db.statements());
+        assertEquals(4, this.db.statements());
         assertEquals(10, service.getUserPost("writer", 1).get().getItems().size());
-        assertEquals(3, this.db.statements());
+        assertEquals(4, this.db.statements());
         assertEquals(3, service.getPublishedUserPost("writer", 3).get().getItems().size());
-        assertEquals(3, this.db.statements());
+        assertEquals(4, this.db.statements());
         // a page past the last costs only the count
         assertTrue(!service.getLatestPost(4).isPresent());
         assertEquals(1, this.db.statements());

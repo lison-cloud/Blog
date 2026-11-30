@@ -623,24 +623,49 @@ class PostServiceImplTest {
     }
 
     @Test
-    void testAPageCostsACountAPageAndATagQueryWhateverItsSize() throws Exception {
+    void testAPageCostsACountAPageATagAndACommentCountQueryWhateverItsSize() throws Exception {
         seedMany(25);
 
         this.service.getLatestPost(1);
         assertEquals(1, this.posts.countQueries);
         assertEquals(1, this.posts.pageQueries);
         assertEquals(1, this.tags.postIdsQueries);
+        assertEquals(1, this.comments.countQueries);
 
         this.service.getCategoryPost("java", 3);
         assertEquals(2, this.posts.countQueries);
         assertEquals(2, this.posts.pageQueries);
         assertEquals(2, this.tags.postIdsQueries);
+        assertEquals(2, this.comments.countQueries);
 
         // a page that does not exist stops after the count
         this.service.getTagPost("java", 4);
         assertEquals(3, this.posts.countQueries);
         assertEquals(2, this.posts.pageQueries);
         assertEquals(2, this.tags.postIdsQueries);
+        assertEquals(2, this.comments.countQueries);
+    }
+
+    @Test
+    void testListedPostsCarryTheirNumberOfComments() throws Exception {
+        seedFeed();
+        PostEntity newest = this.posts.getBySlug("newest").get();
+        PostEntity middle = this.posts.getBySlug("middle").get();
+        comment(newest, this.anna, "one");
+        comment(newest, this.boris, "two");
+        comment(newest, this.anna, "three");
+        comment(middle, this.boris, "only");
+
+        List<Post> feed = items(this.service.getLatestPost(1));
+
+        assertEquals(Arrays.asList("newest", "middle", "old"), slugs(feed));
+        assertEquals(3, feed.get(0).getCommentCount());
+        assertEquals(1, feed.get(1).getCommentCount());
+        assertEquals(0, feed.get(2).getCommentCount());
+        // the same in every list, the author's own with drafts too
+        assertEquals(3, items(this.service.getTagPost("jdbc", 1)).get(0).getCommentCount());
+        assertEquals(1, items(this.service.getUserPost("anna", 1)).stream()
+                .filter(p -> p.getSlug().equals("middle")).findFirst().get().getCommentCount());
     }
 
     @Test

@@ -11,6 +11,7 @@ import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.dto.UserRole;
 import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.AccountRow;
+import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostCommentRow;
@@ -23,7 +24,7 @@ import by.bsuir.blog.mapper.Table;
 
 /**
  * The table of every class the application persists, and the result columns of the read-only
- * queries that span tables or count ({@code PostRow}, {@code PostCommentRow}, {@code PostTagRow},
+ * queries that span tables or count ({@code PostRow}, {@code PostCommentRow}, {@code PostTagRow}, {@code CommentCountRow},
  * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code UserSummary}); immutable once
  * constructed.
  * <p>
@@ -62,6 +63,7 @@ public class BlogMetadata
         this.metadata.put(PostRow.class, postRow(post));
         this.metadata.put(PostCommentRow.class, postCommentRow(postComment));
         this.metadata.put(PostTagRow.class, postTagRow());
+        this.metadata.put(CommentCountRow.class, commentCountRow());
         this.metadata.put(CountRow.class, countRow());
         this.metadata.put(AccountRow.class, accountRow());
         this.metadata.put(TagCount.class, tagCount());
@@ -175,6 +177,14 @@ public class BlogMetadata
         return TableBuilder.of("post tag row", PostTagRow::new)
                 .column("pt_p_id", PostTagRow::getPostId, PostTagRow::setPostId, Long.class)
                 .column(T_TITLE, PostTagRow::getTagTitle, PostTagRow::setTagTitle, String.class)
+                .build();
+    }
+
+    /** The number of comments on a post */
+    private static Table commentCountRow() {
+        return TableBuilder.of("comment count", CommentCountRow::new)
+                .column("pc_p_id", CommentCountRow::getPostId, CommentCountRow::setPostId, Long.class)
+                .column("total", CommentCountRow::getTotal, CommentCountRow::setTotal, Long.class)
                 .build();
     }
 

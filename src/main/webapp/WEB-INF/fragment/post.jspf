@@ -1,5 +1,5 @@
 <%-- The post cards of a list (request attribute posts), each an <article> whose title is an <h2>
-     under the page's <h1>; "No posts here yet." for an empty list --%>
+     under the page's <h1>, with its number of comments; "No posts here yet." for an empty list --%>
 <c:choose>
     <c:when test="${fn:length(posts)==0}">
         <p class="empty-state"><fmt:message key="blog.noposts" /></p>
@@ -27,6 +27,8 @@
                     <c:if test="${post.scheduled}">
                         <span class="post-draft post-scheduled"><fmt:message key="blog.scheduled" /></span>
                     </c:if>
+                    <%-- read for the whole page in one query (PostService); the form follows the number --%>
+                    <span class="post-comment-count"><fmt:message key="${blog:plural('blog.commentcount', post.commentCount, pageLang)}"><fmt:param value="${post.commentCount}" /></fmt:message></span>
                 </div>
                 <h2 class="post-title"><a href="<c:out value='${postUrl}' />" class="post-title-link"><c:out value="${post.title}" /></a></h2>
                 <div class="post-content-tags">

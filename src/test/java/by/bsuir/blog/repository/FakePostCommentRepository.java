@@ -1,12 +1,17 @@
 package by.bsuir.blog.repository;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.repository.exception.PostCommentRepositoryException;
@@ -63,6 +68,32 @@ public final class FakePostCommentRepository
     @Override
     public Optional<PostCommentRow> getRow(long commentId) throws PostCommentRepositoryException {
         return rowsWhere(c -> c.getId() == commentId).stream().findFirst();
+    }
+
+    /** Counts the calls of {@link #countByPostIds}, for tests of how many queries a page costs */
+    public int countQueries;
+
+    /** As the GROUP BY counts: a pair for each post with comments, none for a post without */
+    @Override
+    public List<CommentCountRow> countByPostIds(Collection<Long> postIds) throws PostCommentRepositoryException {
+        if (postIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        this.countQueries++;
+        Map<Long, Long> counts = new LinkedHashMap<>();
+        for (PostCommentEntity comment : rows()) {
+            if (postIds.contains(comment.getPostId())) {
+                counts.merge(comment.getPostId(), 1L, Long::sum);
+            }
+        }
+        List<CommentCountRow> result = new ArrayList<>();
+        counts.forEach((postId, total) -> {
+            CommentCountRow row = new CommentCountRow();
+            row.setPostId(postId);
+            row.setTotal(total);
+            result.add(row);
+        });
+        return result;
     }
 
     @Override
