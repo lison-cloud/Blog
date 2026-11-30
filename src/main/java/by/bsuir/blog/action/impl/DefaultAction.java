@@ -12,6 +12,7 @@ import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.view.SidebarContent;
 
 /**
  * The feed: a page of the published posts, the pinned ones first, then newest first; a page that does
@@ -21,9 +22,11 @@ public class DefaultAction
         implements Action {
 
     private final PostService postService;
+    private final SidebarContent sidebar;
 
-    public DefaultAction(PostService postService) {
+    public DefaultAction(PostService postService, SidebarContent sidebar) {
         this.postService = postService;
+        this.sidebar = sidebar;
     }
 
     @Override
@@ -40,6 +43,7 @@ public class DefaultAction
         PostList.show(request, page.get());
         // the pinned posts come first here, and their cards say so
         request.setAttribute(PostList.PINNED_FIRST, Boolean.TRUE);
+        this.sidebar.addTo(request);
         return ActionResult.forward("/WEB-INF/pages/main.jsp");
     }
 

@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.CategoryCount;
+import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.UserInfo;
@@ -25,7 +27,7 @@ import by.bsuir.blog.mapper.Table;
 /**
  * The table of every class the application persists, and the result columns of the read-only
  * queries that span tables or count ({@code PostRow}, {@code PostCommentRow}, {@code PostTagRow}, {@code CommentCountRow},
- * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code UserSummary}); immutable once
+ * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code CategoryCount}, {@code MonthCount}, {@code UserSummary}); immutable once
  * constructed.
  * <p>
  * Each table is written out below with {@link TableBuilder}, and {@code BlogMetadataTest} checks the
@@ -68,6 +70,8 @@ public class BlogMetadata
         this.metadata.put(CountRow.class, countRow());
         this.metadata.put(AccountRow.class, accountRow());
         this.metadata.put(TagCount.class, tagCount());
+        this.metadata.put(CategoryCount.class, categoryCount(this.metadata.get(Category.class)));
+        this.metadata.put(MonthCount.class, monthCount());
         this.metadata.put(UserSummary.class, userSummary());
     }
 
@@ -213,6 +217,23 @@ public class BlogMetadata
                 .column("t_id", TagCount::getId, TagCount::setId, Long.class)
                 .column(T_TITLE, TagCount::getTitle, TagCount::setTitle, String.class)
                 .column("posts", TagCount::getPosts, TagCount::setPosts, Long.class)
+                .build();
+    }
+
+    /** A category with the number of its posts: the columns of {@code category}, then {@code posts} */
+    private static Table categoryCount(Table category) {
+        return TableBuilder.of("category with post count", CategoryCount::new)
+                .columnsOf(category)
+                .column("posts", CategoryCount::getPosts, CategoryCount::setPosts, Long.class)
+                .build();
+    }
+
+    /** A month with the number of its posts; YEAR() and MONTH() give INT */
+    private static Table monthCount() {
+        return TableBuilder.of("month with post count", MonthCount::new)
+                .column("p_year", MonthCount::getYear, MonthCount::setYear, Integer.class)
+                .column("p_month", MonthCount::getMonth, MonthCount::setMonth, Integer.class)
+                .column("posts", MonthCount::getPosts, MonthCount::setPosts, Long.class)
                 .build();
     }
 

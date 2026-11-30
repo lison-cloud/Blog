@@ -38,13 +38,15 @@ class AnonymousReadingTest {
     /** Each reading action with the parameters of one of its pages */
     private Map<Action, String[]> readingPages() {
         Map<Action, String[]> pages = new LinkedHashMap<>();
-        pages.put(new DefaultAction(this.blog.postService), new String[] {});
-        pages.put(new PostDetailAction(this.blog.postService), new String[] { Action.SLUG_PARAM, "pools" });
+        pages.put(new DefaultAction(this.blog.postService, this.blog.sidebar), new String[] {});
+        pages.put(new PostDetailAction(this.blog.postService, this.blog.sidebar), new String[] { Action.SLUG_PARAM, "pools" });
         RelatedPostAction related = new RelatedPostAction(this.blog.postService, this.blog.categoryService,
-                new TagServiceImpl(this.blog.tags, new FakeTransactions()));
+                new TagServiceImpl(this.blog.tags, new FakeTransactions()), this.blog.sidebar);
         pages.put(related, new String[] { "category", "java" });
         pages.put(new SearchAction(this.blog.postService), new String[] { "q", "pools" });
-        pages.put(new TagIndexAction(this.blog.postService), new String[] {});
+        pages.put(new ArchiveAction(this.blog.postService, this.blog.sidebar),
+                new String[] { Action.YEAR_PARAM, "2026", Action.MONTH_PARAM, "1" });
+        pages.put(new TagIndexAction(this.blog.postService, this.blog.sidebar), new String[] {});
         pages.put(new RssAction(this.blog.postService), new String[] {});
         pages.put(new UserPostAction(this.blog.postService, this.blog.userService()),
                 new String[] { Action.USER_LOGIN, "anna" });

@@ -7,8 +7,10 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -17,6 +19,7 @@ import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.dto.Sidebar;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.PostCommentRow;
@@ -148,6 +151,23 @@ public class PostServiceImpl
     public List<TagCount> getTagIndex() throws PostServiceException {
         try {
             return this.tagRepository.getWithPostCounts(now());
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
+
+    /** The tags by their number of visible posts, the most first; the tag index's query, sorted again */
+    private static final Comparator<TagCount> MOST_USED = Comparator.comparingLong(TagCount::getPosts).reversed()
+            .thenComparing(tag -> tag.getTitle().toLowerCase(Locale.ROOT));
+
+    @Override
+    public Sidebar getSidebar() throws PostServiceException {
+        Timestamp now = now();
+        try {
+            List<TagCount> tags = new ArrayList<>(this.tagRepository.getWithPostCounts(now));
+            tags.sort(MOST_USED);
+            return new Sidebar(this.categoryRepository.getWithPostCounts(now),
+                    tags.subList(0, Math.min(SIDEBAR_TAGS, tags.size())), this.postRepository.getMonthCounts(now));
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }

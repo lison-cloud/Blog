@@ -1,8 +1,10 @@
 package by.bsuir.blog.repository;
 
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
@@ -42,6 +44,12 @@ public interface PostRepository
      * values (an edit of the post running at the same time is not overwritten)
      */
     void updatePinned(PostEntity post) throws PostRepositoryException;
+
+    /**
+     * Every month (UTC) in which posts that the public sees at {@code liveAt} were published, with
+     * their number, newest first, in one query
+     */
+    List<MonthCount> getMonthCounts(Timestamp liveAt) throws PostRepositoryException;
 
     /** How many posts pass the filter */
     long count(PostFilter filter) throws PostRepositoryException;

@@ -27,6 +27,7 @@ import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
+import by.bsuir.blog.view.SidebarContent;
 
 /**
  * The real post, comment and category services on the in-memory repositories, with two writers
@@ -48,6 +49,8 @@ final class ActionFixture {
     final PostService postService = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
             this.comments, this.postCommentService, new FakeTransactions(), CLOCK);
     final CategoryService categoryService = new CategoryServiceImpl(this.categories);
+    /** The sidebar of the reading pages, on the post service */
+    final SidebarContent sidebar = new SidebarContent(this.postService);
 
     final SessionUser anna = user("anna", "writer");
     final SessionUser boris = user("boris", "writer");

@@ -17,11 +17,13 @@ import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.view.SidebarContent;
 
 class DefaultActionTest {
 
     private final ActionFixture blog = new ActionFixture();
-    private final Action action = new DefaultAction(this.blog.postService);
+    private final Action action = new DefaultAction(this.blog.postService, this.blog.sidebar);
 
     private final FakeHttpServletResponse response = new FakeHttpServletResponse();
 
@@ -99,6 +101,30 @@ class DefaultActionTest {
         FakeHttpServletRequest second = feed("2");
         this.action.execute(second.proxy(), this.response.proxy());
         assertEquals(java.util.Arrays.asList("p2", "p1"), slugs(second));
+    }
+
+
+    @Test
+    void testTheFeedHasTheSidebar() throws Exception {
+        FakeHttpServletRequest request = feed(null);
+
+        this.action.execute(request.proxy(), this.response.proxy());
+
+        Sidebar sidebar = (Sidebar) request.attribute(SidebarContent.ATTRIBUTE);
+        // the fixture's twelve published posts, all in java in January 2026; the draft is not counted
+        assertEquals(1, sidebar.getCategories().size());
+        assertEquals(12, sidebar.getCategories().get(0).getPosts());
+        assertEquals(1, sidebar.getMonths().size());
+        assertEquals(12, sidebar.getMonths().get(0).getPosts());
+    }
+
+    @Test
+    void testAPageThatDoesNotExistHasNoSidebar() throws Exception {
+        FakeHttpServletRequest request = feed("9");
+
+        this.action.execute(request.proxy(), this.response.proxy());
+
+        assertNull(request.attribute(SidebarContent.ATTRIBUTE));
     }
 
 }

@@ -1,10 +1,12 @@
 package by.bsuir.blog.repository.impl;
 
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -30,6 +32,7 @@ public class PostRepositoryImpl
 
         private final Table rowTable;
         private final Table countTable;
+        private final Table monthTable;
         /** The select list of a list page: the columns of PostRow, with the content cut short */
         private final String rowColumns;
 
@@ -37,6 +40,7 @@ public class PostRepositoryImpl
                 super(entityManager, metadata, PostEntity.class);
                 this.rowTable = metadata.entityTable(PostRow.class);
                 this.countTable = metadata.entityTable(CountRow.class);
+                this.monthTable = metadata.entityTable(MonthCount.class);
                 this.rowColumns = QueryUtils.cols(this.rowTable).replace("p_content",
                                 "LEFT(p_content, " + LIST_CONTENT_LENGTH + ") AS p_content");
         }
@@ -104,6 +108,20 @@ public class PostRepositoryImpl
                                         + " ORDER BY " + (filter.isPinnedFirst() ? "p_pinned DESC, " : "")
                                         + "COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC"
                                         + " LIMIT ? OFFSET ?;", values, this.rowTable).getResultList();
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        @Override
+        public List<MonthCount> getMonthCounts(Timestamp liveAt) throws PostRepositoryException {
+                try {
+                        // the DATETIME values are UTC, and YEAR() and MONTH() read them as stored
+                        return this.entityManager.<MonthCount>createQuery("SELECT YEAR(p_publishedAt) AS p_year,"
+                                        + " MONTH(p_publishedAt) AS p_month, COUNT(*) AS posts FROM post"
+                                        + " WHERE p_published = 1 AND p_publishedAt <= ?"
+                                        + " GROUP BY p_year, p_month ORDER BY p_year DESC, p_month DESC;", liveAt,
+                                        this.monthTable).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }

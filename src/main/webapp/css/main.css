@@ -427,6 +427,59 @@ main:focus {
     color: var(--rss);
 }
 
+/* the content and the sidebar of a reading page: one column on a phone (the sidebar after the
+   content), two from 48em */
+.page-columns {
+    flex: 1 0 auto;
+}
+
+/* ---------- sidebar ---------- */
+
+.sidebar {
+    padding-bottom: 24px;
+}
+
+.sidebar-title {
+    font-size: 1.1rem;
+}
+
+.sidebar-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--ui-font);
+    font-size: 0.95rem;
+}
+
+.sidebar-list li {
+    /* the containing block of the count's visually hidden words */
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 0;
+}
+
+.sidebar-link {
+    min-width: 0;
+}
+
+.sidebar-link[aria-current] {
+    font-weight: 600;
+}
+
+.sidebar-count {
+    flex-shrink: 0;
+    color: var(--muted);
+}
+
+.sidebar-more {
+    margin: 8px 0 0;
+    font-family: var(--ui-font);
+    font-size: 0.95rem;
+}
+
 /* ---------- cards, headings, lists of posts ---------- */
 
 .card {
@@ -1071,6 +1124,21 @@ textarea {
 
     .card {
         padding: 20px 24px;
+    }
+
+    .page-columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 15rem;
+        gap: 0 24px;
+        align-items: start;
+    }
+
+    .sidebar {
+        padding-top: 16px;
+    }
+
+    .sidebar .card {
+        padding: 16px;
     }
 
     .page-title {

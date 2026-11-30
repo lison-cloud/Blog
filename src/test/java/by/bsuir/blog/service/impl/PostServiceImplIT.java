@@ -10,6 +10,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.dto.Sidebar;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.Failing;
@@ -422,6 +424,38 @@ class PostServiceImplIT {
         int month = tomorrow().toInstant().atZone(ZoneOffset.UTC).getMonthValue();
 
         assertFalse(slugs(service().getMonthPost(year, month, 1).get().getItems()).contains("next-month"));
+    }
+
+
+    @Test
+    void testTheSidebarCountsTheVisiblePostsOnMySqlInThreeStatements() throws Exception {
+        // the seed: develop has posts 1 and 2, admin 3, design 4; tags Java (1), C# and .NET (2), Linux,
+        // *nix and Software (3), Web design and Graphic design (4); months 2014-07, 2021-01, 2021-12, 2022-01
+        service().save(post("more-java", "Java", "Kotlin"));
+        Post draft = post("draft-java", "Java");
+        draft.setPublished(false);
+        service().save(draft);
+        Post scheduled = post("scheduled-java", "Java");
+        scheduled.setPublishedAt(tomorrow());
+        service().save(scheduled);
+        PostService service = service();
+        this.db.statements();
+
+        Sidebar sidebar = service.getSidebar();
+
+        assertEquals(3, this.db.statements());
+        assertEquals(Arrays.asList("develop 3", "admin 1", "design 1"), sidebar.getCategories().stream()
+                .map(c -> c.getSlug() + " " + c.getPosts()).collect(Collectors.toList()));
+        assertEquals("Разработка", sidebar.getCategories().get(0).titleIn("ru"));
+        // Java on posts 1 and more-java; the others on one post each, by title
+        assertEquals("Java 2", sidebar.getTags().get(0).getTitle() + " " + sidebar.getTags().get(0).getPosts());
+        // the seed's eight linked tags and Kotlin: fewer than SIDEBAR_TAGS, so all of them
+        assertEquals(9, sidebar.getTags().size());
+        ZonedDateTime now = Instant.now().atZone(ZoneOffset.UTC);
+        List<String> months = sidebar.getMonths().stream().map(m -> m.getYear() + "-" + m.getMonth() + " " + m.getPosts())
+                .collect(Collectors.toList());
+        assertEquals(Arrays.asList(now.getYear() + "-" + now.getMonthValue() + " 1", "2022-1 1", "2021-12 1",
+                "2021-1 1", "2014-7 1"), months);
     }
 
 }

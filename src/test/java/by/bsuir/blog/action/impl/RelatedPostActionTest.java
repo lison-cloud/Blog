@@ -18,7 +18,7 @@ class RelatedPostActionTest {
 
     private final ActionFixture blog = new ActionFixture();
     private final Action action = new RelatedPostAction(this.blog.postService, this.blog.categoryService,
-            new TagServiceImpl(this.blog.tags, new FakeTransactions()));
+            new TagServiceImpl(this.blog.tags, new FakeTransactions()), this.blog.sidebar);
 
     @Test
     void testACategoryListNamesItsCategoryForTheHeading() throws Exception {

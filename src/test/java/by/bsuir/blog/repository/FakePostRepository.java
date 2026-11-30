@@ -1,14 +1,22 @@
 package by.bsuir.blog.repository;
 
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -124,6 +132,30 @@ public final class FakePostRepository
         this.pageQueries++;
         return matching(filter).stream().sorted(filter.isPinnedFirst() ? PINNED_FIRST : NEWEST_FIRST_THEN_ID)
                 .skip(offset).limit(limit).map(this::row).collect(Collectors.toList());
+    }
+
+    /** Counts the calls of {@link #getMonthCounts} */
+    public int monthQueries;
+
+    /** As GROUP BY YEAR(p_publishedAt), MONTH(p_publishedAt) over the visible posts, newest first */
+    @Override
+    public List<MonthCount> getMonthCounts(Timestamp liveAt) throws PostRepositoryException {
+        this.monthQueries++;
+        Map<YearMonth, Long> counts = new TreeMap<>(Comparator.reverseOrder());
+        for (PostEntity post : where(p -> p.isPublished() && !p.getPublishedAt().after(liveAt))) {
+            // the stored DATETIME is UTC
+            LocalDateTime at = post.getPublishedAt().toInstant().atOffset(ZoneOffset.UTC).toLocalDateTime();
+            counts.merge(YearMonth.from(at), 1L, Long::sum);
+        }
+        List<MonthCount> months = new ArrayList<>();
+        counts.forEach((month, posts) -> {
+            MonthCount count = new MonthCount();
+            count.setYear(month.getYear());
+            count.setMonth(month.getMonthValue());
+            count.setPosts(posts);
+            months.add(count);
+        });
+        return months;
     }
 
     /** Counts the calls of {@link #updatePinned} */

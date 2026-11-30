@@ -1,10 +1,13 @@
 package by.bsuir.blog.repository;
 
+import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.CategoryCount;
 import by.bsuir.blog.repository.exception.CategoryRepositoryException;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
@@ -92,6 +95,31 @@ public final class FakeCategoryRepository
             throw new RowInUseException("Cannot delete or update a parent row: a foreign key constraint fails", null);
         }
         super.removeById(id);
+    }
+
+
+    /** Counts the calls of {@link #getWithPostCounts}, for tests of how many queries a page costs */
+    public int countQueries;
+
+    /** As the SQL's inner join and GROUP BY: the categories with posts visible at liveAt, in id order */
+    @Override
+    public List<CategoryCount> getWithPostCounts(Timestamp liveAt) throws CategoryRepositoryException {
+        this.countQueries++;
+        List<CategoryCount> counts = new ArrayList<>();
+        for (Category category : rows()) {
+            long posts = this.posts.rows().stream().filter(p -> p.getCategoryId() == category.getId()
+                    && p.isPublished() && !p.getPublishedAt().after(liveAt)).count();
+            if (posts > 0) {
+                CategoryCount count = new CategoryCount();
+                count.setId(category.getId());
+                count.setTitleEn(category.getTitleEn());
+                count.setTitleRu(category.getTitleRu());
+                count.setSlug(category.getSlug());
+                count.setPosts(posts);
+                counts.add(count);
+            }
+        }
+        return counts;
     }
 
 }

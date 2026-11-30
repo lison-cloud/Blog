@@ -23,7 +23,7 @@ import by.bsuir.blog.security.SessionUser;
 class PostDetailActionTest {
 
     private final ActionFixture blog = new ActionFixture();
-    private final Action action = new PostDetailAction(this.blog.postService);
+    private final Action action = new PostDetailAction(this.blog.postService, this.blog.sidebar);
 
     private final FakeHttpServletResponse response = new FakeHttpServletResponse();
 

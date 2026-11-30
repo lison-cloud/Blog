@@ -21,8 +21,9 @@ import org.junit.jupiter.api.Test;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
-import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.UserEntity;
@@ -1010,6 +1011,63 @@ class PostServiceImplTest {
     void testTheLastMonthOfTheRangeHasNoUpperBound() throws Exception {
         assertEquals(0, this.service.getMonthPost(PostService.MAX_YEAR, 12, 1).get().getTotal());
         assertEquals(0, this.service.getMonthPost(PostService.MIN_YEAR, 1, 1).get().getTotal());
+    }
+
+
+    @Test
+    void testTheSidebarCountsOnlyThePostsThePublicSees() throws Exception {
+        seedScheduled();
+
+        Sidebar sidebar = this.service.getSidebar();
+
+        // java: old and newest (anna-draft and later hidden); life: middle (boris-draft hidden)
+        assertEquals(Arrays.asList("java", "life"),
+                sidebar.getCategories().stream().map(Category::getSlug).collect(Collectors.toList()));
+        assertEquals(2, sidebar.getCategories().get(0).getPosts());
+        assertEquals(1, sidebar.getCategories().get(1).getPosts());
+        assertEquals("Java (ru)", sidebar.getCategories().get(0).titleIn("ru"));
+        // jdbc: newest and middle; java: old and newest; equal counts by title
+        assertEquals(Arrays.asList("java", "jdbc"),
+                sidebar.getTags().stream().map(TagCount::getTitle).collect(Collectors.toList()));
+        assertEquals(Arrays.asList("2026-3 1", "2026-2 1", "2026-1 1"), sidebar.getMonths().stream()
+                .map(m -> m.getYear() + "-" + m.getMonth() + " " + m.getPosts()).collect(Collectors.toList()));
+
+        // at its date the scheduled post is counted: java, jdbc, July
+        Sidebar later = serviceAt("2026-07-01T09:00:00Z").getSidebar();
+        assertEquals(3, later.getCategories().get(0).getPosts());
+        assertEquals(2026, later.getMonths().get(0).getYear());
+        assertEquals(7, later.getMonths().get(0).getMonth());
+        assertEquals(3, later.getTags().get(0).getPosts());
+    }
+
+    @Test
+    void testTheSidebarListsTheTenMostUsedTagsInThreeQueries() throws Exception {
+        for (int i = 1; i <= 12; i++) {
+            String[] tags = new String[i];
+            for (int t = 0; t < i; t++) {
+                tags[t] = "tag" + (char) ('a' + t);
+            }
+            post("p" + i, this.anna, this.java, "2026-01-01 10:00:00", "2026-01-0" + (1 + i % 9) + " 10:00:00", tags);
+        }
+
+        Sidebar sidebar = this.service.getSidebar();
+
+        // taga is on 12 posts, tagb on 11, ... tagl on 1
+        assertEquals(PostService.SIDEBAR_TAGS, sidebar.getTags().size());
+        assertEquals("taga", sidebar.getTags().get(0).getTitle());
+        assertEquals(12, sidebar.getTags().get(0).getPosts());
+        assertEquals("tagj", sidebar.getTags().get(9).getTitle());
+        assertEquals(1, this.categories.countQueries);
+        assertEquals(1, this.posts.monthQueries);
+    }
+
+    @Test
+    void testAnEmptyBlogHasAnEmptySidebar() throws Exception {
+        Sidebar sidebar = this.service.getSidebar();
+
+        assertTrue(sidebar.getCategories().isEmpty());
+        assertTrue(sidebar.getTags().isEmpty());
+        assertTrue(sidebar.getMonths().isEmpty());
     }
 
 }

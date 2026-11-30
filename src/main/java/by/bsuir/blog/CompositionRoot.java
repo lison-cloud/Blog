@@ -92,6 +92,7 @@ import by.bsuir.blog.service.impl.UserServiceImpl;
 import by.bsuir.blog.service.util.PasswordGenerator;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 import by.bsuir.blog.view.NavigationMenu;
+import by.bsuir.blog.view.SidebarContent;
 
 /**
  * Builds the application's objects and connects them: the one place that decides which
@@ -152,14 +153,16 @@ public final class CompositionRoot {
         // rule the controller checks before running it: who may run it and with which HTTP methods
         // (GET for pages that only show something, POST for everything that changes state)
         Map<String, RegisteredAction> actions = new HashMap<>();
-        Action home = new DefaultAction(postService);
+        // the sidebar of the reading pages, read for each of them (SidebarContent says why)
+        SidebarContent sidebar = new SidebarContent(postService);
+        Action home = new DefaultAction(postService, sidebar);
         register(actions, "", get(ANYONE), home);
         register(actions, "latestpost", get(ANYONE), home);
-        register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService));
-        register(actions, "relatedpost", get(ANYONE), new RelatedPostAction(postService, categoryService, tagService));
+        register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService, sidebar));
+        register(actions, "relatedpost", get(ANYONE), new RelatedPostAction(postService, categoryService, tagService, sidebar));
         register(actions, "search", get(ANYONE), new SearchAction(postService));
-        register(actions, "archive", get(ANYONE), new ArchiveAction(postService));
-        register(actions, "tags", get(ANYONE), new TagIndexAction(postService));
+        register(actions, "archive", get(ANYONE), new ArchiveAction(postService, sidebar));
+        register(actions, "tags", get(ANYONE), new TagIndexAction(postService, sidebar));
         register(actions, "rss", get(ANYONE), new RssAction(postService));
         register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService));
         register(actions, "userpost", get(ANYONE), new UserPostAction(postService, userService));

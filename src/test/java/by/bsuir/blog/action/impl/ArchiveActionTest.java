@@ -15,9 +15,12 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
+import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.Sidebar;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.view.SidebarContent;
 
 class ArchiveActionTest {
 
@@ -25,7 +28,7 @@ class ArchiveActionTest {
     private static final ActionResult NOT_FOUND = ActionResult.forward("/WEB-INF/pages/notFound.jsp");
 
     private final ActionFixture blog = new ActionFixture();
-    private final Action action = new ArchiveAction(this.blog.postService);
+    private final Action action = new ArchiveAction(this.blog.postService, this.blog.sidebar);
 
     ArchiveActionTest() {
         // ActionFixture.post publishes on 2026-01-01 10:00 UTC
@@ -103,4 +106,18 @@ class ArchiveActionTest {
         assertNotFound(archive("2026", "1").param(Action.PAGE_PARAM, "2"));
         assertNotFound(archive("2026", "1").param(Action.PAGE_PARAM, "0"));
     }
+
+    @Test
+    void testTheMonthIsMarkedInTheSidebar() throws Exception {
+        FakeHttpServletRequest request = archive("2026", "1");
+
+        this.action.execute(request.proxy(), new FakeHttpServletResponse().proxy());
+
+        Sidebar sidebar = (Sidebar) request.attribute(SidebarContent.ATTRIBUTE);
+        // February 2026 and January 2026; July (the scheduled post) is not there yet
+        assertEquals(Arrays.asList(2, 1), sidebar.getMonths().stream().map(MonthCount::getMonth)
+                .collect(Collectors.toList()));
+        assertEquals(2, sidebar.getMonths().get(1).getPosts());
+    }
+
 }

@@ -15,6 +15,7 @@ import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.view.Notice;
+import by.bsuir.blog.view.SidebarContent;
 
 /**
  * Shows a post with its comments and the posts related to it (same category or a shared tag). A post
@@ -27,9 +28,11 @@ public class PostDetailAction
     static final String RELATED_POSTS = "relatedPosts";
 
     private final PostService postService;
+    private final SidebarContent sidebar;
 
-    public PostDetailAction(PostService postService) {
+    public PostDetailAction(PostService postService, SidebarContent sidebar) {
         this.postService = postService;
+        this.sidebar = sidebar;
     }
 
     @Override
@@ -59,6 +62,7 @@ public class PostDetailAction
         } catch (ValidationException | PostServiceException e) {
             throw new ActionException(e);
         }
+        this.sidebar.addTo(request);
         return ActionResult.forward("/WEB-INF/pages/postDetail.jsp");
     }
 

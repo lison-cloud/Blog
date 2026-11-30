@@ -13,6 +13,7 @@ import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.view.SidebarContent;
 
 /**
  * The archive of a month ({@code year} and {@code month}, 1 to 12): a page of the posts published in
@@ -28,9 +29,11 @@ public class ArchiveAction
     static final String ARCHIVE_MONTH = "archiveMonth";
 
     private final PostService postService;
+    private final SidebarContent sidebar;
 
-    public ArchiveAction(PostService postService) {
+    public ArchiveAction(PostService postService, SidebarContent sidebar) {
         this.postService = postService;
+        this.sidebar = sidebar;
     }
 
     @Override
@@ -54,6 +57,7 @@ public class ArchiveAction
         request.setAttribute(ARCHIVE_YEAR, (int) year);
         request.setAttribute(ARCHIVE_MONTH, (int) month);
         PostList.show(request, page.get());
+        this.sidebar.addTo(request);
         return ActionResult.forward("/WEB-INF/pages/main.jsp");
     }
 }

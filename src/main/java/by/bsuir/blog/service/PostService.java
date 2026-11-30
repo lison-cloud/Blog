@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.Sidebar;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -95,6 +96,17 @@ public interface PostService {
     List<TagCount> getTagIndex() throws PostServiceException;
 
     Optional<Post> getBySlug(String slug) throws ValidationException, PostServiceException;
+
+    /**
+     * What the sidebar shows, counting only the posts the public sees now (published, dated now or
+     * earlier): the categories with such posts, the {@link #SIDEBAR_TAGS} most used tags and the
+     * months with posts, each with its number of posts. Three queries, read anew for every page that
+     * shows it, so that it is never out of date (a scheduled post appears in it at its date).
+     */
+    Sidebar getSidebar() throws PostServiceException;
+
+    /** How many tags the sidebar lists at most; the tag index lists them all */
+    int SIDEBAR_TAGS = 10;
 
     /**
      * Up to {@link #RELATED_POSTS} posts related to the post with this id, newest first: visible to
