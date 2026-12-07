@@ -15,7 +15,9 @@
 //  - checks that js/menu.js closes the menus (a click outside, Escape with the focus back on the
 //    summary, one menu opening closes the other) and that with JavaScript off they open and close
 //    as plain <details>;
-//  - checks the accessible names of the repeated controls (review B13) in the ARIA snapshots;
+//  - checks the accessible names of the repeated controls (review B13) in the ARIA snapshots, and
+//    those of phase 8: the share links, the reading time, the author page's counts and bio, the
+//    comment edit form, and the archive's years (the newest open, the shown month's year open);
 //  - checks that the reading pages (feed, post, tags, category, archive, about) and only they have the
 //    sidebar, a named complementary landmark after the content on a phone and beside it on a desktop;
 // and fails if any request left the machine. Results, screenshots and snapshots are written to
@@ -39,6 +41,7 @@ function pagesFor(role, slugs) {
     search: '/controller?action=search&q=a',
     archive: '/controller?action=archive&year=2021&month=12',
     about: '/controller?action=about',
+    author: '/controller?action=userProfile&userLogin=writer',
     notfound: '/controller?action=nosuchaction',
   };
   if (role === 'anon') {
@@ -47,6 +50,10 @@ function pagesFor(role, slugs) {
   } else {
     p.settings = '/controller?action=settings';
     p.editor = '/controller?action=writePost';
+  }
+  if (role === 'writer') {
+    // the seed's comment 3 is writer's (on the designer's post)
+    p.commentedit = '/controller?action=editComment&commentId=3';
   }
   if (role === 'admin') {
     p.adminusers = '/controller?action=adminUsers';
@@ -60,8 +67,14 @@ function pagesFor(role, slugs) {
 // them (role-lang-page: patterns that must all be in it). The seed's first post and its comment are
 // writer's.
 const NAMES = {
-  'writer-en-post': [/link "Edit post: /, /link "Delete post: /, /button "Delete comment by writer, /],
-  'writer-ru-post': [/link "Редактировать пост «/, /link "Удалить пост «/, /button "Удалить комментарий пользователя writer, /],
+  'writer-en-post': [/link "Edit post: /, /link "Delete post: /, /button "Delete comment by writer, /, /link "Edit comment by writer, /],
+  'writer-ru-post': [/link "Редактировать пост «/, /link "Удалить пост «/, /button "Удалить комментарий пользователя writer, /, /link "Редактировать комментарий пользователя writer, /],
+  // phase 8: the share links name the service and the post; the author page has its counts and bio
+  'anon-en-post': [/link "Telegram: share the post /, /link "Email: share the post /, /\d+ min read/],
+  'anon-ru-post': [/link "Telegram: поделиться постом «/, /link "ВКонтакте: поделиться постом «/, /\d+ минут[аы]? чтения/],
+  'anon-en-author': [/list "Posts and comments"/, /listitem: \d+ posts?$/m, /I write about Java/],
+  'anon-ru-author': [/list "Посты и комментарии"/, /listitem: \d+ пост/],
+  'writer-en-commentedit': [/heading "Edit comment" \[level=1\]/, /textbox "Your comment/, /button "Save"/],
   'admin-en-post': [/link "Delete post: /, /button "Delete comment by writer, /, /button "Pin post to the top of the feed: /],
   'admin-ru-post': [/button "Закрепить в начале ленты пост «/],
   'admin-en-adminusers': [/combobox "Role of writer"/, /button "Change role of writer"/, /button "Reset password of writer"/, /button "Delete user writer"/],
@@ -127,6 +140,15 @@ async function pages(browser, engine, slugs, failures) {
               const beside = box.asideLeft >= box.mainRight - 1;
               const after = box.asideTop >= box.mainBottom - 1;
               if (vp[0] < 768 ? !after : !beside) failures.push(`${engine} ${view}: sidebar not ${vp[0] < 768 ? 'after' : 'beside'} the content`);
+              // phase 8: the archive's months are grouped by year, the newest year open, and on an
+              // archive page the year of the month shown too
+              const years = await page.evaluate(() => [...document.querySelectorAll('aside details.sidebar-year')].map(d => ({
+                open: d.open, current: !!d.querySelector('[aria-current]'),
+              })));
+              if (years.length < 2) failures.push(`${engine} ${view}: ${years.length} archive years`);
+              else if (!years[0].open) failures.push(`${engine} ${view}: the newest archive year is closed`);
+              if (years.some(y => y.current && !y.open)) failures.push(`${engine} ${view}: the current month's year is closed`);
+              if (name === 'archive' && !years.some(y => y.current)) failures.push(`${engine} ${view}: no archive month marked current`);
             }
             // axe on a reloaded page: in Playwright 1.65.1's Firefox, axe.run() and an ARIA snapshot
             // in one document crash the page when it has an element named by aria-labelledby (as a
@@ -168,6 +190,11 @@ function refusedForms(slugs) {
     } },
     { name: 'comment-empty', form: 'comment', fields: ['comment-content'], as: 'writer', async submit(page) {
       await page.goto(`${BASE}/controller?action=postDetail&postSlug=${slugs[0]}`);
+      await page.fill('#comment-content', '   ');
+      await lib.submit(page, 'form.stacked-form [type=submit]');
+    } },
+    { name: 'comment-edit-empty', form: 'comment', fields: ['comment-content'], as: 'writer', async submit(page) {
+      await page.goto(`${BASE}/controller?action=editComment&commentId=3`);
       await page.fill('#comment-content', '   ');
       await lib.submit(page, 'form.stacked-form [type=submit]');
     } },
