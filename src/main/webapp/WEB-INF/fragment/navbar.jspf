@@ -11,7 +11,7 @@
         </details>
         <div class="nav-items">
             <ul class="nav-list">
-                <li><a href="<c:url value='${blog:homePath()}' />" class="nav-link" ${empty navAction or navAction == 'latestpost' ? 'aria-current="page"' : ''}><fmt:message key="blog.feed" /></a></li>
+                <li><a href="<c:url value='${blog:homePath()}' />" class="nav-link" ${navAction == 'latestpost' ? 'aria-current="page"' : ''}><fmt:message key="blog.feed" /></a></li>
                 <%-- the categories from the database (NavigationMenu, request attribute navCategories),
                      each under its title in the page's language --%>
                 <c:forEach items="${navCategories}" var="navCategory">
