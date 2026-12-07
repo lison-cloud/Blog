@@ -88,3 +88,9 @@ src/test/browser/run.sh                                    # or: src/test/browse
 ```
 
 They add two long posts and a comment as `writer` on their first run. Results are in `target/browser-checks/`: `summary.json` (every failure, the form and keyboard results) and, per engine, the screenshots and ARIA snapshots; look at the screenshots too. The script exits non-zero when a check fails. No screen reader runs there; `doc/screen-reader-checklist.md` is the manual walk.
+
+## Licences
+
+- **Source code:** the MIT licence, in [`LICENSE`](LICENSE).
+- **Posts:** what the writers publish on the blog is under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/): anyone may reuse a post, also commercially, if they credit its author and link to the post. The footer of every page, the about page, the RSS feed and the editor say so.
+- **Bundled third-party files** keep their own licences: the Roboto Slab font in `src/main/webapp/fonts/roboto-slab/` is under the Apache License 2.0 (its `LICENSE.txt` and `NOTICE.txt` are next to it), and the libraries in the WAR under theirs (`doc/dependencies.md`).
