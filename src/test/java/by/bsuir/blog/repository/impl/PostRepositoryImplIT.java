@@ -87,6 +87,26 @@ class PostRepositoryImplIT {
         }
     }
 
+    /** create.sql gives each seeded post the language it is written in (S9) */
+    @Test
+    void testTheSeedsLanguagesAreThoseOfTheTexts() throws Exception {
+        List<String> languages = new ArrayList<>();
+        for (long id = 1; id <= 4; id++) {
+            languages.add(this.posts.find(id).get().getLanguage());
+        }
+        assertEquals(Arrays.asList("ru", "en", "en", "ru"), languages);
+    }
+
+    /** A post's language is stored and read back, by find and in a list row */
+    @Test
+    void testTheLanguageIsStoredAndReadInListRows() throws Exception {
+        PostEntity post = post("russian", true, "2026-01-01 10:00:00", "2026-01-01 10:00:00");
+        post.setLanguage("ru");
+        long id = this.posts.add(post);
+        assertEquals("ru", this.posts.find(id).get().getLanguage());
+        assertEquals("ru", this.posts.getPage(PostFilter.published(NOW).withAuthor("writer"), 0, 1).get(0).getLanguage());
+    }
+
     /** A list row carries the stored count, though its content is cut */
     @Test
     void testListRowsCarryTheWordCount() throws Exception {

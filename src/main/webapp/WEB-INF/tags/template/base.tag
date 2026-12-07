@@ -9,6 +9,8 @@
 <%@ attribute name="metaPublished" type="java.util.Date" rtexprvalue="true" required="false" %>
 <%@ attribute name="metaModified" type="java.util.Date" rtexprvalue="true" required="false" %>
 <%@ attribute name="metaSection" type="java.lang.String" rtexprvalue="true" required="false" %>
+<%-- the language of the page's content for og:locale when it is not the page's (a post's, S9) --%>
+<%@ attribute name="metaLocale" type="java.lang.String" rtexprvalue="true" required="false" %>
 <%@ include file="/WEB-INF/fragment/base.jspf" %>
 <%-- The layout of every page but log-in and sign-up: skip link, header (banner), navbar (nav), the
      page's content in <main id="main">, on a reading page the sidebar (complementary), footer

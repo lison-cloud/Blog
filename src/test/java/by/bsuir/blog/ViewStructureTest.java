@@ -400,6 +400,27 @@ class ViewStructureTest {
         }
     }
 
+    /** The start tag of a post's title or text on a card or a post page */
+    private static final Pattern POST_TITLE_OR_TEXT = Pattern.compile("<(h1|h2|div) class=\"post-(title|content-body)[^\"]*\"[^>]*>");
+
+    /**
+     * S9: a post's title and text say the post's language where it is not the page's, on the cards
+     * and on the post page, so that screen readers switch voice and browsers hyphenate it rightly
+     */
+    @Test
+    void testPostTitlesAndTextsCarryThePostsLanguage() throws IOException {
+        int found = 0;
+        for (Path file : new Path[] { WEBAPP.resolve(Paths.get("WEB-INF", "fragment", "post.jspf")), PAGES.resolve("postDetail.jsp") }) {
+            Matcher tag = POST_TITLE_OR_TEXT.matcher(read(file));
+            while (tag.find()) {
+                found++;
+                assertTrue(tag.group().contains("${blog:langAttribute(post.language, pageLang)}"), file + ": " + tag.group());
+            }
+        }
+        assertEquals(4, found);
+        assertTrue(read(PAGES.resolve("postDetail.jsp")).contains("metaLocale=\"${post.language}\""));
+    }
+
     /**
      * Every JSP is compiled with session="false" (the prelude sessionless.jspf), so that an anonymous
      * reader's page opens no session; the views read the session only through base.jspf, whose

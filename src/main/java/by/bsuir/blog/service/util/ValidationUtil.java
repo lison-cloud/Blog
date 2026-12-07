@@ -2,6 +2,7 @@ package by.bsuir.blog.service.util;
 
 import java.util.regex.Pattern;
 
+import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.exception.ValidationException;
 
 public class ValidationUtil {
@@ -93,6 +94,12 @@ public class ValidationUtil {
         ValidationUtil.isNotBlank(title);
         if (title.codePointCount(0, title.length()) > MAX_POST_TITLE_LENGTH)
             throw new ValidationException("post title longer than " + MAX_POST_TITLE_LENGTH);
+    }
+
+    /** Rejects anything but the language code of a post: {@code en} or {@code ru} ({@code Post.LANGUAGES}) */
+    public static void isValidPostLanguage(String language) throws ValidationException {
+        if (!Post.isLanguage(language))
+            throw new ValidationException("not a post language: " + language);
     }
 
     /** Rejects null, the empty string and a string of whitespace only */

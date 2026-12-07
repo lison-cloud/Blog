@@ -137,6 +137,52 @@ class PostServiceImplTest {
     }
 
     @Test
+    void testSaveStoresTheLanguageAndRefusesAnyOtherThanEnglishOrRussian() throws Exception {
+        Post post = new Post();
+        post.setUserLogin("anna");
+        post.setTitle("Пулы соединений");
+        post.setCategory(this.java);
+        post.setLanguage("ru");
+        this.service.save(post);
+        assertEquals("ru", this.posts.find(post.getId()).get().getLanguage());
+
+        for (String language : Arrays.asList(null, "", "de", "RU", "eng")) {
+            Post other = new Post();
+            other.setUserLogin("anna");
+            other.setTitle("Other " + language);
+            other.setCategory(this.java);
+            other.setLanguage(language);
+            assertThrows(ValidationException.class, () -> this.service.save(other), String.valueOf(language));
+        }
+        assertEquals(1, this.posts.rows().size());
+    }
+
+    @Test
+    void testTheLanguageReachesTheListsAndThePostPage() throws Exception {
+        PostEntity russian = post("russian", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        russian.setLanguage("ru");
+        post("english", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-03 10:00:00");
+
+        assertEquals(Arrays.asList("en", "ru"), items(this.service.getLatestPost(1)).stream().map(Post::getLanguage)
+                .collect(Collectors.toList()));
+        assertEquals("ru", this.service.getBySlug("russian").get().getLanguage());
+    }
+
+    @Test
+    void testUpdateChangesTheLanguage() throws Exception {
+        PostEntity stored = post("pools", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        Post post = this.service.getBySlug("pools").get();
+        post.setLanguage("ru");
+
+        this.service.update(post);
+
+        assertEquals("ru", this.posts.find(stored.getId()).get().getLanguage());
+        post.setLanguage("fr");
+        assertThrows(ValidationException.class, () -> this.service.update(post));
+        assertEquals("ru", this.posts.find(stored.getId()).get().getLanguage());
+    }
+
+    @Test
     void testSaveStoresPublishedPostWithAuthorCategoryAndTags() throws Exception {
         long existingTag = this.tags.insert("java");
         Post post = new Post();

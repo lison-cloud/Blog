@@ -19,6 +19,8 @@ public class PostEntity
     private boolean pinned;
     /** The words of the content's text (service.util.ReadingTime), stored so that lists need not read the whole body */
     private int wordCount;
+    /** The language the post is written in, {@code en} or {@code ru} (p_lang); English unless set */
+    private String language = "en";
     private Timestamp publishedAt;
     private Timestamp createdAt;
     private Timestamp updatedAt;
@@ -86,6 +88,14 @@ public class PostEntity
         this.wordCount = wordCount;
     }
 
+    public String getLanguage() {
+        return language;
+    }
+
+    public void setLanguage(String language) {
+        this.language = language;
+    }
+
     public Timestamp getPublishedAt() {
         return publishedAt;
     }
@@ -129,7 +139,7 @@ public class PostEntity
     @Override
     public String toString() {
         return "PostEntity [categoryId=" + categoryId + ", content=" + content + ", createdAt=" + createdAt + ", id="
-                + id + ", isPublished=" + published + ", pinned=" + pinned + ", publishedAt=" + publishedAt + ", slug=" + slug + ", title="
+                + id + ", isPublished=" + published + ", pinned=" + pinned + ", language=" + language + ", publishedAt=" + publishedAt + ", slug=" + slug + ", title="
                 + title + ", updatedAt=" + updatedAt + ", userId=" + userId + "]";
     }
 

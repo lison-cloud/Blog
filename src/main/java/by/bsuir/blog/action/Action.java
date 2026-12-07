@@ -27,6 +27,8 @@ public interface Action {
     String POST_CATEGORY = "category";
     String POST_TYPE = "type";
     String POST_TAG = "tag";
+    /** The language a post is written in, the editor's select: en or ru (not "language", LocaleFilter's) */
+    String POST_LANGUAGE = "postLanguage";
     /** The editor's publication date and time, in UTC, as an HTML datetime-local field sends it */
     String POST_PUBLISHED_AT = "publishedAt";
     String SLUG_PARAM = "postSlug";

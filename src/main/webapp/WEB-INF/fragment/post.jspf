@@ -1,5 +1,6 @@
 <%-- The post cards of a list (request attribute posts), each an <article> whose title is an <h2>
-     under the page's <h1>, with its number of comments; "No posts here yet." for an empty list --%>
+     under the page's <h1>, with its number of comments; "No posts here yet." for an empty list. The
+     title and the excerpt of a post in the other language than the page's carry its lang (S9). --%>
 <c:choose>
     <c:when test="${fn:length(posts)==0}">
         <p class="empty-state"><fmt:message key="blog.noposts" /></p>
@@ -33,14 +34,14 @@
                     <%-- from the word count stored with the post (service.util.ReadingTime), not from the cut body --%>
                     <span class="post-reading-time"><fmt:message key="${blog:plural('blog.readingtime', post.readingMinutes, pageLang)}"><fmt:param value="${post.readingMinutes}" /></fmt:message></span>
                 </div>
-                <h2 class="post-title"><a href="<c:out value='${postUrl}' />" class="post-title-link"><c:out value="${post.title}" /></a></h2>
+                <h2 class="post-title"${blog:langAttribute(post.language, pageLang)}><a href="<c:out value='${postUrl}' />" class="post-title-link"><c:out value="${post.title}" /></a></h2>
                 <div class="post-content-tags">
                     <%@ include file="/WEB-INF/fragment/tag.jspf" %>
                 </div>
                 <div class="post-content-category">
                     <a href="<c:url value='${blog:categoryPath(post.category.slug)}' />" class="post-category-link"><format:category category="${post.category}" /></a>
                 </div>
-                <div class="post-content-body">
+                <div class="post-content-body"${blog:langAttribute(post.language, pageLang)}>
                     <%-- the first 400 characters of the text without its Markdown; blog:paragraphs escapes them --%>
                     ${blog:paragraphs(blog:excerpt(post.content, 400))}
                 </div>

@@ -262,7 +262,7 @@ public class PostServiceImpl
 
     /**
      * Changes the stored post with the id of {@code post}: its title, slug, content, category,
-     * published flag and tags (the links are replaced; missing tags are created). The author and the
+     * language, published flag and tags (the links are replaced; missing tags are created). The author and the
      * creation date are kept. {@code updatedAt} becomes now. A published post gets the publication
      * date {@code post} carries (a later one schedules it); without one, publishing a draft dates it
      * now and a published post keeps its date. Taking a post back to draft clears the date, as drafts
@@ -295,6 +295,7 @@ public class PostServiceImpl
                 entity.setContent(post.getContent());
                 entity.setWordCount(ReadingTime.words(post.getContent()));
                 entity.setCategoryId(post.getCategory().getId());
+                entity.setLanguage(post.getLanguage());
                 if (!post.isPublished()) {
                     entity.setPublishedAt(null);
                 } else if (post.getPublishedAt() != null) {
@@ -331,7 +332,8 @@ public class PostServiceImpl
      * "-3", ... appended while another post has it; {@code post} gets the id and the slug.
      *
      * @throws TitleTakenException if another post has the title
-     * @throws ValidationException if the title is blank or over 75 characters, a tag is invalid, or
+     * @throws ValidationException if the title is blank or over 75 characters, the language is not
+     *             one of {@code Post.LANGUAGES}, a tag is invalid, or
      *             another post took the title or the slug between the check and the insert
      */
     @Override
@@ -380,6 +382,7 @@ public class PostServiceImpl
         ValidationUtil.isPresented(post);
         ValidationUtil.isValidPostTitle(post.getTitle());
         ValidationUtil.isPresented(post.getCategory());
+        ValidationUtil.isValidPostLanguage(post.getLanguage());
     }
 
     /**
@@ -430,6 +433,7 @@ public class PostServiceImpl
         post.setSlug(entity.getSlug());
         post.setContent(entity.getContent());
         post.setReadingMinutes(ReadingTime.minutes(entity.getWordCount()));
+        post.setLanguage(entity.getLanguage());
 
         post.setPublished(entity.isPublished());
         post.setScheduled(isScheduled(entity.isPublished(), entity.getPublishedAt(), now()));
@@ -458,6 +462,7 @@ public class PostServiceImpl
         entity.setSlug(post.getSlug());
         entity.setContent(post.getContent());
         entity.setWordCount(ReadingTime.words(post.getContent()));
+        entity.setLanguage(post.getLanguage());
 
         entity.setPublished(post.isPublished());
         entity.setPublishedAt(post.getPublishedAt());
@@ -608,6 +613,7 @@ public class PostServiceImpl
         post.setContent(row.getContent());
         // from the stored count: the content of a list row is cut short
         post.setReadingMinutes(ReadingTime.minutes(row.getWordCount()));
+        post.setLanguage(row.getLanguage());
         post.setPublished(row.isPublished());
         post.setScheduled(isScheduled(row.isPublished(), row.getPublishedAt(), now));
         post.setPinned(row.isPinned());

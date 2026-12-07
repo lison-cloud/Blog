@@ -286,6 +286,7 @@ public final class FakePostRepository
         row.setPublished(post.isPublished());
         row.setPinned(post.isPinned());
         row.setWordCount(post.getWordCount());
+        row.setLanguage(post.getLanguage());
         String content = post.getContent();
         row.setContent(content == null || content.length() <= LIST_CONTENT_LENGTH ? content
                 : content.substring(0, LIST_CONTENT_LENGTH));

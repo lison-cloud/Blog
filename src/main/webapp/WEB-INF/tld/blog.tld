@@ -198,6 +198,19 @@
 
     <function>
         <description>
+            The lang attribute of a post's title or text (view.PostLanguage): ' lang="ru"' when the
+            post's language (en or ru) is not the page's, else the empty string. Print it directly
+            inside the start tag: class="post-title"${blog:langAttribute(post.language, pageLang)}.
+        </description>
+        <name>langAttribute</name>
+        <function-class>by.bsuir.blog.view.PostLanguage</function-class>
+        <function-signature>
+            java.lang.String langAttribute(java.lang.String,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
             The share links of a page (view.ShareLinks): a list of links, each with the message key
             of the service's name (nameKey) and its address (url, print it with c:out), for the
             page's absolute address and title.

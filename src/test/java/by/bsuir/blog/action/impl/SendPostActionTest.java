@@ -16,6 +16,7 @@ import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.security.SessionUser;
 
 class SendPostActionTest {
 
@@ -43,6 +44,33 @@ class SendPostActionTest {
         assertEquals(this.blog.life.getId(), stored.getCategoryId());
         assertTrue(stored.isPublished());
         assertEquals(2, this.blog.tags.getByPostId(stored.getId()).size());
+    }
+
+    @Test
+    void testThePostIsStoredInTheLanguageChosenInTheEditor() throws Exception {
+        send(form("Russian from English", "java", "publish", "").param(Action.POST_LANGUAGE, "ru"));
+
+        assertEquals("ru", this.blog.posts.getBySlug("russian-from-english").get().getLanguage());
+    }
+
+    @Test
+    void testWithoutAChoiceThePostIsInTheInterfaceLanguage() throws Exception {
+        FakeHttpServletRequest russian = form("Without choice", "java", "publish", "");
+        russian.session().with(SessionUser.LANGUAGE_ATTRIBUTE, "ru");
+        send(russian);
+        send(form("English default", "java", "publish", ""));
+
+        assertEquals("ru", this.blog.posts.getBySlug("without-choice").get().getLanguage());
+        assertEquals("en", this.blog.posts.getBySlug("english-default").get().getLanguage());
+    }
+
+    @Test
+    void testAnUnknownLanguageShowsTheEditorWithTheGeneralMessage() throws Exception {
+        FakeHttpServletRequest request = form("German", "java", "publish", "").param(Action.POST_LANGUAGE, "de");
+
+        assertEquals(ActionResult.forward("/WEB-INF/pages/postWrite.jsp"), send(request));
+        assertEquals("blog.postinvalid", request.attribute("failure_message"));
+        assertTrue(this.blog.posts.rows().isEmpty());
     }
 
     @Test

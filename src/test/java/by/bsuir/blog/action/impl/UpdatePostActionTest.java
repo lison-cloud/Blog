@@ -48,6 +48,15 @@ class UpdatePostActionTest {
     }
 
     @Test
+    void testTheAuthorChangesThePostsLanguage() throws Exception {
+        assertEquals("en", this.pools.getLanguage());
+
+        send(form(this.blog.anna, this.pools.getId(), "Пулы", "publish").param(Action.POST_LANGUAGE, "ru"));
+
+        assertEquals("ru", this.blog.posts.find(this.pools.getId()).get().getLanguage());
+    }
+
+    @Test
     void testBackToDraftGoesToTheAuthorsList() throws Exception {
         assertEquals(ActionResult.redirect("/author/anna/posts"),
                 send(form(this.blog.anna, this.pools.getId(), "Later", "draft")));

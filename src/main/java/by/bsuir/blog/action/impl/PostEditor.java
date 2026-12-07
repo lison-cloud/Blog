@@ -19,6 +19,7 @@ import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.view.ViewSession;
 
 /**
  * What the actions around the post editor ({@code postWrite.jsp}) share: reading the form, showing
@@ -39,8 +40,9 @@ final class PostEditor {
     static final String BAD_DATE = "blog.baddate";
 
     /**
-     * The post as the form describes it: title (without surrounding spaces), content, published
-     * flag, publication date ({@link #publishedAt}; null if the field is empty or cannot be read),
+     * The post as the form describes it: title (without surrounding spaces), content, language (the
+     * interface language if the form has none; the service refuses a value that is not a post's
+     * language), published flag, publication date ({@link #publishedAt}; null if the field is empty or cannot be read),
      * tags (separated by whitespace) and the category named by its slug, null if there is no such
      * category. Id, slug and author are left to the caller, which checks {@link #hasBadDate} first.
      */
@@ -51,6 +53,8 @@ final class PostEditor {
         Post post = new Post();
         post.setTitle(title == null ? null : title.trim());
         post.setContent(request.getParameter(Action.POST_BODY));
+        String language = request.getParameter(Action.POST_LANGUAGE);
+        post.setLanguage(language == null || language.isEmpty() ? ViewSession.language(request) : language);
         post.setPublished(PUBLISH.equals(request.getParameter(Action.POST_TYPE)));
         post.setPublishedAt(publishedAt(request.getParameter(Action.POST_PUBLISHED_AT)).orElse(null));
         List<String> tagList = new ArrayList<>();

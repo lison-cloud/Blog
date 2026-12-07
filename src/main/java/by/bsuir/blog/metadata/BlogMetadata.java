@@ -50,6 +50,7 @@ public class BlogMetadata
     public static final String UR_ROLE = "ur_role";
     public static final String P_TITLE = "p_title";
     public static final String P_PINNED = "p_pinned";
+    public static final String P_LANG = "p_lang";
     public static final String PC_TEXT = "pc_text";
     public static final String PC_UPDATED_AT = "pc_updatedAt";
     public static final String PC_APPROVED = "pc_approved";
@@ -142,6 +143,7 @@ public class BlogMetadata
                 .column(P_PINNED, PostEntity::isPinned, PostEntity::setPinned, Boolean.class)
                 // INT UNSIGNED, read as an Integer: a TEXT of at most 65,535 bytes holds far fewer words
                 .column("p_wordCount", PostEntity::getWordCount, PostEntity::setWordCount, Integer.class)
+                .column(P_LANG, PostEntity::getLanguage, PostEntity::setLanguage, String.class)
                 .build();
     }
 

@@ -2,11 +2,12 @@
      comments those the viewer may see: one waiting for approval only for its author and admins,
      marked), relatedPosts; comment_failure, failure_message and commentText after a refused comment. The
      post's title is the page's <h1>. The head describes it as an article (fragment/meta.jspf): its
-     excerpt, its one address, its dates and its category. --%>
+     excerpt, its one address, its dates, its category and its language (og:locale); its title and
+     text carry lang when the post's language is not the page's (S9). --%>
 <c:set var="postAddress" value="${blog:absoluteUrl(pageContext.request, blog:postPath(post.slug))}" />
 <template:base htmlTitle="${post.title}" metaDescription="${blog:metaDescription(post.content)}"
                metaCanonical="${postAddress}" metaType="article" metaPublished="${post.published ? post.publishedAt : null}"
-               metaModified="${post.updatedAt}" metaSection="${post.category.titleIn(pageLang)}">
+               metaModified="${post.updatedAt}" metaSection="${post.category.titleIn(pageLang)}" metaLocale="${post.language}">
     <%@ include file="/WEB-INF/fragment/notice.jspf" %>
     <article class="post card post-full">
         <div class="meta-info">
@@ -29,9 +30,9 @@
                 <span class="post-draft post-pinned"><fmt:message key="blog.pinned" /></span>
             </c:if>
         </div>
-        <h1 class="post-title"><c:out value="${post.title}" /></h1>
+        <h1 class="post-title"${blog:langAttribute(post.language, pageLang)}><c:out value="${post.title}" /></h1>
         <%-- Markdown, rendered with raw HTML escaped and unsafe links refused (view.Markdown) --%>
-        <div class="post-content-body post-markdown">
+        <div class="post-content-body post-markdown"${blog:langAttribute(post.language, pageLang)}>
             ${blog:markdown(post.content)}
         </div>
         <%-- Edit for the author; Delete for the author and admins. The actions check it again. Their
@@ -108,7 +109,7 @@
             <ul class="related-list">
                 <c:forEach items="${relatedPosts}" var="related">
                     <li>
-                        <a href="<c:url value='${blog:postPath(related.slug)}' />" class="related-link"><c:out value="${related.title}" /></a>
+                        <a href="<c:url value='${blog:postPath(related.slug)}' />" class="related-link"${blog:langAttribute(related.language, pageLang)}><c:out value="${related.title}" /></a>
                         <span class="related-meta"><c:out value="${related.userLogin}" />, <format:date value="${related.publishedAt}" /></span>
                     </li>
                 </c:forEach>

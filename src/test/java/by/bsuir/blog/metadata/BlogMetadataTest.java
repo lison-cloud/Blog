@@ -65,7 +65,7 @@ class BlogMetadataTest {
 
     private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\) ENGINE",
             Pattern.DOTALL);
-    private static final Pattern COLUMN = Pattern.compile("^\\s*(\\w+) (BIGINT|INT|VARCHAR|TEXT|BOOLEAN|DATETIME)\\b(.*)$");
+    private static final Pattern COLUMN = Pattern.compile("^\\s*(\\w+) (BIGINT|INT|VARCHAR|CHAR|TEXT|BOOLEAN|DATETIME)\\b(.*)$");
 
     /** Column name to "may be NULL", per table, read from create.sql */
     private static Map<String, Map<String, Boolean>> schema() throws IOException {
@@ -156,6 +156,7 @@ class BlogMetadataTest {
         assertEquals(Boolean.FALSE, schema.get("post").get("p_published"));
         assertTrue(schema.get("writer_request").get("wr_reason"));
         assertEquals(Boolean.FALSE, schema.get("post_comment").get("pc_approved"));
+        assertEquals(Boolean.FALSE, schema.get("post").get("p_lang"));
     }
 
 }

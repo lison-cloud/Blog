@@ -1,6 +1,6 @@
 <%-- The post editor, for a new post or, when post has an id, for editing that post. Request
      attributes: categories (from the database); post and postTags when editing or when a sent post
-     comes back with an error; write_failure and failure_message for that error, announced and tied
+     comes back with an error (a new post's language is the interface language until chosen); write_failure and failure_message for that error, announced and tied
      to the field it is about (the date for blog.baddate, else the title). --%>
 <c:set var="editing" value="${not empty post and post.id > 0}" />
 <c:choose>
@@ -29,6 +29,15 @@
                     <select id="type" name="type" aria-describedby="licence-note">
                         <option value="draft"><fmt:message key="blog.draft" /></option>
                         <option value="publish" ${post.published ? 'selected' : ''}><fmt:message key="blog.publish" /></option>
+                    </select>
+                </div>
+                <%-- the language the post is written in (S9): its page and cards mark it with lang="..." --%>
+                <c:set var="postLanguage" value="${empty post ? pageLang : post.language}" />
+                <div class="form-field">
+                    <label for="postLanguage"><fmt:message key="blog.postlanguage" /></label>
+                    <select id="postLanguage" name="postLanguage">
+                        <option value="en" lang="en" ${postLanguage == 'en' ? 'selected' : ''}><fmt:message key="blog.postlang.en" /></option>
+                        <option value="ru" lang="ru" ${postLanguage == 'ru' ? 'selected' : ''}><fmt:message key="blog.postlang.ru" /></option>
                     </select>
                 </div>
                 <div class="form-field">

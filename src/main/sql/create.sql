@@ -95,6 +95,10 @@ CREATE TABLE post (
     -- the number of words of p_content's text without its Markdown, written with every save; the
     -- reading time of the cards and the post page comes from it (service.util.ReadingTime)
     p_wordCount INT UNSIGNED NOT NULL DEFAULT 0,
+    -- the language the post is written in (S9), 'en' or 'ru', chosen in the editor: the post page and
+    -- the cards mark its title and text with lang="..." where it differs from the page's language,
+    -- and the reading lists and the RSS feed can be filtered by it (?lang=ru)
+    p_lang CHAR(2) NOT NULL,
     FOREIGN KEY (p_u_id) REFERENCES user (u_id) 
     ON DELETE NO ACTION
     ON UPDATE NO ACTION,
@@ -219,28 +223,28 @@ INSERT INTO category(c_title_en, c_title_ru, c_slug) VALUES ('Design', 'Диза
 -- post table: p_content is Markdown (view.Markdown). In the first post, WS-\\* is an escaped
 -- asterisk (MySQL reads \\ as one backslash), which would otherwise start emphasis.
 
-INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
+INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt, p_lang)
 VALUES (2, 1, 'Расширенный материал по Java 8','Не секрет, что многие Java-программисты, начиная свой путь в индустрии, уделяют большое внимание «тяжелым» технологиям — OpenJPA, Spring, JAX-RS, EJB, WS-\\*,… Это дает возможность как скорее влиться в современные корпоративные проекты, так и максимизировать скорость роста зарплаты.
 Многие из них в конце концов «спускаются» до технологий лежащих в основе указанных фреймворков — JDBC, Servlet API, NIO/NIO.2. Однако прискорбно, что зачастую не остается время на детальное изучение самого языка и возможностей платформы.Речь идет не о тонкостях или экзотике, а о том, что составляет существенную часть работы фреймворка: Servlet-контейнер использует множественные ClassLoader-ы, JPA2-провайдер использует манипулирование байткодом, абсолютное большинство библиотек используют Reflection API, всеобщее использование Generics только «усугубилось» с появлением функциональных интерфейсов (java.lang.function.*) и лямбд.
-На недопонимание изначальной платформы (ClassLoader, Reflection API) накладываются «новвоведения» Java 5 (Generics), а теперь еще и Java 8 (методы в интерфейсах, ссылки на методы, лямбды, Stream API, JSR 308: Pluggable Type Systems). Надо обратить внимание на то, что Generics + Java 8 — это не просто языковые фичи, это частично переход к функциональному стилю программирования.', 1, '228603', '2014-7-4 16:38:37','2014-7-8 16:38:37');
+На недопонимание изначальной платформы (ClassLoader, Reflection API) накладываются «новвоведения» Java 5 (Generics), а теперь еще и Java 8 (методы в интерфейсах, ссылки на методы, лямбды, Stream API, JSR 308: Pluggable Type Systems). Надо обратить внимание на то, что Generics + Java 8 — это не просто языковые фичи, это частично переход к функциональному стилю программирования.', 1, '228603', '2014-7-4 16:38:37','2014-7-8 16:38:37', 'ru');
 
-INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
+INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt, p_lang)
 VALUES (3, 1, 'The most interesting C# / .NET blogs and websites',
 'Let''s take a look at the list of information sources that can be useful for the C# / .NET developers. Our list includes blogs, repositories with source code, standards and accounts of developers who covers the deep aspects of the C# and .NET.',
- 1, '599503', '2021-1-6 14:00:00', '2021-1-7 14:00:00');
+ 1, '599503', '2021-1-6 14:00:00', '2021-1-7 14:00:00', 'en');
 
-INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
+INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt, p_lang)
 VALUES (4, 2, 'Windows and Linux (Fedora KDE): difference, configuration, dual-boot',
 'I reinstalled both Windows and Linux recently on a notebook PC, and I decided to write the summary article about my experience with both OS. I\'m also going to describe how to configure each OS via command-line and set up a dual-boot system.
 I couldn\'t place very detailed information about each aspect in this article, so if you think there\'s something important missing - please send me a message, I\'ll do my best to update the article.',
- 1, '597959', '2021-12-26 19:11:00', '2021-12-29 19:11:00');
+ 1, '597959', '2021-12-26 19:11:00', '2021-12-29 19:11:00', 'en');
  
-INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
+INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt, p_lang)
 VALUES (5, 3, 'Японский дизайн — больше, чем минимализм',
 'Однородная страна, полная контрастов
 Проблема, с которой я, как дизайнер презентаций, сталкиваюсь чаще всего, — это необходимость втиснуть большой объем информации на минимальное количество слайдов (так хочет клиент) и при этом разместить информацию эстетически привлекательно.
 «Это невозможно» — думаю я, переставляя текстовые блоки, словно игрок в Тетрис. Но внезапно мне приходит мысль, что именно в этом преуспели японцы. Просто взгляните на их меню, на их журналы, брошюры или даже на улицы японских городов.',
- 1, '596679', '2021-12-29 11:43:00','2022-1-1 11:43:00' );
+ 1, '596679', '2021-12-29 11:43:00','2022-1-1 11:43:00', 'ru');
  
  
 
