@@ -989,6 +989,34 @@ textarea {
     font-size: 1.2rem;
 }
 
+/* ---------- sharing a post ---------- */
+
+/* plain links in a row that wraps; each is a target of at least 24 px */
+.share-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    font-family: var(--ui-font);
+}
+
+.share-link {
+    display: inline-block;
+    padding: 2px 0;
+}
+
+/* the post's address as text to select and copy; a long one wraps instead of widening the page */
+.permalink {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.permalink-url {
+    overflow-wrap: anywhere;
+}
+
 /* ---------- related posts under a post ---------- */
 
 .related-list {

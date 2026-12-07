@@ -72,6 +72,21 @@
             </div>
         </div>
     </article>
+    <%-- plain links to share the post (view.ShareLinks: its address and title encoded, nothing loaded
+         from those services) and its address as text to copy; only once the public may see it --%>
+    <c:if test="${post.published and not post.scheduled}">
+        <section class="share card" aria-labelledby="share-heading">
+            <h2 id="share-heading" class="section-title"><fmt:message key="blog.share" /></h2>
+            <ul class="share-list">
+                <c:forEach items="${blog:shareLinks(postAddress, post.title)}" var="share">
+                    <fmt:message key="${share.nameKey}" var="shareName" />
+                    <fmt:message key="blog.a11y.share" var="shareLabel"><fmt:param value="${shareName}" /><fmt:param value="${post.title}" /></fmt:message>
+                    <li><a href="<c:out value='${share.url}' />" class="share-link" rel="nofollow noopener noreferrer" aria-label="<c:out value='${shareLabel}' />"><c:out value="${shareName}" /></a></li>
+                </c:forEach>
+            </ul>
+            <p class="permalink"><fmt:message key="blog.permalink" />${' '}<a href="<c:out value='${postAddress}' />" class="permalink-url"><c:out value="${postAddress}" /></a></p>
+        </section>
+    </c:if>
     <%-- up to five visible posts in the same category or with a shared tag, newest first (relatedPosts,
          PostDetailAction); nothing when there are none --%>
     <c:if test="${not empty relatedPosts}">

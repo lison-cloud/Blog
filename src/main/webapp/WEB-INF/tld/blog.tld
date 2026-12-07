@@ -208,4 +208,17 @@
         </function-signature>
     </function>
 
+    <function>
+        <description>
+            The share links of a page (view.ShareLinks): a list of links, each with the message key
+            of the service's name (nameKey) and its address (url, print it with c:out), for the
+            page's absolute address and title.
+        </description>
+        <name>shareLinks</name>
+        <function-class>by.bsuir.blog.view.ShareLinks</function-class>
+        <function-signature>
+            java.util.List of(java.lang.String,java.lang.String)
+        </function-signature>
+    </function>
+
 </taglib>
