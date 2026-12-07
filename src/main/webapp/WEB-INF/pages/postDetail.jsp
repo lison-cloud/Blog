@@ -74,7 +74,10 @@
         </div>
     </article>
     <%-- plain links to share the post (view.ShareLinks: its address and title encoded, nothing loaded
-         from those services) and its address as text to copy; only once the public may see it --%>
+         from those services) and its address as text to copy; only once the public may see it. The
+         "Copy link" button is hidden in the markup: js/copy-link.js shows it where the clipboard can be
+         written and says in the live region whether the copy worked; without the script the address
+         stays to select. --%>
     <c:if test="${post.published and not post.scheduled}">
         <section class="share card" aria-labelledby="share-heading">
             <h2 id="share-heading" class="section-title"><fmt:message key="blog.share" /></h2>
@@ -86,6 +89,14 @@
                 </c:forEach>
             </ul>
             <p class="permalink"><fmt:message key="blog.permalink" />${' '}<a href="<c:out value='${postAddress}' />" class="permalink-url"><c:out value="${postAddress}" /></a></p>
+            <fmt:message key="blog.copylink.done" var="copiedText" />
+            <fmt:message key="blog.copylink.failed" var="copyFailedText" />
+            <div class="copy-link-row">
+                <button type="button" class="button button-small copy-link" hidden data-url="<c:out value='${postAddress}' />" data-status="copy-status"
+                        data-copied="<c:out value='${copiedText}' />" data-failed="<c:out value='${copyFailedText}' />"><fmt:message key="blog.copylink" /></button>
+                <span id="copy-status" class="copy-status" role="status"></span>
+            </div>
+            <script src="<c:url value='/js/copy-link.js' />" defer></script>
         </section>
     </c:if>
     <%-- up to five visible posts in the same category or with a shared tag, newest first (relatedPosts,

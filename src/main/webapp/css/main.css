@@ -1142,6 +1142,21 @@ textarea {
     overflow-wrap: anywhere;
 }
 
+/* the "Copy link" button (hidden until js/copy-link.js shows it; .button would otherwise override
+   the attribute) and the live region that says whether the copy worked, which stays displayed even
+   when empty so that screen readers know it before it speaks */
+.copy-link-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 12px;
+}
+
+.copy-link[hidden] {
+    display: none;
+}
+
 /* ---------- related posts under a post ---------- */
 
 .related-list {

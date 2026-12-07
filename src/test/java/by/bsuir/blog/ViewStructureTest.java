@@ -10,6 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -422,28 +424,38 @@ class ViewStructureTest {
 
     private static final Pattern SCRIPT = Pattern.compile("<script\\b((?:<[^>]*>|[^<>])*)>(.*?)</script>", Pattern.DOTALL);
     /** A local script's address: a c:url of a file under /js/ */
-    private static final Pattern LOCAL_SCRIPT = Pattern.compile("src=\"<c:url value='/js/[a-zA-Z0-9-]+\\.js' />\"");
+    private static final Pattern LOCAL_SCRIPT = Pattern.compile("src=\"<c:url value='/js/([a-zA-Z0-9-]+\\.js)' />\"");
     private static final Pattern EVENT_HANDLER_ATTRIBUTE = Pattern.compile("<[a-zA-Z][^>]*\\son[a-z]+\\s*=", Pattern.CASE_INSENSITIVE);
 
     /**
-     * The only JavaScript is an optional enhancement in a local file: every script element loads a
-     * file under /js/ with defer and has no body, and no element has an on... attribute (an inline
-     * handler), so the pages work as they are without scripts and a Content-Security-Policy without
+     * The scripts the owner allowed (decision 8, updated on 2026-12-07), each with the one view that
+     * loads it: js/menu.js closes the menus on every page, js/copy-link.js shows and runs the post's
+     * "Copy link" button
+     */
+    private static final List<String> SCRIPTS = Arrays.asList("head.jspf: menu.js", "postDetail.jsp: copy-link.js");
+
+    /**
+     * JavaScript is a small set of optional enhancements, each in a local file: every script element
+     * loads one of the listed files under /js/ with defer and has no body, from the view listed for
+     * it, every file under /js/ is listed, and no element has an on... attribute (an inline handler),
+     * so the pages work as they are without scripts and a Content-Security-Policy without
      * 'unsafe-inline' would fit them
      */
     @Test
-    void testScriptsAreLocalDeferredAndExternal() throws IOException {
+    void testScriptsAreListedLocalDeferredAndExternal() throws IOException {
         List<String> wrong = new ArrayList<>();
-        int scripts = 0;
+        List<String> loaded = new ArrayList<>();
         for (Path file : views()) {
             String view = JSP_COMMENT.matcher(read(file)).replaceAll("");
             Matcher script = SCRIPT.matcher(view);
             while (script.find()) {
-                scripts++;
                 String attributes = script.group(1);
-                if (!LOCAL_SCRIPT.matcher(attributes).find() || !attributes.matches("(?s).*\\sdefer[\\s>]?.*")
+                Matcher local = LOCAL_SCRIPT.matcher(attributes);
+                if (!local.find() || !attributes.matches("(?s).*\\sdefer[\\s>]?.*")
                         || !script.group(2).trim().isEmpty()) {
                     wrong.add(file.getFileName() + ": " + script.group().replaceAll("\\s+", " "));
+                } else {
+                    loaded.add(file.getFileName() + ": " + local.group(1));
                 }
             }
             if (count(Pattern.compile("<script\\b"), view) != count(SCRIPT, view)) {
@@ -455,7 +467,36 @@ class ViewStructureTest {
             }
         }
         assertEquals(new ArrayList<String>(), wrong);
-        assertEquals(1, scripts, "the one script, js/menu.js, is loaded by head.jspf");
+        Collections.sort(loaded);
+        assertEquals(SCRIPTS, loaded, "only the listed scripts, each from its view");
+        try (Stream<Path> files = Files.list(WEBAPP.resolve("js"))) {
+            assertEquals(Arrays.asList("copy-link.js", "menu.js"),
+                    files.map(f -> f.getFileName().toString()).sorted().collect(Collectors.toList()),
+                    "every script under /js/ is listed");
+        }
+    }
+
+    /**
+     * The "Copy link" button exists only for the script: hidden in the markup (a reader without
+     * JavaScript sees the address to select instead), a plain button outside any form, and its
+     * outcome is said in a polite live region (role="status") that the button names
+     */
+    @Test
+    void testTheCopyLinkButtonIsHiddenUntilTheScriptShowsIt() throws IOException {
+        String post = read(PAGES.resolve("postDetail.jsp"));
+        Matcher button = Pattern.compile("<button type=\"button\" class=\"[^\"]*\\bcopy-link\\b[^\"]*\"((?:<[^>]*>|[^<>])*)>").matcher(post);
+        assertTrue(button.find());
+        String attributes = button.group(1);
+        assertTrue(attributes.matches("(?s)\\s+hidden\\s.*"), attributes);
+        assertTrue(attributes.contains("data-url=\"<c:out value='${postAddress}' />\""), attributes);
+        assertTrue(attributes.contains("data-status=\"copy-status\""), attributes);
+        assertTrue(attributes.contains("data-copied=\"<c:out value='${copiedText}' />\""), attributes);
+        assertTrue(attributes.contains("data-failed=\"<c:out value='${copyFailedText}' />\""), attributes);
+        assertTrue(post.contains("<span id=\"copy-status\" class=\"copy-status\" role=\"status\"></span>"));
+        // the address stays as a link to select
+        assertTrue(post.contains("class=\"permalink-url\""));
+        String css = read(WEBAPP.resolve(Paths.get("css", "main.css")));
+        assertTrue(css.contains(".copy-link[hidden] {\n    display: none;\n}"), "the button class must not show it");
     }
 
     @Test
@@ -463,6 +504,7 @@ class ViewStructureTest {
         assertTrue(SCRIPT.matcher("<script>alert(1)</script>").find());
         assertFalse(LOCAL_SCRIPT.matcher(" src=\"https://cdn.example/x.js\" defer").find());
         assertTrue(LOCAL_SCRIPT.matcher(" src=\"<c:url value='/js/menu.js' />\" defer").find());
+        assertTrue(LOCAL_SCRIPT.matcher(" src=\"<c:url value='/js/copy-link.js' />\" defer").find());
         assertTrue(EVENT_HANDLER_ATTRIBUTE.matcher("<button onclick=\"go()\">").find());
         assertTrue(EVENT_HANDLER_ATTRIBUTE.matcher("<body\n  onLoad='x()'>").find());
         assertFalse(EVENT_HANDLER_ATTRIBUTE.matcher("<a href=\"x\" class=\"one\">").find());
