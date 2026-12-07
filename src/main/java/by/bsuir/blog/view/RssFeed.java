@@ -35,10 +35,13 @@ public final class RssFeed {
      *            the channel's description
      * @param language
      *            the channel's language, e.g. {@code en}
+     * @param copyright
+     *            the channel's copyright notice: the posts' licence
      * @param posts
      *            the posts, newest first; each needs a title, slug, content and publication date
      */
-    public static String of(String base, String title, String description, String language, List<Post> posts) {
+    public static String of(String base, String title, String description, String language, String copyright,
+            List<Post> posts) {
         StringBuilder xml = new StringBuilder(2048);
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\">\n");
@@ -47,6 +50,7 @@ public final class RssFeed {
         element(xml, "link", base + "/controller");
         element(xml, "description", description);
         element(xml, "language", language);
+        element(xml, "copyright", copyright);
         xml.append("<atom:link href=\"").append(escape(base + "/controller?action=rss"))
                 .append("\" rel=\"self\" type=\"application/rss+xml\"/>\n");
         if (!posts.isEmpty() && posts.get(0).getPublishedAt() != null) {

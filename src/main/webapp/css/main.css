@@ -449,6 +449,13 @@ main:focus {
     color: var(--rss);
 }
 
+/* the posts' licence, a line of its own under the name and the links */
+.footer-licence {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.9rem;
+}
+
 .footer-rss:hover {
     color: var(--rss);
 }

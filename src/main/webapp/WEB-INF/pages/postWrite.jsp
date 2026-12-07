@@ -26,7 +26,7 @@
             <div class="form-row">
                 <div class="form-field">
                     <label for="type"><fmt:message key="blog.type" /></label>
-                    <select id="type" name="type">
+                    <select id="type" name="type" aria-describedby="licence-note">
                         <option value="draft"><fmt:message key="blog.draft" /></option>
                         <option value="publish" ${post.published ? 'selected' : ''}><fmt:message key="blog.publish" /></option>
                     </select>
@@ -67,8 +67,12 @@
                 <label for="tags"><fmt:message key="blog.tag" /></label>
                 <input type="text" id="tags" name="tag" value="<c:out value='${postTags}' />">
             </div>
+            <%-- what publishing means for the post's licence, next to the button that publishes; the
+                 type select names it too, so a screen reader hears it on the way to the button --%>
+            <fmt:message key="blog.licence.url" var="licenceUrl" />
+            <p id="licence-note" class="form-hint licence-note"><fmt:message key="blog.licence.publish" />${' '}<a href="<c:out value='${licenceUrl}' />" rel="license"><fmt:message key="blog.licence.name" /></a>.</p>
             <div class="form-actions">
-                <button type="submit" class="button button-primary"><fmt:message key="blog.save" /></button>
+                <button type="submit" class="button button-primary" aria-describedby="licence-note"><fmt:message key="blog.save" /></button>
             </div>
         </form>
     </div>

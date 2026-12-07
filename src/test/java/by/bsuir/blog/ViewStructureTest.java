@@ -373,6 +373,22 @@ class ViewStructureTest {
     }
 
     /**
+     * The posts' licence (CC BY 4.0, owner's decision of 2026-12-07) is named in every page's footer and
+     * next to the editor's button that publishes, as a plain link from the bundles (nothing loaded from
+     * another server), which the editor's controls point to with aria-describedby
+     */
+    @Test
+    void testTheFooterAndTheEditorNameThePostsLicence() throws IOException {
+        String layout = read(WEBAPP.resolve(Paths.get("WEB-INF", "tags", "template", "base.tag")));
+        assertTrue(layout.contains("<fmt:message key=\"blog.licence.url\" var=\"licenceUrl\" />"));
+        assertTrue(layout.contains("rel=\"license\""));
+        String editor = read(PAGES.resolve("postWrite.jsp"));
+        assertTrue(editor.contains("id=\"licence-note\""));
+        assertTrue(editor.contains("<select id=\"type\" name=\"type\" aria-describedby=\"licence-note\">"));
+        assertTrue(editor.contains("rel=\"license\""));
+    }
+
+    /**
      * Every JSP is compiled with session="false" (the prelude sessionless.jspf), so that an anonymous
      * reader's page opens no session; the views read the session only through base.jspf, whose
      * functions never create one, and the CSRF field, which creates one for a POST form

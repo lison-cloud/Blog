@@ -16,6 +16,10 @@ The feed starts with the posts the administrators have pinned, followed by the n
 
 The blog loads nothing from other servers: its fonts and styles come from the blog itself. Reading sets no cookie; a session cookie is set only when you choose a language, log in or open a form. Your email address is never shown to other readers.
 
+# Licences
+
+Posts are published under the [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/deed.en) ([legal code](https://creativecommons.org/licenses/by/4.0/legalcode.en)). You may copy, share and adapt a post, also commercially, if you credit its author, link to the post and say whether you changed it. The blog's source code is under the MIT licence.
+
 # Contact
 
 The blog is run by its [administrator](controller?action=userProfile&userLogin=admin). Each post belongs to its author.

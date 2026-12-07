@@ -58,7 +58,7 @@ class RssFeedTest {
     }
 
     private static String feed(Post... posts) {
-        return RssFeed.of(BASE, "Blog", "The newest posts", "en", Arrays.asList(posts));
+        return RssFeed.of(BASE, "Blog", "The newest posts", "en", "Posts are under CC BY 4.0 & more", Arrays.asList(posts));
     }
 
     @Test
@@ -74,6 +74,7 @@ class RssFeedTest {
         assertEquals(BASE + "/controller", text(channel, "link"));
         assertEquals("The newest posts", text(channel, "description"));
         assertEquals("en", text(channel, "language"));
+        assertEquals("Posts are under CC BY 4.0 & more", text(channel, "copyright"));
         Element self = (Element) doc.getElementsByTagNameNS("http://www.w3.org/2005/Atom", "link").item(0);
         assertEquals(BASE + "/controller?action=rss", self.getAttribute("href"));
         assertEquals("self", self.getAttribute("rel"));
@@ -96,7 +97,7 @@ class RssFeedTest {
 
     @Test
     void testTheCategoryIsInEnglishAlsoInARussianFeed() throws Exception {
-        Element item = (Element) parse(RssFeed.of(BASE, "Блог", "d", "ru",
+        Element item = (Element) parse(RssFeed.of(BASE, "Блог", "d", "ru", "c",
                 Arrays.asList(post("Пулы", "puly", "x", "2026-11-25T14:03:00Z")))).getElementsByTagName("item").item(0);
 
         assertEquals("Development", text(item, "category"));
@@ -164,7 +165,7 @@ class RssFeedTest {
 
     @Test
     void testAnEmptyListIsAChannelWithoutItems() throws Exception {
-        Document doc = parse(RssFeed.of(BASE, "Blog", "d", "ru", Collections.<Post>emptyList()));
+        Document doc = parse(RssFeed.of(BASE, "Blog", "d", "ru", "c", Collections.<Post>emptyList()));
 
         assertEquals(0, doc.getElementsByTagName("item").getLength());
         assertEquals(0, doc.getElementsByTagName("lastBuildDate").getLength());

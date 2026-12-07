@@ -47,6 +47,10 @@
                     <li><a href="<c:url value='/controller'><c:param name='action' value='about' /></c:url>" class="footer-link" ${fn:toLowerCase(param.action) == 'about' ? 'aria-current="page"' : ''}><fmt:message key="blog.about" /></a></li>
                     <li><a href="<c:url value='/controller'><c:param name='action' value='rss' /></c:url>" class="footer-rss" type="application/rss+xml"><fmt:message key="blog.rss" /></a></li>
                 </ul>
+                <%-- the licence of the posts (owner's decision, 2026-12-07): a plain link to the licence's
+                     summary in the page's language, nothing loaded from creativecommons.org --%>
+                <fmt:message key="blog.licence.url" var="licenceUrl" />
+                <p class="footer-licence"><fmt:message key="blog.licence" />${' '}<a href="<c:out value='${licenceUrl}' />" rel="license" class="footer-link"><fmt:message key="blog.licence.name" /></a></p>
             </div>
         </footer>
     </body>

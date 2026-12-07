@@ -49,7 +49,7 @@ public class RssAction
         String language = ViewSession.language(request);
         ResourceBundle messages = ResourceBundle.getBundle("Blog-messages", new Locale(language));
         String xml = RssFeed.of(SiteUrl.base(request), messages.getString("blog.name"),
-                messages.getString("blog.rssdescription"), language,
+                messages.getString("blog.rssdescription"), language, messages.getString("blog.rss.copyright"),
                 // page 1 always exists; should the service ever say otherwise, the feed is empty, not a 500
                 page.map(Page::getItems).orElse(Collections.<Post>emptyList()));
 
