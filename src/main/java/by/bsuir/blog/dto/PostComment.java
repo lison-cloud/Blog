@@ -9,8 +9,12 @@ public class PostComment
     private long id;
     private String text;
     private Timestamp publishedAt;
+    /** When its author last edited it; null if never */
+    private Timestamp updatedAt;
     /** The author's id, which ownership checks compare; the login is only for showing */
     private long userId;
+    /** The post it is on */
+    private long postId;
     private String userLogin;
 
     public PostComment() {
@@ -33,12 +37,28 @@ public class PostComment
         this.text = text;
     }
 
+    public Timestamp getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Timestamp updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
     public Timestamp getPublishedAt() {
         return publishedAt;
     }
 
     public void setPublishedAt(Timestamp publishedAt) {
         this.publishedAt = publishedAt;
+    }
+
+    public long getPostId() {
+        return postId;
+    }
+
+    public void setPostId(long postId) {
+        this.postId = postId;
     }
 
     public long getUserId() {

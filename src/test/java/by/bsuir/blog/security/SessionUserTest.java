@@ -43,6 +43,14 @@ class SessionUserTest {
     }
 
     @Test
+    void testOnlyTheAuthorMayEditNotEvenAnAdmin() {
+        assertTrue(USER.mayEdit(USER.getId()));
+        assertFalse(USER.mayEdit(WRITER.getId()));
+        assertFalse(ADMIN.mayEdit(WRITER.getId()));
+        assertTrue(ADMIN.mayEdit(ADMIN.getId()));
+    }
+
+    @Test
     void testMayDeleteByAuthorIdComparesIds() {
         assertTrue(WRITER.mayDelete(WRITER.getId()));
         assertFalse(WRITER.mayDelete(USER.getId()));

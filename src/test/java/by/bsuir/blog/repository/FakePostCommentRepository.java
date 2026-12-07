@@ -110,6 +110,7 @@ public final class FakePostCommentRepository
         row.setUserId(comment.getUserId());
         row.setText(comment.getText());
         row.setPublishedAt(comment.getPublishedAt());
+        row.setUpdatedAt(comment.getUpdatedAt());
         if (this.users != null) {
             row.setUserLogin(this.users.rows().stream().filter(u -> u.getId() == comment.getUserId()).findFirst()
                     .map(u -> u.getLogin()).orElse(null));

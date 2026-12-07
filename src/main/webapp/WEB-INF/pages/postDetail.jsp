@@ -145,18 +145,29 @@
                             <div class="meta-info">
                                 <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${comment.userLogin}' /></c:url>" class="user-login-link"><c:out value="${comment.userLogin}" /></a>
                                 <span class="meta-info-time"><format:date value="${comment.publishedAt}" /></span>
+                                <%-- changed by its author since (UpdateCommentAction) --%>
+                                <c:if test="${not empty comment.updatedAt}">
+                                    <span class="comment-edited"><fmt:message key="blog.edited" />${' '}<format:date value="${comment.updatedAt}" /></span>
+                                </c:if>
                             </div>
                             <div class="comment-text">
                                 ${blog:paragraphs(comment.text)}
                             </div>
+                            <%-- the date in the accessible names of Edit and Delete: whose comment of when (review B13) --%>
+                            <c:if test="${not empty account and (account.admin or account.id == comment.userId)}">
+                                <fmt:formatDate value="${comment.publishedAt}" type="both" dateStyle="long" timeStyle="short" timeZone="UTC" var="commentDate" />
+                            </c:if>
+                            <%-- its author only, also when an admin (EditCommentAction checks it again) --%>
+                            <c:if test="${not empty account and account.id == comment.userId}">
+                                <fmt:message key="blog.a11y.editcomment" var="editCommentLabel"><fmt:param value="${comment.userLogin}" /><fmt:param value="${commentDate}" /></fmt:message>
+                                <a href="<c:url value=''><c:param name='action' value='editComment' /><c:param name='commentId' value='${comment.id}' /></c:url>" class="comment-manage-link" aria-label="<c:out value='${editCommentLabel}' />"><fmt:message key="blog.edit" /></a>
+                            </c:if>
                             <%-- its author and admins; DeleteCommentAction checks it again --%>
                             <c:if test="${not empty account and (account.admin or account.id == comment.userId)}">
                                 <form class="inline-form" action="<c:url value=''><c:param name='action' value='deleteComment' /></c:url>" method="post">
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="commentId" value="<c:out value='${comment.id}' />">
                                     <input type="hidden" name="postSlug" value="<c:out value='${post.slug}' />">
-                                    <%-- the accessible name says whose comment of when (review B13) --%>
-                                    <fmt:formatDate value="${comment.publishedAt}" type="both" dateStyle="long" timeStyle="short" timeZone="UTC" var="commentDate" />
                                     <fmt:message key="blog.a11y.deletecomment" var="deleteCommentLabel"><fmt:param value="${comment.userLogin}" /><fmt:param value="${commentDate}" /></fmt:message>
                                     <button type="submit" class="link-button" aria-label="<c:out value='${deleteCommentLabel}' />"><fmt:message key="blog.delete" /></button>
                                 </form>

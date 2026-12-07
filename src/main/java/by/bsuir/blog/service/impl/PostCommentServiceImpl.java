@@ -2,6 +2,7 @@ package by.bsuir.blog.service.impl;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -44,6 +45,8 @@ public class PostCommentServiceImpl
         comment.setId(row.getId());
         comment.setText(row.getText());
         comment.setPublishedAt(row.getPublishedAt());
+        comment.setUpdatedAt(row.getUpdatedAt());
+        comment.setPostId(row.getPostId());
         comment.setUserId(row.getUserId());
         comment.setUserLogin(row.getUserLogin());
         return comment;
@@ -85,6 +88,25 @@ public class PostCommentServiceImpl
         ValidationUtil.isZeroOrLess(commentId);
         try {
             return this.postCommentRepository.getRow(commentId).map(PostCommentServiceImpl::convertToPostComment);
+        } catch (RepositoryException e) {
+            throw new PostCommentServiceException(e);
+        }
+    }
+
+    @Override
+    public boolean update(long commentId, String text) throws ValidationException, PostCommentServiceException {
+        ValidationUtil.isZeroOrLess(commentId);
+        ValidationUtil.isNotBlank(text);
+        try {
+            Optional<PostCommentEntity> stored = this.postCommentRepository.find(commentId);
+            if (!stored.isPresent()) {
+                return false;
+            }
+            stored.get().setText(text);
+            // whole seconds: MySQL would round a fraction, possibly up into the next second
+            stored.get().setUpdatedAt(Timestamp.from(Instant.now().truncatedTo(ChronoUnit.SECONDS)));
+            this.postCommentRepository.update(stored.get());
+            return true;
         } catch (RepositoryException e) {
             throw new PostCommentServiceException(e);
         }

@@ -39,7 +39,7 @@ class CompositionRootTest {
     /** Every action name the views link to or post to, as they spell it */
     private static final String[] VIEW_ACTIONS = { "latestPost", "login", "logout", "signUp", "postDetail",
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
-            "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
+            "deleteComment", "editComment", "updateComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
             "updateAccount", "changePassword", "tags", "adminUsers", "changeRole", "resetPassword", "deleteUser", "adminCategories", "createCategory", "renameCategory",
             "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about" };
 
@@ -72,6 +72,8 @@ class CompositionRootTest {
         expect("changepassword", MEMBER, POST);
         expect("sendcomment", MEMBER, POST);
         expect("deletecomment", MEMBER, POST);
+        expect("editcomment", MEMBER, GET);
+        expect("updatecomment", MEMBER, POST);
         expect("writepost", WRITER, GET);
         expect("sendpost", WRITER, POST);
         expect("editpost", WRITER, GET);

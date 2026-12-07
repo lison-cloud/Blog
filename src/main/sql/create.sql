@@ -110,6 +110,8 @@ CREATE TABLE post_comment (
     pc_u_id BIGINT UNSIGNED NOT NULL,
     pc_text TEXT NOT NULL,
     pc_publishedAt DATETIME NOT NULL,
+    -- when its author last edited its text; NULL for a comment never edited
+    pc_updatedAt DATETIME NULL DEFAULT NULL,
     INDEX (pc_u_id),
     FOREIGN KEY (pc_p_id) REFERENCES post (p_id) 
     ON DELETE NO ACTION

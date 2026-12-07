@@ -2,6 +2,9 @@ package by.bsuir.blog.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
 import org.junit.jupiter.api.AfterEach;
@@ -57,6 +60,24 @@ class PostCommentServiceImplIT {
         assertEquals(2, comment.getUserId());
         assertEquals("writer", comment.getUserLogin());
         assertFalse(this.service.getById(999).isPresent());
+    }
+
+    /** Seeded comment 3: by writer on post 4, never edited */
+    @Test
+    void testUpdateChangesTheTextAndDatesItKeepingTheRest() throws Exception {
+        PostComment before = this.service.getById(3).get();
+        assertNull(before.getUpdatedAt());
+
+        assertTrue(this.service.update(3, "Отличная статья, спасибо! Дополню позже."));
+
+        PostComment after = this.service.getById(3).get();
+        assertEquals("Отличная статья, спасибо! Дополню позже.", after.getText());
+        assertNotNull(after.getUpdatedAt());
+        assertEquals(before.getPublishedAt(), after.getPublishedAt());
+        assertEquals(2, after.getUserId());
+        assertEquals(4, after.getPostId());
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_updatedAt IS NOT NULL"));
+        assertFalse(this.service.update(999, "nothing to change"));
     }
 
 }

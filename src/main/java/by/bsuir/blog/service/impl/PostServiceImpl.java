@@ -144,6 +144,8 @@ public class PostServiceImpl
         comment.setId(entity.getId());
         comment.setText(entity.getText());
         comment.setPublishedAt(entity.getPublishedAt());
+        comment.setUpdatedAt(entity.getUpdatedAt());
+        comment.setPostId(entity.getPostId());
         comment.setUserId(entity.getUserId());
         comment.setUserLogin(entity.getUserLogin());
         return comment;

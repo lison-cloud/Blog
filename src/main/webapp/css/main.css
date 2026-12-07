@@ -807,6 +807,19 @@ main:focus {
     color: var(--link-hover);
 }
 
+/* "Edit" under one's own comment, before its "Delete": a link of the same size */
+.comment-manage-link {
+    display: inline-block;
+    margin-right: 16px;
+    padding: 4px 0;
+    font-size: 0.95rem;
+}
+
+/* when a comment's author last changed it, after its date */
+.comment-edited {
+    font-style: italic;
+}
+
 /* a form that is only a button */
 .inline-form {
     display: inline;

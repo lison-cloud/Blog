@@ -33,6 +33,7 @@ import by.bsuir.blog.action.impl.DeleteCommentAction;
 import by.bsuir.blog.action.impl.DeletePostAction;
 import by.bsuir.blog.action.impl.DeleteTagAction;
 import by.bsuir.blog.action.impl.DeleteUserAction;
+import by.bsuir.blog.action.impl.EditCommentAction;
 import by.bsuir.blog.action.impl.EditPostAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
@@ -49,6 +50,7 @@ import by.bsuir.blog.action.impl.SettingsAction;
 import by.bsuir.blog.action.impl.SignUpAction;
 import by.bsuir.blog.action.impl.TagIndexAction;
 import by.bsuir.blog.action.impl.UpdateAccountAction;
+import by.bsuir.blog.action.impl.UpdateCommentAction;
 import by.bsuir.blog.action.impl.UpdatePostAction;
 import by.bsuir.blog.action.impl.UpdateProfileAction;
 import by.bsuir.blog.action.impl.UserCommentAction;
@@ -181,6 +183,9 @@ public final class CompositionRoot {
         register(actions, "changepassword", post(MEMBER), new ChangePasswordAction(userService));
         register(actions, "sendcomment", post(MEMBER), new SendCommentAction(postCommentService, postService));
         register(actions, "deletecomment", post(MEMBER), new DeleteCommentAction(postCommentService));
+        // editing one's own comment: the form, and the POST from it
+        register(actions, "editcomment", get(MEMBER), new EditCommentAction(postCommentService, postService));
+        register(actions, "updatecomment", post(MEMBER), new UpdateCommentAction(postCommentService, postService));
         register(actions, "writepost", get(WRITER), new WritePostAction(categoryService));
         register(actions, "sendpost", post(WRITER), new SendPostAction(postService, categoryService));
         register(actions, "editpost", get(WRITER), new EditPostAction(postService, categoryService));

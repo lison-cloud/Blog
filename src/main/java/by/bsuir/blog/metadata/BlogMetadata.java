@@ -140,6 +140,8 @@ public class BlogMetadata
                 .column("pc_text", PostCommentEntity::getText, PostCommentEntity::setText, String.class)
                 .column("pc_publishedAt", PostCommentEntity::getPublishedAt, PostCommentEntity::setPublishedAt,
                         Timestamp.class)
+                .nullable("pc_updatedAt", PostCommentEntity::getUpdatedAt, PostCommentEntity::setUpdatedAt,
+                        Timestamp.class)
                 .column("pc_u_id", PostCommentEntity::getUserId, PostCommentEntity::setUserId, Long.class)
                 .column("pc_p_id", PostCommentEntity::getPostId, PostCommentEntity::setPostId, Long.class)
                 .build();

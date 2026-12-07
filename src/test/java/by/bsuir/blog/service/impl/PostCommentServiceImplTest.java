@@ -3,6 +3,7 @@ package by.bsuir.blog.service.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -148,6 +149,37 @@ class PostCommentServiceImplTest {
         Timestamp saved = this.comments.rows().get(0).getPublishedAt();
         assertFalse(saved.before(before));
         assertFalse(saved.after(after));
+    }
+
+    @Test
+    void testUpdateReplacesTheTextOnlyAndDatesTheChange() throws Exception {
+        this.service.save(comment("anna", "first"), this.pools.getId());
+        PostCommentEntity stored = this.comments.rows().get(0);
+        Timestamp published = stored.getPublishedAt();
+
+        assertTrue(this.service.update(stored.getId(), "second"));
+
+        assertEquals("second", stored.getText());
+        assertNotNull(stored.getUpdatedAt());
+        assertEquals(0, stored.getUpdatedAt().getNanos(), "whole seconds");
+        assertEquals(published, stored.getPublishedAt());
+        assertEquals(this.anna.getId(), stored.getUserId());
+        assertEquals(this.pools.getId(), stored.getPostId());
+        PostComment shown = this.service.getById(stored.getId()).get();
+        assertEquals(stored.getUpdatedAt(), shown.getUpdatedAt());
+        assertEquals(this.pools.getId(), shown.getPostId());
+    }
+
+    @Test
+    void testUpdateRefusesABlankTextAndSaysWhenThereIsNoComment() throws Exception {
+        this.service.save(comment("anna", "first"), this.pools.getId());
+        long id = this.comments.rows().get(0).getId();
+
+        assertThrows(ValidationException.class, () -> this.service.update(id, " \n "));
+        assertThrows(ValidationException.class, () -> this.service.update(id, null));
+        assertEquals("first", this.comments.rows().get(0).getText());
+        assertNull(this.comments.rows().get(0).getUpdatedAt());
+        assertFalse(this.service.update(999, "text"));
     }
 
 }

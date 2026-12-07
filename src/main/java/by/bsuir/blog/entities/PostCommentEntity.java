@@ -9,6 +9,8 @@ public class PostCommentEntity
     private long id;
     private String text;
     private Timestamp publishedAt;
+    /** When its author last edited it; null if never */
+    private Timestamp updatedAt;
 
     /** The author's {@code user.u_id}; the author's login is read with a join ({@link PostCommentRow}) */
     private long userId;
@@ -32,6 +34,14 @@ public class PostCommentEntity
 
     public void setText(String text) {
         this.text = text;
+    }
+
+    public Timestamp getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Timestamp updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public Timestamp getPublishedAt() {

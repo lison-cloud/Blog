@@ -36,6 +36,9 @@
                                 <span class="meta-info-time">
                                     <a href="<c:out value='${postUrl}' />#comment-<c:out value='${comment.id}' />"><format:date value="${comment.publishedAt}" /></a>
                                 </span>
+                                <c:if test="${not empty comment.updatedAt}">
+                                    <span class="comment-edited"><fmt:message key="blog.edited" />${' '}<format:date value="${comment.updatedAt}" /></span>
+                                </c:if>
                             </div>
                             <div class="comment-text">
                                 ${blog:paragraphs(comment.text)}
