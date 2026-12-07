@@ -191,4 +191,32 @@ class LocaleFilterTest {
 
         assertEquals(LATEST, session.attribute("latest"));
     }
+
+    @Test
+    void testASwitchGoesBackToTheReadableAddressTheLinkNames() throws Exception {
+        for (String target : new String[] { "/blog/post/%D0%BF%D1%80%D0%B8", "/blog/tag/Big%20Data?page=2", "/blog/",
+                "/blog/author/writer/comments", "/blog/archive/2022/01" }) {
+            FakeHttpServletRequest request = FakeHttpServletRequest.get().param("language", "ru").param("target", target);
+            FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+            new LocaleFilter().doFilter(request.proxy(), response.proxy(), (req, resp) -> {
+                throw new AssertionError("a language switch redirects instead of going on");
+            });
+
+            assertEquals(target, response.redirectedTo());
+        }
+    }
+
+    @Test
+    void testAnUnsafeReadableTargetIsIgnored() throws Exception {
+        for (String target : new String[] { "/blog/post/a/../../../evil", "/blog//evil.example/post/a",
+                "/blog/post/a%2F..", "/blog/css/main.css", "/blog/post/a?x=\r\nSet-Cookie:%20a=b" }) {
+            FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+            FakeHttpServletResponse response = new FakeHttpServletResponse();
+            new LocaleFilter().doFilter(FakeHttpServletRequest.get().session(session).param("language", "ru")
+                    .param("target", target).proxy(), response.proxy(), (req, resp) -> {
+                    });
+            assertEquals(LATEST, response.redirectedTo(), target);
+        }
+    }
 }
