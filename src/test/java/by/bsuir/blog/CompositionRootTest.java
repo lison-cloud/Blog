@@ -42,7 +42,8 @@ class CompositionRootTest {
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
             "deleteComment", "editComment", "updateComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
             "updateAccount", "changePassword", "tags", "adminUsers", "changeRole", "resetPassword", "deleteUser", "adminCategories", "createCategory", "renameCategory",
-            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about" };
+            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about",
+            "adminComments", "approveComment", "deleteWaitingComment" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -96,12 +97,16 @@ class CompositionRootTest {
         expect("mergetag", ADMIN, POST);
         expect("pinpost", ADMIN, POST);
         expect("unpinpost", ADMIN, POST);
+        expect("admincomments", ADMIN, GET);
+        expect("approvecomment", ADMIN, POST);
+        expect("deletewaitingcomment", ADMIN, POST);
     }
 
     /** The admin area: every action in it is for admins only */
     private static final List<String> ADMIN_ACTIONS = Arrays.asList("adminusers", "changerole", "resetpassword", "deleteuser",
             "admincategories", "createcategory", "renamecategory", "deletecategory",
-            "admintags", "renametag", "deletetag", "mergetag", "pinpost", "unpinpost");
+            "admintags", "renametag", "deletetag", "mergetag", "pinpost", "unpinpost",
+            "admincomments", "approvecomment", "deletewaitingcomment");
 
     private static final class Expected {
         final Access access;

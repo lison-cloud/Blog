@@ -19,8 +19,10 @@ import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.impl.AboutAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.AdminCategoriesAction;
+import by.bsuir.blog.action.impl.AdminCommentsAction;
 import by.bsuir.blog.action.impl.AdminTagsAction;
 import by.bsuir.blog.action.impl.AdminUsersAction;
+import by.bsuir.blog.action.impl.ApproveCommentAction;
 import by.bsuir.blog.action.impl.ArchiveAction;
 import by.bsuir.blog.action.impl.CreateCategoryAction;
 import by.bsuir.blog.action.impl.DeleteCategoryAction;
@@ -33,6 +35,7 @@ import by.bsuir.blog.action.impl.DeleteCommentAction;
 import by.bsuir.blog.action.impl.DeletePostAction;
 import by.bsuir.blog.action.impl.DeleteTagAction;
 import by.bsuir.blog.action.impl.DeleteUserAction;
+import by.bsuir.blog.action.impl.DeleteWaitingCommentAction;
 import by.bsuir.blog.action.impl.EditCommentAction;
 import by.bsuir.blog.action.impl.EditPostAction;
 import by.bsuir.blog.action.impl.LoginAction;
@@ -213,6 +216,10 @@ public final class CompositionRoot {
         register(actions, "unpinpost", post(ADMIN), new PinPostAction(postService, false));
         register(actions, "resetpassword", post(ADMIN),
                 new ResetPasswordAction(userService, new PasswordGenerator(new SecureRandom())));
+        // the moderation queue: comments of new members wait for an admin's approval (decision 11)
+        register(actions, "admincomments", get(ADMIN), new AdminCommentsAction(postCommentService));
+        register(actions, "approvecomment", post(ADMIN), new ApproveCommentAction(postCommentService));
+        register(actions, "deletewaitingcomment", post(ADMIN), new DeleteWaitingCommentAction(postCommentService));
 
         return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService),
                 new NavigationMenu(categoryService));

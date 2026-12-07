@@ -1251,6 +1251,29 @@ textarea {
     white-space: nowrap;
 }
 
+/* the moderation queue: a card per waiting comment, its post as the heading, its buttons under it */
+.admin-intro {
+    margin: 0 0 12px;
+    color: var(--muted);
+}
+
+.queue-post {
+    margin: 0 0 6px;
+    font-size: 1.1rem;
+    overflow-wrap: anywhere;
+}
+
+.queue-item .comment-text {
+    overflow-wrap: anywhere;
+}
+
+.queue-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
 .temporary-password {
     padding: 10px 0;
     font-family: var(--code-font);
