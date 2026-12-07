@@ -27,6 +27,7 @@ import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpSession;
 import by.bsuir.blog.mapper.ConnectionPool;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.security.Access;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessControl.Verdict;
@@ -59,6 +60,7 @@ class CompositionRootTest {
         expect("tags", ANYONE, GET);
         expect("rss", ANYONE, GET);
         expect("sitemap", ANYONE, GET);
+        expect("robots", ANYONE, GET);
         expect("about", ANYONE, GET);
         expect("userprofile", ANYONE, GET);
         expect("userpost", ANYONE, GET);
@@ -151,6 +153,23 @@ class CompositionRootTest {
         }
         // the old name of the settings page, never registered
         assertFalse(this.factory.getAction(requestWithAction("changeSettings")).isPresent());
+    }
+
+    /** One readable address of every page the router knows (routing.Routes) */
+    private static final String[] READABLE_PATHS = { "/", "/post/a", "/category/a", "/tag/a", "/author/a",
+            "/author/a/posts", "/author/a/comments", "/archive/2022/01", "/tags", "/about", "/search", "/feed.xml",
+            "/sitemap.xml", "/robots.txt" };
+
+    @Test
+    void testEveryReadableAddressLeadsToARegisteredActionThatAnyoneMayRead() {
+        for (String path : READABLE_PATHS) {
+            String action = Routes.resolve(path).get().getAction();
+            RegisteredAction registered = this.factory.getAction(requestWithAction(action)).orElse(null);
+            assertTrue(registered != null, path + " -> " + action);
+            assertEquals(ANYONE, registered.getRule().getAccess(), path);
+            assertTrue(registered.getRule().allowsMethod(GET), path);
+            assertFalse(registered.getRule().allowsMethod(POST), path);
+        }
     }
 
     @Test
