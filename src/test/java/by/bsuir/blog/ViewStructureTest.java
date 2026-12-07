@@ -432,7 +432,11 @@ class ViewStructureTest {
                 assertTrue(view.contains("<%@ include file=\"/WEB-INF/fragment/languageFilter.jspf\" %>"), file.toString());
             }
         }
-        assertTrue(lists.containsAll(Arrays.asList("main.jsp", "search.jsp", "userPost.jsp")), lists.toString());
+        assertTrue(lists.containsAll(Arrays.asList("main.jsp", "search.jsp", "userPost.jsp", "saved.jsp")), lists.toString());
+        // trimDirectiveWhitespaces drops a space between two expressions: each attribute brings its own
+        String filter = read(WEBAPP.resolve(Paths.get("WEB-INF", "fragment", "languageFilter.jspf")));
+        assertFalse(filter.contains("} ${"), "an attribute run into the one before it");
+        assertEquals(3, filter.split("aria-current=\\\"page\\\"", -1).length - 1);
     }
 
     /**

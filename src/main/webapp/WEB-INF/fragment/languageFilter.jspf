@@ -7,8 +7,8 @@
 <nav class="language-filter" aria-labelledby="language-filter-label">
     <span id="language-filter-label" class="language-filter-label"><fmt:message key="blog.postlang.filter" /></span>
     <ul class="language-filter-list">
-        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "")}' />" class="language-filter-link" ${empty languageFilter ? 'aria-current="page"' : ''}><fmt:message key="blog.postlang.all" /></a></li>
-        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "en")}' />" class="language-filter-link"${blog:langAttribute('en', pageLang)} ${languageFilter == 'en' ? 'aria-current="page"' : ''}><fmt:message key="blog.postlang.en" /></a></li>
-        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "ru")}' />" class="language-filter-link"${blog:langAttribute('ru', pageLang)} ${languageFilter == 'ru' ? 'aria-current="page"' : ''}><fmt:message key="blog.postlang.ru" /></a></li>
+        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "")}' />" class="language-filter-link"${empty languageFilter ? ' aria-current="page"' : ''}><fmt:message key="blog.postlang.all" /></a></li>
+        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "en")}' />" class="language-filter-link"${blog:langAttribute('en', pageLang)}${languageFilter == 'en' ? ' aria-current="page"' : ''}><fmt:message key="blog.postlang.en" /></a></li>
+        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "ru")}' />" class="language-filter-link"${blog:langAttribute('ru', pageLang)}${languageFilter == 'ru' ? ' aria-current="page"' : ''}><fmt:message key="blog.postlang.ru" /></a></li>
     </ul>
 </nav>
