@@ -109,6 +109,7 @@ public class BlogMetadata
                 .id("ui_id", UserInfo::getId, UserInfo::setId, Long.class)
                 .nullable("ui_name", UserInfo::getName, UserInfo::setName, String.class)
                 .nullable("ui_surname", UserInfo::getSurname, UserInfo::setSurname, String.class)
+                .nullable("ui_bio", UserInfo::getBio, UserInfo::setBio, String.class)
                 .column("ui_registeredAt", UserInfo::getRegisteredAt, UserInfo::setRegisteredAt, Timestamp.class)
                 .build();
     }

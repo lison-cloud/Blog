@@ -47,6 +47,9 @@ CREATE TABLE user_info (
     ui_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
     ui_name VARCHAR(50) NULL,
     ui_surname VARCHAR(50) NULL,
+    -- a few lines the member writes about themselves in the settings, shown on their page as plain
+    -- text (blog:paragraphs); NULL for none
+    ui_bio VARCHAR(500) NULL,
     ui_registeredAt DATETIME NOT NULL
 ) ENGINE = InnoDB;
 
@@ -153,6 +156,10 @@ INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
 VALUES ('Yuki', 'Sato', '2021-12-01 08:00:00');
 INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
 VALUES ('Andrey', NULL, '2014-08-01 20:00:00');
+
+-- a bio for writer (ui_id 2), as the settings page stores it: plain text, \n between lines
+UPDATE user_info SET ui_bio = 'I write about Java and the platform under the frameworks.\n\nПишу о Java и о том, что лежит под фреймворками.'
+WHERE ui_id = 2;
 
 -- user table: role 1 admin, 2 writer, 3 user; passwords are listed at the top of this file
 INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)

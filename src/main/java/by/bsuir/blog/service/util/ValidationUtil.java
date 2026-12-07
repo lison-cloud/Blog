@@ -11,6 +11,8 @@ public class ValidationUtil {
     private static final int MAX_LOGIN_LENGTH = 50;
     /** ui_name and ui_surname are VARCHAR(50) */
     private static final int MAX_NAME_LENGTH = 50;
+    /** ui_bio is VARCHAR(500) */
+    public static final int MAX_BIO_LENGTH = 500;
     /** p_title is VARCHAR(75) */
     private static final int MAX_POST_TITLE_LENGTH = 75;
 
@@ -70,6 +72,20 @@ public class ValidationUtil {
             throw new ValidationException("name longer than " + MAX_NAME_LENGTH);
         if (name.codePoints().anyMatch(Character::isISOControl))
             throw new ValidationException("name contains a control character");
+    }
+
+    /**
+     * A member's bio: null (none), or at most {@link #MAX_BIO_LENGTH} characters, where line breaks
+     * ({@code \n}) are the only control characters allowed; views print it with blog:paragraphs,
+     * which escapes it
+     */
+    public static void isValidBio(String bio) throws ValidationException {
+        if (bio == null)
+            return;
+        if (bio.codePointCount(0, bio.length()) > MAX_BIO_LENGTH)
+            throw new ValidationException("bio longer than " + MAX_BIO_LENGTH);
+        if (bio.codePoints().anyMatch(c -> c != '\n' && Character.isISOControl(c)))
+            throw new ValidationException("bio contains a control character");
     }
 
     /** At least one character that is not whitespace, and at most 75 characters */

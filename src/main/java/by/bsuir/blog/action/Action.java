@@ -17,6 +17,8 @@ public interface Action {
     /** The name and surname fields of the settings page */
     String NAME_PARAM = "name";
     String SURNAME_PARAM = "surname";
+    /** The member's bio, a few lines of plain text (the settings' profile form) */
+    String BIO_PARAM = "bio";
     String CATEGORY_SLUG = "category";
     String TAG_TITLE = "tag";
     String COMMENT_CONTENT = "comment-content";

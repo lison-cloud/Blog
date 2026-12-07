@@ -25,6 +25,13 @@
                 <input type="text" id="surname" name="surname" maxlength="50" autocomplete="family-name" value="<c:out value='${profile_failure ? param.surname : user.userInfo.surname}' />"
                        ${profile_failure ? 'aria-invalid="true" aria-describedby="profile-error"' : ''}>
             </div>
+            <%-- shown on the member's page as plain text, paragraphs kept (blog:paragraphs) --%>
+            <div class="form-field">
+                <label for="bio"><fmt:message key="blog.bio" /></label>
+                <textarea id="bio" name="bio" rows="5" maxlength="500" aria-describedby="bio-hint${profile_failure ? ' profile-error' : ''}"
+                          ${profile_failure ? 'aria-invalid="true"' : ''}><c:out value="${profile_failure ? param.bio : user.userInfo.bio}" /></textarea>
+                <p id="bio-hint" class="form-hint"><fmt:message key="blog.biohint" /></p>
+            </div>
             <button type="submit" class="button button-primary"><fmt:message key="blog.save" /></button>
         </form>
         </section>

@@ -118,12 +118,13 @@ class UserServiceImplIT {
     void testSettingsChangeNameLoginAndPasswordOnMySql() throws Exception {
         long id = service().getByLogin("Andrey2008").get().getId();
 
-        service().updateProfile(id, "Андрей", "Петров");
+        service().updateProfile(id, "Андрей", "Петров", "Пишу о базах данных.");
         service().changeAccount(id, "Andrey2008-dev", "andrey@example.com", "Андрей");
         service().changePassword(id, "Andrey2008-dev", "новый пароль");
 
         User stored = service().getByLogin("андрей").get();
         assertEquals("Петров", stored.getUserInfo().getSurname());
+        assertEquals("Пишу о базах данных.", stored.getUserInfo().getBio());
         assertEquals("user", stored.getUserRole());
         assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_id = ?", id));
         assertTrue(service().authenticate("andrey@example.com", "новый пароль").isPresent());

@@ -1,0 +1,15 @@
+<%-- The "Profile" tab of a user page (userProfile.jsp, userHome.jsp), under the card: the bio the
+     member wrote in the settings, as plain text with its paragraphs (blog:paragraphs escapes it). --%>
+<section class="card user-about" aria-labelledby="about-user-heading">
+    <h2 id="about-user-heading" class="section-title"><fmt:message key="blog.aboutuser" /></h2>
+    <c:choose>
+        <c:when test="${not empty user.userInfo.bio}">
+            <div class="user-bio">
+                ${blog:paragraphs(user.userInfo.bio)}
+            </div>
+        </c:when>
+        <c:otherwise>
+            <p class="empty-state"><fmt:message key="blog.nobio" /></p>
+        </c:otherwise>
+    </c:choose>
+</section>
