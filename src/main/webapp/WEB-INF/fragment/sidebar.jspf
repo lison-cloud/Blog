@@ -1,7 +1,7 @@
 <%-- The sidebar of the reading pages (view.SidebarContent, request attribute sidebar, a dto.Sidebar),
      included by the layout after <main>: beside the content on a wide screen, after it on a phone.
      The categories (under their title in the page's language), the most used tags and the months
-     with posts, each with its number of posts the public sees; the link to the list being shown
+     with posts grouped by year (a <details> per year), each with its number of posts the public sees; the link to the list being shown
      (listCategory, listTag, archiveYear and archiveMonth, set by its action) is marked with
      aria-current. The number is printed for the eye and, in words, for screen readers. --%>
 <aside class="sidebar" aria-label="<fmt:message key='blog.sidebar' />">
@@ -32,17 +32,24 @@
             <p class="sidebar-more"><a href="<c:url value=''><c:param name='action' value='tags' /></c:url>"><fmt:message key="blog.sidebar.alltags" /></a></p>
         </section>
     </c:if>
-    <c:if test="${not empty sidebar.months}">
+    <c:if test="${not empty sidebar.years}">
         <section class="card sidebar-section" aria-labelledby="sidebar-archive">
             <h2 id="sidebar-archive" class="sidebar-title"><fmt:message key="blog.sidebar.archive" /></h2>
-            <ul class="sidebar-list">
-                <c:forEach items="${sidebar.months}" var="sideMonth">
-                    <li>
-                        <a href="<c:url value=''><c:param name='action' value='archive' /><c:param name='year' value='${sideMonth.year}' /><c:param name='month' value='${sideMonth.month}' /></c:url>" class="sidebar-link" ${archiveYear == sideMonth.year and archiveMonth == sideMonth.month ? 'aria-current="page"' : ''}><c:out value="${blog:monthName(sideMonth.year, sideMonth.month, pageLang)}" /></a>${' '}
-                        <span class="sidebar-count"><span aria-hidden="true"><c:out value="${sideMonth.posts}" /></span><span class="visually-hidden"><fmt:message key="${blog:plural('blog.postcount', sideMonth.posts, pageLang)}"><fmt:param value="${sideMonth.posts}" /></fmt:message></span></span>
-                    </li>
-                </c:forEach>
-            </ul>
+            <%-- a disclosure per year, so that the list does not grow without end: the newest year with
+                 posts is open, and so is the year of the archive month being shown --%>
+            <c:forEach items="${sidebar.years}" var="sideYear" varStatus="yearStatus">
+                <details class="sidebar-year" ${yearStatus.first or archiveYear == sideYear.year ? 'open' : ''}>
+                    <summary class="sidebar-year-summary"><span class="sidebar-year-name"><c:out value="${sideYear.year}" /></span>${' '}<span class="sidebar-count"><span aria-hidden="true"><c:out value="${sideYear.posts}" /></span><span class="visually-hidden"><fmt:message key="${blog:plural('blog.postcount', sideYear.posts, pageLang)}"><fmt:param value="${sideYear.posts}" /></fmt:message></span></span></summary>
+                    <ul class="sidebar-list">
+                        <c:forEach items="${sideYear.months}" var="sideMonth">
+                            <li>
+                                <a href="<c:url value=''><c:param name='action' value='archive' /><c:param name='year' value='${sideMonth.year}' /><c:param name='month' value='${sideMonth.month}' /></c:url>" class="sidebar-link" ${archiveYear == sideMonth.year and archiveMonth == sideMonth.month ? 'aria-current="page"' : ''}><c:out value="${blog:monthName(sideMonth.year, sideMonth.month, pageLang)}" /></a>${' '}
+                                <span class="sidebar-count"><span aria-hidden="true"><c:out value="${sideMonth.posts}" /></span><span class="visually-hidden"><fmt:message key="${blog:plural('blog.postcount', sideMonth.posts, pageLang)}"><fmt:param value="${sideMonth.posts}" /></fmt:message></span></span>
+                            </li>
+                        </c:forEach>
+                    </ul>
+                </details>
+            </c:forEach>
         </section>
     </c:if>
 </aside>

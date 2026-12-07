@@ -500,6 +500,55 @@ main:focus {
     color: var(--muted);
 }
 
+/* a year of the archive: a disclosure whose summary is the year and its count, laid out as a list item */
+.sidebar-year {
+    border-top: 1px solid var(--line);
+}
+
+.sidebar-year:first-of-type {
+    border-top: 0;
+}
+
+.sidebar-year-summary {
+    /* the containing block of the count's visually hidden words */
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 0;
+    font-family: var(--ui-font);
+    font-size: 0.95rem;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+}
+
+/* the disclosure triangle, drawn here because display: flex drops the engines' own marker; with an
+   empty alternative text (after the slash) where supported, so that it is not read as part of the name */
+.sidebar-year-summary::before {
+    content: "\25B8";
+    content: "\25B8" / "";
+    font-weight: 400;
+}
+
+.sidebar-year[open] > .sidebar-year-summary::before {
+    content: "\25BE";
+    content: "\25BE" / "";
+}
+
+.sidebar-year-summary::-webkit-details-marker {
+    display: none;
+}
+
+.sidebar-year-summary .sidebar-count {
+    margin-left: auto;
+    font-weight: 400;
+}
+
+.sidebar-year .sidebar-list {
+    padding-left: 1.1em;
+}
+
 .sidebar-more {
     margin: 8px 0 0;
     font-family: var(--ui-font);
