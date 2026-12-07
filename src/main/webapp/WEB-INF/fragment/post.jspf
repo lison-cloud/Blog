@@ -1,5 +1,5 @@
 <%-- The post cards of a list (request attribute posts), each an <article> whose title is an <h2>
-     under the page's <h1>, with its number of comments; "No posts here yet." for an empty list. The
+     under the page's <h1>, with its numbers of comments and likes; "No posts here yet." for an empty list. The
      title and the excerpt of a post in the other language than the page's carry its lang (S9). --%>
 <c:choose>
     <c:when test="${fn:length(posts)==0}">
@@ -31,6 +31,8 @@
                     </c:if>
                     <%-- read for the whole page in one query (PostService); the form follows the number --%>
                     <span class="post-comment-count"><fmt:message key="${blog:plural('blog.commentcount', post.commentCount, pageLang)}"><fmt:param value="${post.commentCount}" /></fmt:message></span>
+                    <%-- the likes (S14), read for the whole page in one more query --%>
+                    <span class="post-like-count"><fmt:message key="${blog:plural('blog.likecount', post.likeCount, pageLang)}"><fmt:param value="${post.likeCount}" /></fmt:message></span>
                     <%-- from the word count stored with the post (service.util.ReadingTime), not from the cut body --%>
                     <span class="post-reading-time"><fmt:message key="${blog:plural('blog.readingtime', post.readingMinutes, pageLang)}"><fmt:param value="${post.readingMinutes}" /></fmt:message></span>
                 </div>

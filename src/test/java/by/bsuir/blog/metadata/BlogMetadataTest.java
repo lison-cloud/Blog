@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.Reactions;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.UserInfo;
@@ -33,6 +34,7 @@ import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.dto.WriterRequest;
 import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.CountRow;
+import by.bsuir.blog.entities.LikeCountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -58,10 +60,10 @@ class BlogMetadataTest {
 
     private static final List<Class<?>> PROJECTION_CLASSES = Arrays.asList(PostRow.class, PostTagRow.class,
             QueuedCommentRow.class, WriterRequest.class,
-            CountRow.class, AccountRow.class, TagCount.class, UserSummary.class, AuthorCounts.class);
+            CountRow.class, LikeCountRow.class, Reactions.class, AccountRow.class, TagCount.class, UserSummary.class, AuthorCounts.class);
 
     /** Result columns of the projections that are computed in the query, not read from a table */
-    private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments");
+    private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments", "likes", "liked");
 
     private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\) ENGINE",
             Pattern.DOTALL);
@@ -151,7 +153,7 @@ class BlogMetadataTest {
     void testTheSchemaWasRead() throws IOException {
         // guards the two tests above against a regular expression that silently matches nothing
         Map<String, Map<String, Boolean>> schema = schema();
-        assertEquals(9, schema.size());
+        assertEquals(10, schema.size());
         assertTrue(schema.get("user").get("u_ui_id"));
         assertEquals(Boolean.FALSE, schema.get("post").get("p_published"));
         assertTrue(schema.get("writer_request").get("wr_reason"));

@@ -40,7 +40,7 @@ class AnonymousReadingTest {
     private Map<Action, String[]> readingPages() {
         Map<Action, String[]> pages = new LinkedHashMap<>();
         pages.put(new DefaultAction(this.blog.postService, this.blog.sidebar), new String[] {});
-        pages.put(new PostDetailAction(this.blog.postService, this.blog.sidebar), new String[] { Action.SLUG_PARAM, "pools" });
+        pages.put(new PostDetailAction(this.blog.postService, this.blog.reactionService, this.blog.sidebar), new String[] { Action.SLUG_PARAM, "pools" });
         RelatedPostAction related = new RelatedPostAction(this.blog.postService, this.blog.categoryService,
                 new TagServiceImpl(this.blog.tags, new FakeTransactions()), this.blog.sidebar);
         pages.put(related, new String[] { "category", "java" });

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
@@ -29,6 +30,7 @@ import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostRepositoryImpl;
+import by.bsuir.blog.repository.impl.ReactionRepositoryImpl;
 import by.bsuir.blog.repository.impl.TagRepositoryImpl;
 import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
@@ -84,7 +86,7 @@ class UserServiceImplIT {
         return new PostServiceImpl(new PostRepositoryImpl(this.db.entityManager(), this.db.metadata()), users(),
                 new CategoryRepositoryImpl(this.db.entityManager(), this.db.metadata()),
                 new TagRepositoryImpl(this.db.entityManager(), this.db.metadata()), comments,
-                new PostCommentServiceImpl(comments),
+                new ReactionRepositoryImpl(this.db.entityManager(), this.db.metadata()), new PostCommentServiceImpl(comments),
                 new TransactionsImpl(this.db.entityManagerFactory().transactionManager()), Clock.systemUTC());
     }
 
@@ -196,6 +198,21 @@ class UserServiceImplIT {
 
         assertEquals(6, this.db.count(COUNT_USERS));
         assertEquals(6, this.db.count(COUNT_INFOS));
+    }
+
+    @Test
+    void testDeletingAMemberRemovesTheirLikesWithThem() throws Exception {
+        User boris = service().register("boris@example.com", "boris", "boris-dev");
+        ReactionRepositoryImpl reactions = new ReactionRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        reactions.addLike(3, boris.getId(), Timestamp.valueOf("2026-12-01 10:00:00"));
+        reactions.addLike(3, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+
+        // likes are no content: they do not keep a member, and go with the account (ON DELETE CASCADE)
+        service().delete(boris);
+
+        assertEquals(6, this.db.count(COUNT_USERS));
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_like"));
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_like WHERE pl_u_id = 6"));
     }
 
     @Test

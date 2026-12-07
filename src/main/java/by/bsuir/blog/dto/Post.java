@@ -44,6 +44,8 @@ public class Post
 
     /** How many approved comments the post has; set on the posts of a list page, whose comments are not read */
     private long commentCount;
+    /** How many members like it (S14); set on the posts of a list page, read for its posts in one query */
+    private long likeCount;
     /** Minutes to read it (service.util.ReadingTime), at least 1 */
     private int readingMinutes = 1;
 
@@ -181,6 +183,14 @@ public class Post
 
     public void setReadingMinutes(int readingMinutes) {
         this.readingMinutes = readingMinutes;
+    }
+
+    public long getLikeCount() {
+        return likeCount;
+    }
+
+    public void setLikeCount(long likeCount) {
+        this.likeCount = likeCount;
     }
 
     public long getCommentCount() {

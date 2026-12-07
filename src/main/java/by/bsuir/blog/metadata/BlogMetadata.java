@@ -8,6 +8,7 @@ import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.CategoryCount;
 import by.bsuir.blog.dto.MonthCount;
+import by.bsuir.blog.dto.Reactions;
 import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.dto.TagCount;
@@ -18,6 +19,7 @@ import by.bsuir.blog.dto.WriterRequest;
 import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.CountRow;
+import by.bsuir.blog.entities.LikeCountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.entities.PostEntity;
@@ -31,7 +33,7 @@ import by.bsuir.blog.mapper.Table;
 
 /**
  * The table of every class the application persists, and the result columns of the read-only
- * queries that span tables or count ({@code PostRow}, {@code PostCommentRow}, {@code PostTagRow}, {@code CommentCountRow},
+ * queries that span tables or count ({@code PostRow}, {@code PostCommentRow}, {@code PostTagRow}, {@code CommentCountRow}, {@code LikeCountRow}, {@code Reactions},
  * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code CategoryCount}, {@code MonthCount}, {@code UserSummary}, {@code AuthorCounts}); immutable once
  * constructed.
  * <p>
@@ -78,6 +80,8 @@ public class BlogMetadata
         this.metadata.put(QueuedCommentRow.class, queuedCommentRow(postComment));
         this.metadata.put(PostTagRow.class, postTagRow());
         this.metadata.put(CommentCountRow.class, commentCountRow());
+        this.metadata.put(LikeCountRow.class, likeCountRow());
+        this.metadata.put(Reactions.class, reactions());
         this.metadata.put(CountRow.class, countRow());
         this.metadata.put(AccountRow.class, accountRow());
         this.metadata.put(TagCount.class, tagCount());
@@ -236,6 +240,22 @@ public class BlogMetadata
         return TableBuilder.of("comment count", CommentCountRow::new)
                 .column("pc_p_id", CommentCountRow::getPostId, CommentCountRow::setPostId, Long.class)
                 .column("total", CommentCountRow::getTotal, CommentCountRow::setTotal, Long.class)
+                .build();
+    }
+
+    /** The number of likes of a post */
+    private static Table likeCountRow() {
+        return TableBuilder.of("like count", LikeCountRow::new)
+                .column("pl_p_id", LikeCountRow::getPostId, LikeCountRow::setPostId, Long.class)
+                .column("total", LikeCountRow::getTotal, LikeCountRow::setTotal, Long.class)
+                .build();
+    }
+
+    /** A post's likes and the viewer's own, counted (COUNT() gives BIGINT) */
+    private static Table reactions() {
+        return TableBuilder.of("reactions", Reactions::new)
+                .column("likes", Reactions::getLikes, Reactions::setLikes, Long.class)
+                .column("liked", Reactions::getLikedCount, Reactions::setLikedCount, Long.class)
                 .build();
     }
 

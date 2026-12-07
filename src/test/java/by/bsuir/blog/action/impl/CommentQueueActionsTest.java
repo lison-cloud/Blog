@@ -47,7 +47,7 @@ class CommentQueueActionsTest {
     private List<String> shownComments() throws Exception {
         FakeHttpServletRequest request = FakeHttpServletRequest.get().session(new FakeHttpSession())
                 .param(Action.SLUG_PARAM, "pools");
-        new PostDetailAction(this.blog.postService, this.blog.sidebar).execute(request.proxy(), this.response.proxy());
+        new PostDetailAction(this.blog.postService, this.blog.reactionService, this.blog.sidebar).execute(request.proxy(), this.response.proxy());
         return texts(((Post) request.attribute("post")).getComments());
     }
 

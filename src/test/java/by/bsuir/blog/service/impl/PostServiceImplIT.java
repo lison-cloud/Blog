@@ -34,10 +34,12 @@ import by.bsuir.blog.repository.Failing;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.ReactionRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostRepositoryImpl;
+import by.bsuir.blog.repository.impl.ReactionRepositoryImpl;
 import by.bsuir.blog.repository.impl.TagRepositoryImpl;
 import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
@@ -58,6 +60,7 @@ class PostServiceImplIT {
     private TagRepository tags;
     private CategoryRepository categories;
     private PostCommentRepository comments;
+    private ReactionRepository reactions;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -66,6 +69,7 @@ class PostServiceImplIT {
         this.tags = new TagRepositoryImpl(this.db.entityManager(), this.db.metadata());
         this.categories = new CategoryRepositoryImpl(this.db.entityManager(), this.db.metadata());
         this.comments = new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        this.reactions = new ReactionRepositoryImpl(this.db.entityManager(), this.db.metadata());
     }
 
     @AfterEach
@@ -75,7 +79,7 @@ class PostServiceImplIT {
 
     private PostService service(PostRepository posts, TagRepository tags) {
         return new PostServiceImpl(posts, new UserRepositoryImpl(this.db.entityManager(), this.db.metadata()),
-                this.categories, tags, this.comments, new PostCommentServiceImpl(this.comments),
+                this.categories, tags, this.comments, this.reactions, new PostCommentServiceImpl(this.comments),
                 new TransactionsImpl(this.db.entityManagerFactory().transactionManager()), Clock.systemUTC());
     }
 
@@ -173,6 +177,31 @@ class PostServiceImplIT {
     }
 
     @Test
+    void testDeleteRemovesThePostsLikesFirstAndTheCardsCountThem() throws Exception {
+        this.reactions.addLike(3, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        this.reactions.addLike(3, 2, Timestamp.valueOf("2026-12-01 10:00:00"));
+        this.reactions.addLike(4, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        Post card = service().getLatestPost(1).get().getItems().stream().filter(p -> p.getId() == 3).findFirst().get();
+        assertEquals(2, card.getLikeCount());
+
+        service().delete(3);
+
+        assertEquals(3, this.db.count(COUNT_POSTS));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_like WHERE pl_p_id = 3"));
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_like"));
+    }
+
+    @Test
+    void testADeleteThatFailsAtThePostRowKeepsItsLikes() throws Exception {
+        this.reactions.addLike(3, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        PostService failing = service(Failing.on(PostRepository.class, this.posts, "removeById", 1), this.tags);
+
+        assertThrows(PostServiceException.class, () -> failing.delete(3));
+
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_like WHERE pl_p_id = 3"));
+    }
+
+    @Test
     void testDeleteThatFailsAtThePostRowKeepsItsCommentsAndTags() throws Exception {
         PostService failing = service(Failing.on(PostRepository.class, this.posts, "removeById", 1), this.tags);
 
@@ -263,7 +292,7 @@ class PostServiceImplIT {
     }
 
     @Test
-    void testEveryListPageCostsFourStatementsWhateverItsSize() throws Exception {
+    void testEveryListPageCostsFiveStatementsWhateverItsSize() throws Exception {
         // 26 published posts by writer in develop with two tags each, 4 of them seeded
         for (int i = 1; i <= 22; i++) {
             service().save(post("page-" + i, "Java", "Tag " + i));
@@ -272,32 +301,32 @@ class PostServiceImplIT {
         this.db.statements();
 
         // the count, one join for the posts with their authors and categories, one IN query for the
-        // tags and one for the numbers of comments
+        // tags, one for the numbers of comments and one for the numbers of likes (S14)
         assertEquals(10, service.getLatestPost(1).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         assertEquals(6, service.getLatestPost(3).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         assertEquals(10, service.getCategoryPost("develop", 2).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         assertEquals(3, service.getTagPost("Java", 3).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         assertEquals(10, service.getFeed(1).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         // the 22 posts saved now are this month's
         assertEquals(2, service.getMonthPost(Instant.now().atZone(ZoneOffset.UTC).getYear(),
                 Instant.now().atZone(ZoneOffset.UTC).getMonthValue(), 3).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         assertEquals(10, service.getUserPost("writer", 1).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         assertEquals(3, service.getPublishedUserPost("writer", 3).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         // filtered by the posts' language (S9): the same statements, the filter in their WHERE
         assertEquals(2, service.getLatestPost("ru", 1).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         assertEquals(10, service.getCategoryPost("develop", "en", 1).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         assertEquals(2, service.search("Content of page", 0, "en", 3).get().getItems().size());
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements());
         // a page past the last costs only the count
         assertTrue(!service.getLatestPost(4).isPresent());
         assertEquals(1, this.db.statements());
@@ -358,7 +387,7 @@ class PostServiceImplIT {
 
         Post card = service.getPublishedUserPost("writer", 1).get().getItems().stream()
                 .filter(p -> p.getId() == 1).findFirst().get();
-        assertEquals(4, this.db.statements(), "the four statements of a list page");
+        assertEquals(5, this.db.statements(), "the five statements of a list page");
         assertEquals(1, card.getCommentCount(), "the seeded approved comment only");
 
         assertEquals(0, service.getAuthorCounts(3, 0, false).getComments());
@@ -487,7 +516,7 @@ class PostServiceImplIT {
 
         List<Post> december = service.getMonthPost(2021, 12, 1).get().getItems();
 
-        assertEquals(4, this.db.statements());
+        assertEquals(5, this.db.statements(), "the five statements of a list page");
         assertEquals(Arrays.asList("december-last", "597959", "december-first"), slugs(december));
         assertEquals(Arrays.asList("596679"), slugs(service.getMonthPost(2022, 1, 1).get().getItems()));
         assertEquals(0, service.getMonthPost(2021, 11, 1).get().getTotal());

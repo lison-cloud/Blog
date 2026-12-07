@@ -9,7 +9,8 @@
      --link      #0b5f66  on --surface 7.4,  on --page 6.7, on --current 6.5 (links are underlined
                           where they sit in text, so colour is not the only cue)
      --link-hover #063f44 on --surface 11.7
-     white       on --header 11.5, on --footer 13.1, on --link 7.4, on --danger 6.5
+     white       on --header 11.5, on --footer 13.1, on --link 7.4, on --danger 6.5,
+                 on --link-hover 11.7 (a pressed like or save button, S14)
      --header-muted #d8dee4 on --header 8.4;  --rss #f0a040 on --footer 6.1
      --error     #b3261e  on --surface 6.5,  on --page 5.9
      --success   #1a7f37  on --surface 5.1,  on --page 4.6
@@ -1149,6 +1150,33 @@ textarea {
 /* one box per post on the "Comments" tab of a user page */
 .comment-post .post-title {
     font-size: 1.2rem;
+}
+
+/* ---------- likes and bookmarks (S14) ---------- */
+
+/* the number of likes and the member's toggle buttons under a post; a pressed one (aria-pressed) is
+   filled, white on --link (7.4:1), with a check mark before its text, so that colour is not the only cue */
+.post-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 12px 0 0;
+    font-family: var(--ui-font);
+}
+
+.reaction-button[aria-pressed="true"] {
+    color: #ffffff;
+    background-color: var(--link);
+}
+
+.reaction-button[aria-pressed="true"]::before {
+    content: "\2713\00a0";
+}
+
+.reaction-button[aria-pressed="true"]:hover {
+    background-color: var(--link-hover);
+    border-color: var(--link-hover);
 }
 
 /* ---------- sharing a post ---------- */

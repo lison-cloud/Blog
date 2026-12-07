@@ -44,7 +44,7 @@ class CompositionRootTest {
             "updateAccount", "changePassword", "tags", "adminUsers", "changeRole", "resetPassword", "deleteUser", "adminCategories", "createCategory", "renameCategory",
             "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about",
             "adminComments", "approveComment", "deleteWaitingComment", "writerRequest", "sendWriterRequest",
-            "adminWriterRequests", "approveWriterRequest", "declineWriterRequest" };
+            "adminWriterRequests", "approveWriterRequest", "declineWriterRequest", "likePost", "unlikePost" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -77,6 +77,8 @@ class CompositionRootTest {
         expect("changepassword", MEMBER, POST);
         expect("sendcomment", MEMBER, POST);
         expect("deletecomment", MEMBER, POST);
+        expect("likepost", MEMBER, POST);
+        expect("unlikepost", MEMBER, POST);
         expect("editcomment", MEMBER, GET);
         expect("updatecomment", MEMBER, POST);
         expect("writepost", WRITER, GET);

@@ -24,6 +24,7 @@ import by.bsuir.blog.dto.Sidebar;
 import by.bsuir.blog.dto.Sitemap;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.CommentCountRow;
+import by.bsuir.blog.entities.LikeCountRow;
 import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -33,6 +34,7 @@ import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.ReactionRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserRepository;
@@ -64,6 +66,8 @@ public class PostServiceImpl
     private final CategoryRepository categoryRepository;
     private final TagRepository tagRepository;
     private final PostCommentRepository postCommentRepository;
+    /** The likes (S14): counted for the cards of a list page, deleted with their post */
+    private final ReactionRepository reactionRepository;
 
     private final PostCommentService postCommentService;
     private final Transactions transactions;
@@ -82,13 +86,14 @@ public class PostServiceImpl
      */
     public PostServiceImpl(PostRepository postRepository, UserRepository userRepository,
             CategoryRepository categoryRepository, TagRepository tagRepository,
-            PostCommentRepository postCommentRepository, PostCommentService postCommentService,
-            Transactions transactions, Clock clock) {
+            PostCommentRepository postCommentRepository, ReactionRepository reactionRepository,
+            PostCommentService postCommentService, Transactions transactions, Clock clock) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
         this.tagRepository = tagRepository;
         this.postCommentRepository = postCommentRepository;
+        this.reactionRepository = reactionRepository;
         this.postCommentService = postCommentService;
         this.transactions = transactions;
         this.clock = clock;
@@ -406,16 +411,17 @@ public class PostServiceImpl
     }
 
     /**
-     * Deletes the post with its comments and its tag links (the tags themselves stay), in one
-     * transaction. Deleting a post that does not exist does nothing.
+     * Deletes the post with its comments, its likes and its tag links (the tags themselves stay), in
+     * one transaction. Deleting a post that does not exist does nothing.
      */
     @Override
     public void delete(long postId) throws ValidationException, PostServiceException {
         ValidationUtil.isZeroOrLess(postId);
         try {
             this.transactions.inTransaction(() -> {
-                // post_comment and post_tag refer to the post, so they go first
+                // post_comment, post_like and post_tag refer to the post, so they go first
                 this.postCommentRepository.removeByPostId(postId);
+                this.reactionRepository.removeByPostId(postId);
                 this.tagRepository.removePostTagByPostId(postId);
                 this.postRepository.removeById(postId);
                 return null;
@@ -580,9 +586,9 @@ public class PostServiceImpl
     }
 
     /**
-     * Page {@code number} of the posts that pass the filter, in four queries whatever the page size
-     * (review G1): the count, the posts with their authors and categories, the tags of those posts
-     * and their numbers of comments. A page that does not exist costs only the count, an empty one
+     * Page {@code number} of the posts that pass the filter, in five queries whatever the page size
+     * (review G1): the count, the posts with their authors and categories, the tags of those posts,
+     * their numbers of comments and their numbers of likes. A page that does not exist costs only the count, an empty one
      * only the count and the posts.
      */
     private Optional<Page<Post>> page(PostFilter filter, int number) throws PostServiceException {
@@ -608,10 +614,15 @@ public class PostServiceImpl
             for (CommentCountRow count : this.postCommentRepository.countByPostIds(ids)) {
                 commentCounts.put(count.getPostId(), count.getTotal());
             }
+            Map<Long, Long> likeCounts = new HashMap<>();
+            for (LikeCountRow count : this.reactionRepository.countLikesByPostIds(ids)) {
+                likeCounts.put(count.getPostId(), count.getTotal());
+            }
             List<Post> posts = new ArrayList<>();
             for (PostRow row : rows) {
                 Post post = convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>()), now);
                 post.setCommentCount(commentCounts.getOrDefault(row.getId(), 0L));
+                post.setLikeCount(likeCounts.getOrDefault(row.getId(), 0L));
                 posts.add(post);
             }
             return Optional.of(new Page<>(posts, number, total));

@@ -40,6 +40,7 @@ import by.bsuir.blog.action.impl.DeleteUserAction;
 import by.bsuir.blog.action.impl.DeleteWaitingCommentAction;
 import by.bsuir.blog.action.impl.EditCommentAction;
 import by.bsuir.blog.action.impl.EditPostAction;
+import by.bsuir.blog.action.impl.LikePostAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
 import by.bsuir.blog.action.impl.MergeTagAction;
@@ -76,6 +77,7 @@ import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.ReactionRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserInfoRepository;
@@ -85,6 +87,7 @@ import by.bsuir.blog.repository.WriterRequestRepository;
 import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostRepositoryImpl;
+import by.bsuir.blog.repository.impl.ReactionRepositoryImpl;
 import by.bsuir.blog.repository.impl.TagRepositoryImpl;
 import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
@@ -96,12 +99,14 @@ import by.bsuir.blog.security.AccountCheck;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.ReactionService;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.WriterRequestService;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
+import by.bsuir.blog.service.impl.ReactionServiceImpl;
 import by.bsuir.blog.service.impl.TagServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
 import by.bsuir.blog.service.impl.WriterRequestServiceImpl;
@@ -158,6 +163,7 @@ public final class CompositionRoot {
         CategoryRepository categoryRepository = new CategoryRepositoryImpl(entityManager, metadata);
         TagRepository tagRepository = new TagRepositoryImpl(entityManager, metadata);
         WriterRequestRepository writerRequestRepository = new WriterRequestRepositoryImpl(entityManager, metadata);
+        ReactionRepository reactionRepository = new ReactionRepositoryImpl(entityManager, metadata);
 
         // services; some use other services, which must therefore be built first
         UserService userService = new UserServiceImpl(userRepository, userRoleRepository, userInfoRepository,
@@ -166,7 +172,9 @@ public final class CompositionRoot {
         CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
         PostCommentService postCommentService = new PostCommentServiceImpl(postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
-                tagRepository, postCommentRepository, postCommentService, transactions, Clock.systemUTC());
+                tagRepository, postCommentRepository, reactionRepository, postCommentService, transactions,
+                Clock.systemUTC());
+        ReactionService reactionService = new ReactionServiceImpl(reactionRepository, Clock.systemUTC());
         WriterRequestService writerRequestService = new WriterRequestServiceImpl(writerRequestRepository,
                 userRepository, userRoleRepository, transactions, Clock.systemUTC());
 
@@ -179,7 +187,7 @@ public final class CompositionRoot {
         Action home = new DefaultAction(postService, sidebar);
         register(actions, "", get(ANYONE), home);
         register(actions, "latestpost", get(ANYONE), home);
-        register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService, sidebar));
+        register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService, reactionService, sidebar));
         register(actions, "relatedpost", get(ANYONE), new RelatedPostAction(postService, categoryService, tagService, sidebar));
         register(actions, "search", get(ANYONE), new SearchAction(postService));
         register(actions, "archive", get(ANYONE), new ArchiveAction(postService, sidebar));
@@ -204,6 +212,9 @@ public final class CompositionRoot {
         register(actions, "sendwriterrequest", post(MEMBER), new SendWriterRequestAction(writerRequestService));
         register(actions, "sendcomment", post(MEMBER), new SendCommentAction(postCommentService, postService));
         register(actions, "deletecomment", post(MEMBER), new DeleteCommentAction(postCommentService));
+        // liking a post (S14), and taking the like back
+        register(actions, "likepost", post(MEMBER), new LikePostAction(postService, reactionService, true));
+        register(actions, "unlikepost", post(MEMBER), new LikePostAction(postService, reactionService, false));
         // editing one's own comment: the form, and the POST from it
         register(actions, "editcomment", get(MEMBER), new EditCommentAction(postCommentService, postService));
         register(actions, "updatecomment", post(MEMBER), new UpdateCommentAction(postCommentService, postService));

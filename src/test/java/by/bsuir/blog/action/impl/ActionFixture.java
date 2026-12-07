@@ -16,6 +16,7 @@ import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.FakeCategoryRepository;
 import by.bsuir.blog.repository.FakePostCommentRepository;
 import by.bsuir.blog.repository.FakePostRepository;
+import by.bsuir.blog.repository.FakeReactionRepository;
 import by.bsuir.blog.repository.FakeTagRepository;
 import by.bsuir.blog.repository.FakeTransactions;
 import by.bsuir.blog.repository.FakeUserRepository;
@@ -23,10 +24,12 @@ import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.ReactionService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
+import by.bsuir.blog.service.impl.ReactionServiceImpl;
 import by.bsuir.blog.view.SidebarContent;
 
 /**
@@ -44,10 +47,12 @@ final class ActionFixture {
     final FakePostCommentRepository comments = new FakePostCommentRepository();
     final FakeUserRepository users = new FakeUserRepository();
     final FakePostRepository posts = new FakePostRepository(this.users, this.categories, this.tags, this.comments);
+    final FakeReactionRepository reactions = new FakeReactionRepository();
 
     final PostCommentService postCommentService = new PostCommentServiceImpl(this.comments);
     final PostService postService = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
-            this.comments, this.postCommentService, new FakeTransactions(), CLOCK);
+            this.comments, this.reactions, this.postCommentService, new FakeTransactions(), CLOCK);
+    final ReactionService reactionService = new ReactionServiceImpl(this.reactions, CLOCK);
     final CategoryService categoryService = new CategoryServiceImpl(this.categories);
     /** The sidebar of the reading pages, on the post service */
     final SidebarContent sidebar = new SidebarContent(this.postService);

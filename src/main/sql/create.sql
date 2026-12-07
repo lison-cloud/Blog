@@ -153,6 +153,24 @@ CREATE TABLE post_tag (
     ON UPDATE NO ACTION
 ) ENGINE = InnoDB;
 
+-- likes (S14): a member likes a post the public sees, once (the primary key), and may take the like
+-- back; cards and the post page show how many a post has. A post's likes are deleted with it, first
+-- and in the same transaction (PostService.delete), as its comments are; a member's go with their
+-- account (ON DELETE CASCADE): a like is not content, so it does not keep a member from being
+-- deleted, and it is never shown with its member's name.
+CREATE TABLE post_like (
+    pl_p_id BIGINT UNSIGNED NOT NULL,
+    pl_u_id BIGINT UNSIGNED NOT NULL,
+    pl_createdAt DATETIME NOT NULL,
+    PRIMARY KEY (pl_p_id, pl_u_id),
+    FOREIGN KEY (pl_p_id) REFERENCES post (p_id)
+    ON DELETE NO ACTION
+    ON UPDATE NO ACTION,
+    FOREIGN KEY (pl_u_id) REFERENCES user (u_id)
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION
+) ENGINE = InnoDB;
+
 -- requests to become a writer (S15): a member (role user) asks with a short note, and an admin
 -- approves it (the member's role becomes writer, which their next request sees: AccountCheck) or
 -- declines it with an optional reason. A member has at most one waiting request at a time

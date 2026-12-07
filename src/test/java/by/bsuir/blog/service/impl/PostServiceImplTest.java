@@ -33,6 +33,7 @@ import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.FakeCategoryRepository;
 import by.bsuir.blog.repository.FakePostCommentRepository;
 import by.bsuir.blog.repository.FakePostRepository;
+import by.bsuir.blog.repository.FakeReactionRepository;
 import by.bsuir.blog.repository.FakeTagRepository;
 import by.bsuir.blog.repository.FakeTransactions;
 import by.bsuir.blog.repository.FakeUserRepository;
@@ -53,10 +54,12 @@ class PostServiceImplTest {
     private final FakePostRepository posts = new FakePostRepository(this.users, this.categories, this.tags,
             this.comments);
 
+    private final FakeReactionRepository reactions = new FakeReactionRepository();
+
     private final FakeTransactions transactions = new FakeTransactions();
 
     private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
-            this.comments, new PostCommentServiceImpl(this.comments), this.transactions, CLOCK);
+            this.comments, this.reactions, new PostCommentServiceImpl(this.comments), this.transactions, CLOCK);
 
     private final UserEntity anna = user("anna");
     private final UserEntity boris = user("boris");
@@ -219,6 +222,39 @@ class PostServiceImplTest {
             assertThrows(ValidationException.class, () -> this.service.getCategoryPost("java", language, 1), language);
             assertThrows(ValidationException.class, () -> this.service.search("Content", 0, language, 1), language);
         }
+    }
+
+    @Test
+    void testTheCardsCarryTheirLikesReadForTheWholePageInOneQuery() throws Exception {
+        seedFeed();
+        long newest = this.posts.getBySlug("newest").get().getId();
+        long old = this.posts.getBySlug("old").get().getId();
+        this.reactions.addLike(newest, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+        this.reactions.addLike(newest, this.boris.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+        this.reactions.addLike(old, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+
+        List<Post> page = items(this.service.getLatestPost(1));
+
+        assertEquals(Arrays.asList(2L, 0L, 1L), page.stream().map(Post::getLikeCount).collect(Collectors.toList()));
+        assertEquals(1, this.reactions.countQueries);
+        // a page without posts asks nothing
+        items(this.service.getCategoryPost("no-such-category", 1));
+        assertEquals(1, this.reactions.countQueries);
+    }
+
+    @Test
+    void testDeletingAPostDeletesItsLikesInTheSameTransaction() throws Exception {
+        seedFeed();
+        long newest = this.posts.getBySlug("newest").get().getId();
+        long old = this.posts.getBySlug("old").get().getId();
+        this.reactions.addLike(newest, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+        this.reactions.addLike(old, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+
+        this.service.delete(newest);
+
+        assertEquals(1, this.reactions.likes().size());
+        assertEquals(old, this.reactions.likes().get(0).postId);
+        assertEquals(1, this.transactions.calls());
     }
 
     @Test
@@ -779,7 +815,7 @@ class PostServiceImplTest {
     /** A service whose clock says it is this UTC time */
     private PostService serviceAt(String utc) {
         return new PostServiceImpl(this.posts, this.users, this.categories, this.tags, this.comments,
-                new PostCommentServiceImpl(this.comments), this.transactions,
+                this.reactions, new PostCommentServiceImpl(this.comments), this.transactions,
                 Clock.fixed(Instant.parse(utc), ZoneOffset.UTC));
     }
 

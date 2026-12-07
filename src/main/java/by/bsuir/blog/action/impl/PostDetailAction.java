@@ -13,7 +13,9 @@ import by.bsuir.blog.security.CommentVisibility;
 import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostService;
+import by.bsuir.blog.service.ReactionService;
 import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.ReactionServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.view.Notice;
 import by.bsuir.blog.view.SidebarContent;
@@ -29,11 +31,16 @@ public class PostDetailAction
     /** The request attribute with the posts related to the shown one (a list of dto.Post) */
     static final String RELATED_POSTS = "relatedPosts";
 
+    /** The request attribute with the post's likes and the viewer's own (a dto.Reactions) */
+    static final String REACTIONS = "reactions";
+
     private final PostService postService;
+    private final ReactionService reactionService;
     private final SidebarContent sidebar;
 
-    public PostDetailAction(PostService postService, SidebarContent sidebar) {
+    public PostDetailAction(PostService postService, ReactionService reactionService, SidebarContent sidebar) {
         this.postService = postService;
+        this.reactionService = reactionService;
         this.sidebar = sidebar;
     }
 
@@ -63,7 +70,10 @@ public class PostDetailAction
         try {
             // only posts the public sees, also under a draft its author is reading
             request.setAttribute(RELATED_POSTS, this.postService.getRelated(post.get().getId()));
-        } catch (ValidationException | PostServiceException e) {
+            // how many like it, and whether the viewer does (S14), in one query
+            request.setAttribute(REACTIONS, this.reactionService.getReactions(post.get().getId(),
+                    viewer.map(SessionUser::getId).orElse(0L)));
+        } catch (ValidationException | PostServiceException | ReactionServiceException e) {
             throw new ActionException(e);
         }
         this.sidebar.addTo(request);

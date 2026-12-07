@@ -16,7 +16,7 @@ public interface PostService {
 
     /**
      * Page {@code page} (from 1) of the published posts, newest first, each with its author, category,
-     * tags and numbers of comments; empty if there is no such page (page 1 always exists, possibly
+     * tags and numbers of comments and likes; empty if there is no such page (page 1 always exists, possibly
      * with no posts).
      * <p>
      * The lists take a {@code language} (S9): {@code en} or {@code ru} lists only the posts written in

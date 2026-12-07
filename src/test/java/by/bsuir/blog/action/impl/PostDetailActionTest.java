@@ -1,6 +1,7 @@
 package by.bsuir.blog.action.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,12 +19,13 @@ import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.Reactions;
 import by.bsuir.blog.security.SessionUser;
 
 class PostDetailActionTest {
 
     private final ActionFixture blog = new ActionFixture();
-    private final Action action = new PostDetailAction(this.blog.postService, this.blog.sidebar);
+    private final Action action = new PostDetailAction(this.blog.postService, this.blog.reactionService, this.blog.sidebar);
 
     private final FakeHttpServletResponse response = new FakeHttpServletResponse();
 
@@ -118,4 +120,24 @@ class PostDetailActionTest {
         assertEquals(Arrays.asList("threads"), related.stream().map(Post::getSlug).collect(Collectors.toList()));
     }
 
+
+    @Test
+    void testThePostHasItsLikesAndWhetherTheViewerLikesIt() throws Exception {
+        long pools = this.blog.posts.getBySlug("pools").get().getId();
+        this.blog.reactionService.like(pools, this.blog.carl.getId());
+        this.blog.reactionService.like(pools, this.blog.boris.getId());
+
+        FakeHttpServletRequest anonymous = show("pools", null);
+        FakeHttpServletRequest carl = show("pools", this.blog.carl);
+        FakeHttpServletRequest anna = show("pools", this.blog.anna);
+        for (FakeHttpServletRequest request : Arrays.asList(anonymous, carl, anna)) {
+            this.action.execute(request.proxy(), this.response.proxy());
+        }
+
+        Reactions seen = (Reactions) anonymous.attribute("reactions");
+        assertEquals(2, seen.getLikes());
+        assertFalse(seen.isLiked(), "an anonymous reader likes nothing");
+        assertTrue(((Reactions) carl.attribute("reactions")).isLiked());
+        assertFalse(((Reactions) anna.attribute("reactions")).isLiked());
+    }
 }
