@@ -1,46 +1,30 @@
 package by.bsuir.blog.action.impl;
 
-import java.util.Optional;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
-import by.bsuir.blog.dto.User;
 import by.bsuir.blog.security.SessionUser;
+import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.UserService;
-import by.bsuir.blog.service.exception.UserServiceException;
-import by.bsuir.blog.service.exception.ValidationException;
 
+/** The logged-in member's own page: their profile as {@link UserProfileAction} shows it, drafts counted */
 public class UserHomeAction
         implements Action {
 
     private final UserService userService;
+    private final PostService postService;
 
-    public UserHomeAction(UserService userService) {
+    public UserHomeAction(UserService userService, PostService postService) {
         this.userService = userService;
+        this.postService = postService;
     }
 
     @Override
     public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
-
-        String userLogin = SessionUser.current(request).getLogin();
-
-        Optional<User> user;
-        try {
-            user = this.userService.getByLogin(userLogin);
-        } catch (ValidationException e) {
-            return Action.notFound(response);
-        } catch (UserServiceException e) {
-            throw new ActionException(e);
-        }
-
-        if (!user.isPresent())
-            return Action.notFound(response);
-
-        request.setAttribute("user", user.get());
-        return ActionResult.forward("/WEB-INF/pages/userHome.jsp");
+        return UserProfileAction.show(this.userService, this.postService, request, response,
+                SessionUser.current(request).getLogin(), "/WEB-INF/pages/userHome.jsp");
     }
 }

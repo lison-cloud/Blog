@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.Sidebar;
@@ -288,6 +289,38 @@ class PostServiceImplIT {
         // a page past the last costs only the count
         assertTrue(!service.getLatestPost(4).isPresent());
         assertEquals(1, this.db.statements());
+    }
+
+    /**
+     * The author page's counts on MySQL, in one statement: writer has the seeded post 1, a draft and a
+     * scheduled post; Andrey2008 (user 6) commented on posts 1 and 3, and here on the draft too
+     */
+    @Test
+    void testAuthorCountsHideDraftsAndScheduledPostsFromOtherReadersInOneStatement() throws Exception {
+        Post draft = post("writer-draft");
+        draft.setPublished(false);
+        service().save(draft);
+        Post scheduled = post("writer-scheduled");
+        scheduled.setPublishedAt(Timestamp.valueOf("2030-01-01 00:00:00"));
+        service().save(scheduled);
+        PostCommentEntity comment = new PostCommentEntity();
+        comment.setPostId(draft.getId());
+        comment.setUserId(6);
+        comment.setText("on the draft");
+        comment.setPublishedAt(Timestamp.valueOf("2026-01-01 00:00:00"));
+        this.comments.add(comment);
+        PostService service = service();
+        this.db.statements();
+
+        AuthorCounts anonymous = service.getAuthorCounts(2, 0, false);
+        assertEquals(1, this.db.statements());
+        assertEquals(1, anonymous.getPosts());
+        assertEquals(3, service.getAuthorCounts(2, 2, false).getPosts(), "the author counts their own");
+        assertEquals(1, service.getAuthorCounts(2, 1, true).getPosts(), "an admin, as the Posts tab");
+
+        assertEquals(2, service.getAuthorCounts(6, 0, false).getComments(), "not the one on the draft");
+        assertEquals(3, service.getAuthorCounts(6, 2, false).getComments(), "the draft's author sees it");
+        assertEquals(3, service.getAuthorCounts(6, 1, true).getComments(), "and an admin");
     }
 
     @Test

@@ -3,6 +3,7 @@ package by.bsuir.blog.service;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.Sidebar;
@@ -86,6 +87,21 @@ public interface PostService {
 
     /** Page {@code page} of the user's published posts; as {@link #getUserPost} otherwise */
     Optional<Page<Post>> getPublishedUserPost(String login, int page)
+            throws ValidationException, PostServiceException;
+
+    /**
+     * The numbers an author page shows, counted as its viewer may see them, in one query: the
+     * author's posts as their "Posts" tab lists them (all of them for the author, the ones the public
+     * sees for everyone else), and their comments on the posts the viewer may open (those the public
+     * sees and the viewer's own; every post for an admin), as the "Comments" tab lists them. Drafts and
+     * scheduled posts are therefore never counted for another reader.
+     *
+     * @param viewerId
+     *            the id of the logged-in user, 0 for an anonymous reader
+     * @param viewerIsAdmin
+     *            whether the viewer is an admin, who may open every post
+     */
+    AuthorCounts getAuthorCounts(long authorId, long viewerId, boolean viewerIsAdmin)
             throws ValidationException, PostServiceException;
 
     /**

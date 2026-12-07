@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostEntity;
@@ -33,6 +34,7 @@ public class PostRepositoryImpl
         private final Table rowTable;
         private final Table countTable;
         private final Table monthTable;
+        private final Table authorTable;
         /** The select list of a list page: the columns of PostRow, with the content cut short */
         private final String rowColumns;
 
@@ -41,6 +43,7 @@ public class PostRepositoryImpl
                 this.rowTable = metadata.entityTable(PostRow.class);
                 this.countTable = metadata.entityTable(CountRow.class);
                 this.monthTable = metadata.entityTable(MonthCount.class);
+                this.authorTable = metadata.entityTable(AuthorCounts.class);
                 this.rowColumns = QueryUtils.cols(this.rowTable).replace("p_content",
                                 "LEFT(p_content, " + LIST_CONTENT_LENGTH + ") AS p_content");
         }
@@ -137,6 +140,29 @@ public class PostRepositoryImpl
         }
 
         @Override
+        public AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts)
+                        throws PostRepositoryException {
+                List<Object> values = new ArrayList<>();
+                values.add(userId);
+                String postCondition = visibility(posts, values);
+                values.add(userId);
+                String commentCondition = visibility(commentedPosts, values);
+                try {
+                        // two counts in one statement: pc_u_id and p_u_id have indexes (an index and a foreign key's)
+                        AuthorCounts counts = this.entityManager.<AuthorCounts>createQuery(
+                                        "SELECT (SELECT COUNT(*) FROM post WHERE p_u_id = ?"
+                                                        + (postCondition.isEmpty() ? "" : " AND " + postCondition) + ") AS posts,"
+                                                        + " (SELECT COUNT(*) FROM post_comment JOIN post ON p_id = pc_p_id WHERE pc_u_id = ?"
+                                                        + (commentCondition.isEmpty() ? "" : " AND " + commentCondition)
+                                                        + ") AS comments;",
+                                        values, this.authorTable).getSingleResult();
+                        return counts == null ? new AuthorCounts() : counts;
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        @Override
         public long count(PostFilter filter) throws PostRepositoryException {
                 List<Object> values = new ArrayList<>();
                 String where = where(filter, values);
@@ -151,21 +177,32 @@ public class PostRepositoryImpl
         }
 
         /**
+         * The condition of the filter's visibility on the columns of {@code post}, empty for posts in any
+         * state; adds the values of its parameters to {@code values}
+         */
+        private static String visibility(PostFilter filter, List<Object> values) {
+                if (filter.getLiveAt() == null) {
+                        return "";
+                }
+                // a scheduled post (published, dated later) is hidden like a draft
+                String live = "p_published = 1 AND p_publishedAt <= ?";
+                values.add(filter.getLiveAt());
+                if (filter.getOwnerId() > 0) {
+                        values.add(filter.getOwnerId());
+                        return "((" + live + ") OR p_u_id = ?)";
+                }
+                return live;
+        }
+
+        /**
          * The WHERE clause of the filter, after {@link #FROM}; adds the values of its parameters to
          * {@code values}. Every value is a parameter, never part of the SQL text.
          */
         private static String where(PostFilter filter, List<Object> values) {
                 List<String> conditions = new ArrayList<>();
-                if (filter.getLiveAt() != null) {
-                        // a scheduled post (published, dated later) is hidden like a draft
-                        String live = "p_published = 1 AND p_publishedAt <= ?";
-                        values.add(filter.getLiveAt());
-                        if (filter.getOwnerId() > 0) {
-                                conditions.add("((" + live + ") OR p_u_id = ?)");
-                                values.add(filter.getOwnerId());
-                        } else {
-                                conditions.add(live);
-                        }
+                String visible = visibility(filter, values);
+                if (!visible.isEmpty()) {
+                        conditions.add(visible);
                 }
                 if (filter.getAuthorLogin() != null) {
                         conditions.add("u_login = ?");

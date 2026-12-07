@@ -50,6 +50,8 @@ class AnonymousReadingTest {
         pages.put(new TagIndexAction(this.blog.postService, this.blog.sidebar), new String[] {});
         pages.put(new RssAction(this.blog.postService), new String[] {});
         pages.put(new AboutAction(AboutText.fromClassPath(), this.blog.sidebar), new String[] {});
+        pages.put(new UserProfileAction(this.blog.userService(), this.blog.postService),
+                new String[] { Action.USER_LOGIN, "anna" });
         pages.put(new UserPostAction(this.blog.postService, this.blog.userService()),
                 new String[] { Action.USER_LOGIN, "anna" });
         pages.put(new UserCommentAction(this.blog.postService, this.blog.userService()),

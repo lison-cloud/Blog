@@ -16,6 +16,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
@@ -166,6 +167,30 @@ public final class FakePostRepository
     public void updatePinned(PostEntity post) throws PostRepositoryException {
         this.pinnedUpdates++;
         first(p -> p.getId() == post.getId()).ifPresent(p -> p.setPinned(post.isPinned()));
+    }
+
+    /** Counts the calls of {@link #countByAuthor} */
+    public int authorQueries;
+
+    /** As the two COUNT subqueries: the user's posts, and their comments on posts, that pass the filters' visibility */
+    @Override
+    public AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts)
+            throws PostRepositoryException {
+        this.authorQueries++;
+        long postCount = visible(posts).stream().filter(p -> p.getUserId() == userId).count();
+        List<Long> open = visible(commentedPosts).stream().map(PostEntity::getId).collect(Collectors.toList());
+        long commentCount = this.comments.rows().stream()
+                .filter(c -> c.getUserId() == userId && open.contains(c.getPostId())).count();
+        return new AuthorCounts(postCount, commentCount);
+    }
+
+    /** The posts that pass the filter's visibility alone, as PostRepositoryImpl.visibility */
+    private List<PostEntity> visible(PostFilter filter) {
+        if (filter.getLiveAt() == null) {
+            return where(p -> true);
+        }
+        return where(p -> (p.isPublished() && !p.getPublishedAt().after(filter.getLiveAt()))
+                || p.getUserId() == filter.getOwnerId());
     }
 
     @Override

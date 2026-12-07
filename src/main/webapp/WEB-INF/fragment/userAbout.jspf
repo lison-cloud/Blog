@@ -1,7 +1,13 @@
-<%-- The "Profile" tab of a user page (userProfile.jsp, userHome.jsp), under the card: the bio the
-     member wrote in the settings, as plain text with its paragraphs (blog:paragraphs escapes it). --%>
+<%-- The "Profile" tab of a user page (userProfile.jsp, userHome.jsp), under the card: the numbers of
+     the member's posts and comments that the viewer may see (request attribute authorCounts, read in
+     one query: drafts and scheduled posts only for their author), and the bio the member wrote in the
+     settings, as plain text with its paragraphs (blog:paragraphs escapes it). --%>
 <section class="card user-about" aria-labelledby="about-user-heading">
     <h2 id="about-user-heading" class="section-title"><fmt:message key="blog.aboutuser" /></h2>
+    <ul class="user-stats" aria-label="<fmt:message key='blog.userstats' />">
+        <li><fmt:message key="${blog:plural('blog.postcount', authorCounts.posts, pageLang)}"><fmt:param value="${authorCounts.posts}" /></fmt:message></li>
+        <li><fmt:message key="${blog:plural('blog.commentcount', authorCounts.comments, pageLang)}"><fmt:param value="${authorCounts.comments}" /></fmt:message></li>
+    </ul>
     <c:choose>
         <c:when test="${not empty user.userInfo.bio}">
             <div class="user-bio">

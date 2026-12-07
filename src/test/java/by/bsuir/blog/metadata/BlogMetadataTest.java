@@ -27,6 +27,7 @@ import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.UserInfo;
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.UserRole;
 import by.bsuir.blog.dto.UserSummary;
 import by.bsuir.blog.entities.AccountRow;
@@ -52,7 +53,7 @@ class BlogMetadataTest {
             PostCommentEntity.class, UserRole.class, UserInfo.class, Tag.class, Category.class);
 
     private static final List<Class<?>> PROJECTION_CLASSES = Arrays.asList(PostRow.class, PostTagRow.class,
-            CountRow.class, AccountRow.class, TagCount.class, UserSummary.class);
+            CountRow.class, AccountRow.class, TagCount.class, UserSummary.class, AuthorCounts.class);
 
     /** Result columns of the projections that are computed in the query, not read from a table */
     private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments");

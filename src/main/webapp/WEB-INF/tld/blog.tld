@@ -221,4 +221,28 @@
         </function-signature>
     </function>
 
+    <function>
+        <description>
+            The initials of a member's avatar, one or two capitals made from the login
+            (view.Avatar). Print with c:out.
+        </description>
+        <name>avatarInitials</name>
+        <function-class>by.bsuir.blog.view.Avatar</function-class>
+        <function-signature>
+            java.lang.String initials(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The number (0 to 7) of the colour of a member's avatar, from the login: the class
+            avatar-N of main.css.
+        </description>
+        <name>avatarColour</name>
+        <function-class>by.bsuir.blog.view.Avatar</function-class>
+        <function-signature>
+            int colour(java.lang.String)
+        </function-signature>
+    </function>
+
 </taglib>

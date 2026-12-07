@@ -1,8 +1,10 @@
-<%-- The card at the top of every user page (request attribute user): the name, or the login when the
-     user has given no name, as the page's <h1>, and the tabs, the current one marked --%>
+<%-- The card at the top of every user page (request attribute user): the avatar (initials of the
+     login on a colour of the login, view.Avatar; decoration, hidden from screen readers), the name, or
+     the login when the user has given no name, as the page's <h1>, and the tabs, the current one marked --%>
 <c:set var="userTab" value="${fn:toLowerCase(param.action)}" />
 <div class="user-card card">
     <div class="user-card-info">
+        <span class="avatar avatar-${blog:avatarColour(user.login)}" aria-hidden="true"><c:out value="${blog:avatarInitials(user.login)}" /></span>
         <c:choose>
             <c:when test="${not empty user.userInfo.name or not empty user.userInfo.surname}">
                 <h1 class="user-card-username"><c:out value="${user.userInfo.name} " /><c:out value="${user.userInfo.surname}" /></h1>

@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
@@ -1110,6 +1111,47 @@ class PostServiceImplTest {
         assertEquals(1, listed.get(0).getReadingMinutes(), "at least a minute");
         assertEquals(5, listed.get(1).getReadingMinutes(), "1000 words at 200 a minute");
         assertEquals(5, this.service.getBySlug("long").get().getReadingMinutes());
+    }
+
+    /** anna: two visible posts, a draft and a scheduled post; boris: a draft; comments by boris on each */
+    private void seedAuthor() throws Exception {
+        PostEntity visible = post("visible", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        post("visible2", this.anna, this.java, "2026-01-03 10:00:00", "2026-01-04 10:00:00");
+        PostEntity draft = post("draft", this.anna, this.java, "2026-02-01 10:00:00", null);
+        PostEntity scheduled = post("scheduled", this.anna, this.java, "2026-02-01 10:00:00", "2026-12-01 10:00:00");
+        PostEntity borisDraft = post("boris-draft", this.boris, this.java, "2026-02-01 10:00:00", null);
+        comment(visible, this.boris, "on a visible post");
+        comment(draft, this.boris, "on anna's draft");
+        comment(scheduled, this.boris, "on anna's scheduled post");
+        comment(borisDraft, this.boris, "on his own draft");
+    }
+
+    @Test
+    void testAuthorCountsLeaveOutDraftsAndScheduledPostsForOtherReaders() throws Exception {
+        seedAuthor();
+        AuthorCounts anonymous = this.service.getAuthorCounts(this.anna.getId(), 0, false);
+        assertEquals(2, anonymous.getPosts());
+        assertEquals(0, anonymous.getComments());
+        assertEquals(2, this.service.getAuthorCounts(this.anna.getId(), this.boris.getId(), false).getPosts());
+
+        // boris's comments: on the visible post for anyone, on his own draft for him, on all for an admin
+        assertEquals(1, this.service.getAuthorCounts(this.boris.getId(), 0, false).getComments());
+        assertEquals(3, this.service.getAuthorCounts(this.boris.getId(), this.anna.getId(), false).getComments(),
+                "anna also sees his comments on her draft and her scheduled post");
+        assertEquals(2, this.service.getAuthorCounts(this.boris.getId(), this.boris.getId(), false).getComments());
+        assertEquals(4, this.service.getAuthorCounts(this.boris.getId(), 99, true).getComments());
+    }
+
+    @Test
+    void testAnAuthorCountsAllTheirOwnPostsInOneQuery() throws Exception {
+        seedAuthor();
+        int before = this.posts.authorQueries;
+        AuthorCounts own = this.service.getAuthorCounts(this.anna.getId(), this.anna.getId(), false);
+        assertEquals(4, own.getPosts());
+        assertEquals(1, this.posts.authorQueries - before);
+        // an admin sees the posts as the Posts tab lists them for anyone but the author
+        assertEquals(2, this.service.getAuthorCounts(this.anna.getId(), 99, true).getPosts());
+        assertThrows(ValidationException.class, () -> this.service.getAuthorCounts(0, 0, false));
     }
 
 }

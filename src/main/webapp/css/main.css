@@ -16,7 +16,10 @@
      --handle    #8a1fa6  on --surface 7.4
      --control   #6e7781  (borders of inputs) on --surface 4.6, on --page 4.1
      --focus     #0b57d0  on --surface 6.4,  on --page 5.8; --focus-dark #ffd24d on --header 8.0,
-                          on --footer 9.1; --text on --focus-dark 11.0 (the skip link) */
+                          on --footer 9.1; --text on --focus-dark 11.0 (the skip link)
+     white       on the avatars' --avatar-0 #0b5f66 7.4, --avatar-1 #8a1fa6 7.4, --avatar-2 #a1400e 6.5,
+                 --avatar-3 #0b57d0 6.4, --avatar-4 #7a4a0c 7.5, --avatar-5 #3b4a8c 8.3,
+                 --avatar-6 #9c2a5c 7.2, --avatar-7 #2d6a1f 6.6 */
 
 /* Roboto Slab, served from the application (fonts/roboto-slab: Apache License 2.0, see NOTICE.txt
    there): the two weights the stylesheets use, subset to Latin and Cyrillic. Text shows in the
@@ -58,6 +61,15 @@
     --code: #f6f8fa;
     --focus: #0b57d0;
     --focus-dark: #ffd24d;
+    /* the avatars' backgrounds (view.Avatar), each under white initials */
+    --avatar-0: #0b5f66;
+    --avatar-1: #8a1fa6;
+    --avatar-2: #a1400e;
+    --avatar-3: #0b57d0;
+    --avatar-4: #7a4a0c;
+    --avatar-5: #3b4a8c;
+    --avatar-6: #9c2a5c;
+    --avatar-7: #2d6a1f;
     --ui-font: 'Roboto Slab', Rockwell, 'DejaVu Serif', Georgia, serif;
     --text-font: Georgia, 'Times New Roman', Times, serif;
     --code-font: ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace;
@@ -940,11 +952,55 @@ textarea {
 }
 
 .user-card-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 2px 16px;
     padding: 16px;
     border-bottom: 1px solid var(--line);
+}
+
+/* everything but the avatar goes in the second column, one line each */
+.user-card-info > :not(.avatar) {
+    grid-column: 2;
+}
+
+/* the avatar: initials of the login on one of eight colours chosen by the login (view.Avatar), beside
+   the name, as tall as the lines next to it */
+.avatar {
+    grid-row: 1 / span 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    font-family: var(--ui-font);
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1;
+    color: #ffffff;
+    background-color: var(--avatar-0);
+}
+
+.avatar-1 { background-color: var(--avatar-1); }
+.avatar-2 { background-color: var(--avatar-2); }
+.avatar-3 { background-color: var(--avatar-3); }
+.avatar-4 { background-color: var(--avatar-4); }
+.avatar-5 { background-color: var(--avatar-5); }
+.avatar-6 { background-color: var(--avatar-6); }
+.avatar-7 { background-color: var(--avatar-7); }
+
+/* the numbers of the member's posts and comments, on the Profile tab */
+.user-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    font-family: var(--ui-font);
+    color: var(--muted);
 }
 
 .user-card-username {

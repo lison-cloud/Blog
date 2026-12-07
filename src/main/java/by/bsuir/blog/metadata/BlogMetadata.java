@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.util.HashMap;
 import java.util.Map;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.CategoryCount;
 import by.bsuir.blog.dto.MonthCount;
@@ -27,7 +28,7 @@ import by.bsuir.blog.mapper.Table;
 /**
  * The table of every class the application persists, and the result columns of the read-only
  * queries that span tables or count ({@code PostRow}, {@code PostCommentRow}, {@code PostTagRow}, {@code CommentCountRow},
- * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code CategoryCount}, {@code MonthCount}, {@code UserSummary}); immutable once
+ * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code CategoryCount}, {@code MonthCount}, {@code UserSummary}, {@code AuthorCounts}); immutable once
  * constructed.
  * <p>
  * Each table is written out below with {@link TableBuilder}, and {@code BlogMetadataTest} checks the
@@ -73,6 +74,7 @@ public class BlogMetadata
         this.metadata.put(CategoryCount.class, categoryCount(this.metadata.get(Category.class)));
         this.metadata.put(MonthCount.class, monthCount());
         this.metadata.put(UserSummary.class, userSummary());
+        this.metadata.put(AuthorCounts.class, authorCounts());
     }
 
     @Override
@@ -237,6 +239,14 @@ public class BlogMetadata
                 .column("p_year", MonthCount::getYear, MonthCount::setYear, Integer.class)
                 .column("p_month", MonthCount::getMonth, MonthCount::setMonth, Integer.class)
                 .column("posts", MonthCount::getPosts, MonthCount::setPosts, Long.class)
+                .build();
+    }
+
+    /** The numbers of an author's posts and comments that a viewer may see; COUNT() gives BIGINT */
+    private static Table authorCounts() {
+        return TableBuilder.of("author counts", AuthorCounts::new)
+                .column("posts", AuthorCounts::getPosts, AuthorCounts::setPosts, Long.class)
+                .column("comments", AuthorCounts::getComments, AuthorCounts::setComments, Long.class)
                 .build();
     }
 

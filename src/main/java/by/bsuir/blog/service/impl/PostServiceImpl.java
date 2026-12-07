@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
@@ -146,6 +147,20 @@ public class PostServiceImpl
         comment.setUserId(entity.getUserId());
         comment.setUserLogin(entity.getUserLogin());
         return comment;
+    }
+
+    @Override
+    public AuthorCounts getAuthorCounts(long authorId, long viewerId, boolean viewerIsAdmin)
+            throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(authorId);
+        Timestamp now = now();
+        PostFilter posts = authorId == viewerId ? PostFilter.any() : PostFilter.published(now);
+        PostFilter commented = viewerIsAdmin ? PostFilter.any() : PostFilter.published(now).withOwner(viewerId);
+        try {
+            return this.postRepository.countByAuthor(authorId, posts, commented);
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
     }
 
     @Override

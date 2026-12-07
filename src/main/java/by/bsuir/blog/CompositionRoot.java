@@ -168,13 +168,13 @@ public final class CompositionRoot {
         register(actions, "tags", get(ANYONE), new TagIndexAction(postService, sidebar));
         register(actions, "rss", get(ANYONE), new RssAction(postService));
         register(actions, "about", get(ANYONE), new AboutAction(AboutText.fromClassPath(), sidebar));
-        register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService));
+        register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService, postService));
         register(actions, "userpost", get(ANYONE), new UserPostAction(postService, userService));
         register(actions, "usercomment", get(ANYONE), new UserCommentAction(postService, userService));
         register(actions, "login", getAndPost(ANYONE), new LoginAction(userService));
         register(actions, "signup", getAndPost(ANYONE), new SignUpAction(userService));
         register(actions, "logout", post(MEMBER), new LogoutAction());
-        register(actions, "userhome", get(MEMBER), new UserHomeAction(userService));
+        register(actions, "userhome", get(MEMBER), new UserHomeAction(userService, postService));
         register(actions, "settings", get(MEMBER), new SettingsAction(userService));
         register(actions, "updateprofile", post(MEMBER), new UpdateProfileAction(userService));
         register(actions, "updateaccount", post(MEMBER), new UpdateAccountAction(userService));
