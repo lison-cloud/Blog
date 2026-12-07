@@ -149,7 +149,7 @@ The reading pages have readable addresses under the context path; `routing.Route
 
 ### Actions
 
-Forty-eight keys are registered (since phase 8 part 2: `sitemap` and `robots`), in the map `CompositionRoot.buildActionFactory` builds, each with its rule; `latestpost` is an alias of the default action. "Rule" gives who may run it and its methods.
+Fifty-three keys are registered (since phase 8 part 2 `sitemap` and `robots`, since part 3 the eight of the moderation queue and the writer requests; the count of forty-eight given after part 2 was three too many), in the map `CompositionRoot.buildActionFactory` builds, each with its rule; `latestpost` is an alias of the default action. "Rule" gives who may run it and its methods.
 
 | `action` value | Class | Rule | Parameters | Result |
 |---|---|---|---|---|
@@ -172,8 +172,10 @@ Forty-eight keys are registered (since phase 8 part 2: `sitemap` and `robots`), 
 | `signup` | `SignUpAction` | anyone, GET and POST | `email`, `login`, `password` | GET shows `signUp.jsp`. POST registers a user with role `user` and logs them in like `login` (and goes to a remembered target); failures show `signUp.jsp` with `signup_failure` (email taken, login taken, invalid input) |
 | `logout` | `LogoutAction` | member, POST | — | Invalidates the session, keeps the language in the new one, redirects home (`/controller`) |
 | `userhome` | `UserHomeAction` | member, GET | session `account` | Current user → `userHome.jsp` |
-| `sendcomment` | `SendCommentAction` | member, POST | `postSlug`, `comment-content` | Saves the comment by the session user and redirects to the post; a blank comment shows `postDetail.jsp` with `comment_failure` and the text in `commentText`; a slug no post has, or a draft the user may not see → 404 |
-| `deletecomment` | `DeleteCommentAction` | member, POST | `commentId`, `postSlug` | Deletes the comment if the session user wrote it or is an admin (else 403; unknown → 404), redirects to the post |
+| `sendcomment` | `SendCommentAction` | member, POST | `postSlug`, `comment-content` | Saves the comment by the session user and redirects to the post; a blank comment shows `postDetail.jsp` with `comment_failure` and the text in `commentText`; a slug no post has, or a draft the user may not see → 404. Phase 8 part 3: a member's comment waits for approval unless they have an approved one (writers and admins never wait), and a notice says so |
+| `deletecomment` | `DeleteCommentAction` | member, POST | `commentId`, `postSlug` | Deletes the comment if the session user wrote it or is an admin (else 403; unknown, or someone else's waiting comment → 404), redirects to the post |
+| `writerrequest` | `WriterRequestAction` | member, GET | — | Phase 8 part 3 (S15): the newest request's state and, for a member with the role user and no waiting request, the form → `writerRequest.jsp` |
+| `sendwriterrequest` | `SendWriterRequestAction` | member, POST | `note` | `WriterRequestService.ask`; a blank or too long note shows the form again with `writerrequest_failure`; a waiting request → notice; a writer or admin → 403 |
 | `writepost` | `WritePostAction` | writer, GET | — | Empty editor (`postWrite.jsp`) with the categories from the database |
 | `sendpost` | `SendPostAction` | writer, POST | `title`, `content` (Markdown), `category` (slug), `type` (`publish` or draft), `tag`, `publishedAt` (UTC, `yyyy-MM-ddTHH:mm`, optional; an unreadable one shows the editor with `blog.baddate`) | Saves the post by the session user (slug made from the title) and redirects to it, or for a draft to the author's `userPost` list; a taken title (`blog.titletaken`) or invalid input (`blog.postinvalid`) shows the editor again with `write_failure` and what was typed |
 | `editpost` | `EditPostAction` | writer, GET | `postSlug` | The editor filled with the post, for its author only (else 403; unknown, or someone else's draft → 404) |
@@ -191,6 +193,10 @@ Forty-eight keys are registered (since phase 8 part 2: `sitemap` and `robots`), 
 | `createcategory`, `renamecategory`, `deletecategory` | `CreateCategoryAction`, `RenameCategoryAction`, `DeleteCategoryAction` | admin, POST | `title`; `id` and `title`; `id` | Create (slug from the title, numbered while taken), rename (slug kept), delete (refused while posts use it); back to the page with a notice |
 | `admintags` | `AdminTagsAction` | admin, GET | — | Every tag with the number of its posts (drafts included), forms to rename, delete and merge → `adminTags.jsp` |
 | `renametag`, `deletetag`, `mergetag` | `RenameTagAction`, `DeleteTagAction`, `MergeTagAction` | admin, POST | `id` and `title`; `id`; `id` and `into` | Rename (a taken title refused), delete with its links, merge `id` into `into`; back to the page with a notice |
+| `admincomments` | `AdminCommentsAction` | admin, GET | `page` | Phase 8 part 3 (S10): the comments waiting for approval, oldest first, with their post → `adminComments.jsp`; a page past the last → the first page |
+| `approvecomment`, `deletewaitingcomment` | `ApproveCommentAction`, `DeleteWaitingCommentAction` | admin, POST | `commentId`, `page` | Approve or delete a waiting comment, back to the queue's page with a notice (one decided meanwhile is said in it) |
+| `adminwriterrequests` | `AdminWriterRequestsAction` | admin, GET | `page` | Phase 8 part 3 (S15): the waiting requests to become a writer, oldest first, with the member's login, note, date and post and comment counts → `adminWriterRequests.jsp` |
+| `approvewriterrequest`, `declinewriterrequest` | `DecideWriterRequestAction` | admin, POST | `id`, `page`; `reason` (decline, optional) | Approve (the member's role becomes writer on their next request) or decline with a reason; back to the list with a notice |
 | `deletepost` | `DeletePostAction` | writer, GET and POST | GET `postSlug`, POST `postId` | GET shows the confirmation page `postDelete.jsp`; POST deletes the post with its comments and tag links. Author or admin only (else 403; unknown, or someone else's draft for a non-admin → 404). Then the author's list, or home for an admin |
 
 The `action` value is lower-cased (with `Locale.ROOT`) before lookup, so JSPs use camel case (`postDetail`) freely. The navbar links "Profile settings" (`settings`) for members, the tag index for everyone and "Admin" (`adminUsers`) for admins (phase 5 part 2). Unknown ids in admin actions are 404.
@@ -219,7 +225,8 @@ The session id is rotated on log-in and sign-up (phase 1), together with the CSR
 - **Reading extras (phase 7 part 3).** `post.jspf` shows each card's number of comments ("3 comments", "3 комментария": `blog:plural`, `view.Plural`, which picks `<base>.one`, `.few` or `.many` by the CLDR rules) and, in the feed (`pinnedFirst`), a "Pinned" marker; `postDetail.jsp` lists the related posts in a `<section>` under the post and gives admins a Pin or Unpin button (`aria-label` "Pin post to the top of the feed: <title>"). The reading pages (feed, category, tag, archive, post, tag index, about) carry `sidebar` (`view.SidebarContent`, a `dto.Sidebar`), and `base.tag` then puts `<main>` and `fragment/sidebar.jspf` (`<aside aria-label="Browse the blog">`: categories, ten most used tags, months, each count shown as a number and said in words to screen readers; the current list marked `aria-current`) in `<div class="container page-columns">`, one column below 48em and a grid of `minmax(0, 1fr) 15rem` above. `main.jsp` names an archive month with `blog:monthName` (`view.MonthName`, the standalone month name). The footer links the about page (`about.jsp`, the text printed with `blog:markdown`).
 - **Phase 8 part 1.** Every `<head>` includes `fragment/meta.jspf` after the title: the description (`blog.description`, or the post's excerpt on one line from `view.PageMeta.description`), `<link rel="canonical">` (the address asked for by GET, `PageMeta.canonical`, or the post's one address) and the Open Graph tags (`og:type` article for a post, with `article:published_time`, `modified_time` and `section`), values through `c:out`; a page passes them as `<template:base>`'s optional `meta…` attributes. A published post lists share links (`view.ShareLinks`: Telegram, X, VK, `mailto:`; plain links with encoded values, nothing loaded from them) and its address as a link. Cards and the post show the reading time (`Post.readingMinutes`). User pages show an avatar (`view.Avatar`, `<span class="avatar avatar-N" aria-hidden="true">` with one or two initials), and the Profile tab (`fragment/userAbout.jspf`) the counts and the bio. A comment's author gets an Edit link (`aria-label` from `blog.a11y.editcomment`) to `commentEdit.jsp`, and an edited comment shows "edited" and the date. The sidebar's archive is a `<details class="sidebar-year">` per year (`dto.ArchiveYear` from `Sidebar.getYears`). The footer names the posts' licence (CC BY 4.0, a link from `blog.licence.url`), as do the about texts, the RSS `<copyright>` and the editor's `#licence-note`.
 - **Accessible names of repeated controls (phase 7 part 2, review B13).** A control repeated per item (a comment's Delete, the admin rows' buttons, role selects and title fields) and the post's Edit and Delete links carry an `aria-label` from a `blog.a11y.*` message with the item as a parameter, printed with `c:out` and starting with the visible text ("Delete comment by writer, January 3, 2022, 6:40 PM UTC", "Rename category Development"). `ViewStructureTest` fails on such a control without one.
-- **JavaScript (phase 7 part 2).** The only script is `js/menu.js`, loaded with `defer` from `head.jspf`: it closes the language menu and "Menu" on a pointerdown outside them or Escape (focus back on the `<summary>`) and closes one when the other opens; without it the `<details>` work as before. `ViewStructureTest` refuses inline scripts, `on…=` attributes and any script that is not a deferred local file under `/js/`.
+- **JavaScript (phase 7 part 2, phase 8 part 3).** Two optional scripts, each a deferred local file: `js/menu.js`, loaded from `head.jspf`, closes the language menu and "Menu" on a pointerdown outside them or Escape (focus back on the `<summary>`) and closes one when the other opens; `js/copy-link.js`, loaded from `postDetail.jsp`, shows the share section's "Copy link" button (hidden in the markup) where `navigator.clipboard.writeText` exists and says "Link copied." or why not in a `role="status"` region. Without them the `<details>` work as before and the post's address stays to select. `ViewStructureTest` refuses inline scripts, `on…=` attributes and any script or file under `/js/` that is not in its list.
+- **Moderation and writer requests (phase 8 part 3).** A comment waiting for approval carries "Waiting for approval" on the post and the Comments tab, shown only to its author and admins (`security.CommentVisibility`); `adminComments.jsp` and `adminWriterRequests.jsp` join the admin area's navigation; `writerRequest.jsp` is linked from the settings and one's own Profile tab for members with the role user.
 - **Font (phase 5 part 3).** Roboto Slab (400, 600; WOFF2, Latin and Cyrillic) is served from `fonts/roboto-slab/` and declared by `@font-face` in `main.css`; no page loads anything from another server.
 - Pages are wrapped by the tag file `WEB-INF/tags/template/base.tag` (`<template:base htmlTitle="...">`), which renders header, navbar and footer around the page body. `login.jsp` and `signUp.jsp` are standalone pages with `css/login.css`; they include `style.jspf` in their own `<head>`, and they include `base.jspf` a second time (`login.jsp:1`, `signUp.jsp:1`). `forbidden.jsp`, `notFound.jsp`, `methodNotAllowed.jsp` and `error.jsp` are the 403, 404, 405 and 500 pages. `postWrite.jsp` is the editor for new and existing posts (an existing post is sent to `updatePost` with its `postId`); `postDelete.jsp` asks before a post is deleted.
 - Every page has `<html lang="${pageLang}">` (phase 4). Tag files in `WEB-INF/tags/format/` (prefix `format`, phase 4) format values for the reader: `format:date` prints a date with `fmt:formatDate` in the page's language, always in UTC (the zone the DATETIME columns hold, whatever the server's zone), followed by the zone's name, inside `<time datetime>`; every date in the views uses it. `format:category` prints a category's title in the page's language (`Category.titleIn(pageLang)`: `c_title_ru` on a Russian page, else `c_title_en`; phase 7 part 2, review G4; before, a `blog.category.<slug>` key or the one stored title).
@@ -239,7 +246,8 @@ Services assemble DTOs from several repositories and convert between entities an
 |---|---|
 | `PostService` | `PostRepository`, `UserRepository`, `CategoryRepository`, `TagRepository`, `PostCommentRepository`, `PostCommentService` (to read comments), `Transactions`, a `java.time.Clock` (phase 5; `Clock.systemUTC()`) |
 | `UserService` | `UserRepository`, `UserRoleRepository`, `UserInfoRepository`, `PostRepository` and `PostCommentRepository` (to refuse deleting a user with content, and to rename a user's comments), `AuthenticationUtil`, `Transactions`. Phase 5 part 2: `getAccount` (for `AccountCheck`), `getPage` (the admin's list, two queries), `updateProfile`, `changeAccount` and `changePassword(id, current, new)` (the settings page; the current password is checked, `WrongPasswordException`), `changeRole` (the admins' rows are locked with `SELECT COUNT(*) ... FOR UPDATE` in the transaction, so concurrent demotions cannot remove the last admin; `RoleChangeRefusedException`) |
-| `PostCommentService` | `PostCommentRepository` (phase 7: no longer `PostRepository`, as saving by slug was removed) |
+| `PostCommentService` | `PostCommentRepository` (phase 7: no longer `PostRepository`, as saving by slug was removed). Phase 8 part 3: `save(comment, postId, trusted)` decides whether the comment waits (`hasApproved`), and `getWaiting`, `approve`, `deleteWaiting` serve the moderation queue |
+| `WriterRequestService` | Phase 8 part 3 (S15): `WriterRequestRepository`, `UserRepository` (the member's row locked with `findForUpdate`, the role changed on approval), `UserRoleRepository`, `Transactions`, a `Clock` |
 | `TagService` | `TagRepository`, `Transactions`. Phase 5 part 2: `getAllWithCounts`, `rename`, `merge` (one transaction: copy the links, remove the old ones, delete the tag) |
 | `CategoryService` | `CategoryRepository`; used by `SendPostAction` since develop. Phase 5 part 2: `getAll` is cached in memory (a version number, raised by every change, decides whether the cached list is current; per instance), `create` (slug by `SlugUtil`, numbered while taken; title unique without case), `rename` (slug kept), `delete` reports a category in use as `CategoryInUseException` |
 
@@ -336,6 +344,7 @@ erDiagram
     user ||--o{ post_comment : "pc_u_id"
     post ||--o{ post_tag : "pt_p_id"
     tag ||--o{ post_tag : "pt_t_id"
+    user ||--o{ writer_request : "wr_u_id"
 
     user {
         bigint u_id PK
@@ -380,6 +389,17 @@ erDiagram
         bigint pc_u_id FK
         text pc_text
         datetime pc_publishedAt
+        datetime pc_updatedAt
+        boolean pc_approved
+    }
+    writer_request {
+        bigint wr_id PK
+        bigint wr_u_id FK
+        varchar wr_note
+        varchar wr_status
+        varchar wr_reason
+        datetime wr_createdAt
+        datetime wr_decidedAt
     }
     tag {
         bigint t_id PK
