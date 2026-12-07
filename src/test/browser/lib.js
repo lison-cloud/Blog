@@ -14,7 +14,13 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-
 const ACCOUNTS = {
   writer: ['writer@example.com', 'writer-dev'],
   admin: ['noadmin@yandex.com', 'admin-dev'],
+  // a member the checks sign up on their first run (role user), whose comment waits for approval
+  // and who has a waiting request to become a writer (phase 8 part 3)
+  member: ['reader@example.com', 'reader-dev', 'reader'],
 };
+
+// The member's comment on the first seed post, which only they and admins see until it is approved
+const HELD_COMMENT = 'A held comment from the browser checks';
 
 // The test post's image is answered by the browser itself, so nothing leaves the machine; every
 // other request to a host other than the blog's is recorded as external
@@ -167,10 +173,42 @@ async function seed(browser) {
     slugs.push(slug);
   }
   await ctx.close();
+  await seedMember(browser, slugs[0]);
   return slugs;
+}
+
+// Signs `member` up if the log-in fails, leaves the held comment under the post unless it is there
+// (as waiting, or approved by hand meanwhile), and a request to become a writer unless one waits
+async function seedMember(browser, slug) {
+  const ctx = await newContext(browser, [1280, 800]);
+  const page = await ctx.newPage();
+  const [email, password, login] = ACCOUNTS.member;
+  await page.goto(`${BASE}/controller?action=login`);
+  await page.fill('#email', email);
+  await page.fill('#passwd', password);
+  await submit(page, 'form [type=submit]');
+  if (await page.$('#passwd')) {
+    await page.goto(`${BASE}/controller?action=signUp`);
+    await page.fill('#email', email);
+    await page.fill('#login', login);
+    await page.fill('#passwd', password);
+    await page.fill('#passwordRepeat', password);
+    await submit(page, 'form [type=submit]');
+  }
+  await page.goto(`${BASE}/post/${encodeURIComponent(slug)}`);
+  if (!(await page.content()).includes(HELD_COMMENT)) {
+    await page.fill('#comment-content', HELD_COMMENT);
+    await submit(page, 'form.stacked-form [type=submit]');
+  }
+  await page.goto(`${BASE}/controller?action=writerRequest`);
+  if (await page.$('#note')) {
+    await page.fill('#note', 'I would like to write about accessibility testing in three browser engines.');
+    await submit(page, 'form.stacked-form [type=submit]');
+  }
+  await ctx.close();
 }
 
 module.exports = {
   BASE, OUT, ACCOUNTS, external, mkdir, newContext, submit, login, axe, overflow, ariaSnapshot, seed,
-  SEED_POSTS,
+  SEED_POSTS, HELD_COMMENT,
 };
