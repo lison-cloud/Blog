@@ -1,6 +1,6 @@
 # Blog Web Application
 
-A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. Phases 0–6 of `doc/plan.md` are done, and so is the optional phase 7 as the owner chose it (clean-up, the open findings and the reading extras: comment counts, related posts, a sidebar, a monthly archive, pinned posts and an about page). Phase 8, the remaining features the owner asked for, is under way: part 1 added meta and Open Graph tags, share links, reading time, author pages with a bio, an avatar and counts, editing one's own comments and an archive grouped by year; the plan describes the state and what is left.
+A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. Phases 0–6 of `doc/plan.md` are done, and so is the optional phase 7 as the owner chose it (clean-up, the open findings and the reading extras: comment counts, related posts, a sidebar, a monthly archive, pinned posts and an about page). Phase 8, the remaining features the owner asked for, is under way: part 1 added meta and Open Graph tags, share links, reading time, author pages with a bio, an avatar and counts, editing one's own comments and an archive grouped by year; part 2 gave the reading pages readable addresses and added a sitemap and `robots.txt`; the plan describes the state and what is left.
 
 ## Build and run
 
@@ -43,6 +43,8 @@ Give real credentials that way (on a standalone Tomcat, for example in `bin/sete
 ```
 
 Stop it with Ctrl-C. The first run downloads Tomcat from Maven Central into `target/cargo`. Cargo deploys under `/blog`; the application builds its redirects from the request's context path (since phase 7 part 1), so another one works too (`-Dblog.context=/journal`).
+
+The reading pages have readable addresses (since phase 8 part 2): the feed at `/blog/` (`?page=2` for the next page), a post at `/blog/post/<slug>`, `/blog/category/<slug>`, `/blog/tag/<title>`, an author at `/blog/author/<login>` (with `/posts` and `/comments`), `/blog/archive/2022/01`, `/blog/tags`, `/blog/about`, `/blog/search?q=…`, the RSS feed at `/blog/feed.xml`, and `/blog/sitemap.xml` and `/blog/robots.txt` for search engines (crawlers read `robots.txt` only at the root of a host, so deploy at the root context or copy it there). The old `/blog/controller?action=…` addresses of these pages redirect permanently (301) to them; forms, the editor, the settings and the admin area stay at `/blog/controller?action=…`.
 
 ### Deploy to an existing Tomcat
 
