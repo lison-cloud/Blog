@@ -1,6 +1,14 @@
 <%@ tag body-content="scriptless" trimDirectiveWhitespaces="true" %>
 <%@ attribute name="htmlTitle" type="java.lang.String" rtexprvalue="true"
               required="true" %>
+<%-- optional: what fragment/meta.jspf says of the page; a post sets them, every other page has the
+     defaults (the blog's description, the address asked for, type "website") --%>
+<%@ attribute name="metaDescription" type="java.lang.String" rtexprvalue="true" required="false" %>
+<%@ attribute name="metaCanonical" type="java.lang.String" rtexprvalue="true" required="false" %>
+<%@ attribute name="metaType" type="java.lang.String" rtexprvalue="true" required="false" %>
+<%@ attribute name="metaPublished" type="java.util.Date" rtexprvalue="true" required="false" %>
+<%@ attribute name="metaModified" type="java.util.Date" rtexprvalue="true" required="false" %>
+<%@ attribute name="metaSection" type="java.lang.String" rtexprvalue="true" required="false" %>
 <%@ include file="/WEB-INF/fragment/base.jspf" %>
 <%-- The layout of every page but log-in and sign-up: skip link, header (banner), navbar (nav), the
      page's content in <main id="main">, on a reading page the sidebar (complementary), footer

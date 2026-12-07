@@ -136,4 +136,76 @@
         </function-signature>
     </function>
 
+    <function>
+        <description>
+            A post's description for the meta and Open Graph tags: the plain text of its Markdown
+            on one line, cut to 200 characters with "..." if it was cut (view.PageMeta); empty for
+            a post without text. Not escaped: print it with c:out.
+        </description>
+        <name>metaDescription</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String description(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The absolute address of the page being shown (scheme, host, port, context path, path
+            and query), or null for a page not asked for by GET or an error page. Print with c:out.
+        </description>
+        <name>canonicalUrl</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String canonical(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The absolute address of a path inside the application (/controller?...), built from the
+            request (view.SiteUrl). Print with c:out.
+        </description>
+        <name>absoluteUrl</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String absolute(jakarta.servlet.http.HttpServletRequest,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The path inside the application of the post with this slug (/controller?action=postDetail
+            and the slug, encoded): the post's one canonical address.
+        </description>
+        <name>postPath</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String postPath(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A date as ISO 8601 in UTC to the second (2021-12-29T19:11:00Z), as Open Graph writes
+            them; empty for null.
+        </description>
+        <name>isoTime</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String isoTime(java.util.Date)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The Open Graph locale of the page's language: ru_RU for ru, else en_US.
+        </description>
+        <name>ogLocale</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String ogLocale(java.lang.String)
+        </function-signature>
+    </function>
+
 </taglib>

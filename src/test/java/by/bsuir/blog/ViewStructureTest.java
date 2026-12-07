@@ -344,6 +344,34 @@ class ViewStructureTest {
         assertEquals(new ArrayList<String>(), unescaped);
     }
 
+    private static final Pattern META_VALUE = Pattern.compile("\\b(content|href)=\"((?:<[^>]*>|[^\"<])*)\"");
+
+    /**
+     * Every page's head describes it (fragment/meta.jspf, from head.jspf, which every page includes):
+     * a description, the canonical address and the Open Graph tags, every value from the model
+     * printed through c:out, which escapes it
+     */
+    @Test
+    void testEveryHeadHasTheDescriptionCanonicalAddressAndOpenGraphTagsEscaped() throws IOException {
+        Path fragments = WEBAPP.resolve(Paths.get("WEB-INF", "fragment"));
+        assertTrue(read(fragments.resolve("head.jspf")).contains("<%@ include file=\"/WEB-INF/fragment/meta.jspf\" %>"));
+        String meta = JSP_COMMENT.matcher(read(fragments.resolve("meta.jspf"))).replaceAll("");
+        for (String tag : new String[] { "<meta name=\"description\"", "<link rel=\"canonical\"",
+                "<meta property=\"og:url\"", "<meta property=\"og:type\"", "<meta property=\"og:title\"",
+                "<meta property=\"og:description\"", "<meta property=\"og:site_name\"",
+                "<meta property=\"og:locale\"", "<meta property=\"article:published_time\"" }) {
+            assertTrue(meta.contains(tag), tag);
+        }
+        List<String> unescaped = new ArrayList<>();
+        Matcher value = META_VALUE.matcher(meta);
+        while (value.find()) {
+            if (!ESCAPED_VARIABLE.matcher(value.group(2)).matches()) {
+                unescaped.add(value.group());
+            }
+        }
+        assertEquals(new ArrayList<String>(), unescaped);
+    }
+
     /**
      * Every JSP is compiled with session="false" (the prelude sessionless.jspf), so that an anonymous
      * reader's page opens no session; the views read the session only through base.jspf, whose

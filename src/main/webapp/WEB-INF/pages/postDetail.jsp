@@ -1,7 +1,11 @@
 <%-- A post with its related posts and its comments (PostDetailAction). Request attributes: post,
      relatedPosts; comment_failure, failure_message and commentText after a refused comment. The
-     post's title is the page's <h1>. --%>
-<template:base htmlTitle="${post.title}">
+     post's title is the page's <h1>. The head describes it as an article (fragment/meta.jspf): its
+     excerpt, its one address, its dates and its category. --%>
+<c:set var="postAddress" value="${blog:absoluteUrl(pageContext.request, blog:postPath(post.slug))}" />
+<template:base htmlTitle="${post.title}" metaDescription="${blog:metaDescription(post.content)}"
+               metaCanonical="${postAddress}" metaType="article" metaPublished="${post.published ? post.publishedAt : null}"
+               metaModified="${post.updatedAt}" metaSection="${post.category.titleIn(pageLang)}">
     <%@ include file="/WEB-INF/fragment/notice.jspf" %>
     <article class="post card post-full">
         <div class="meta-info">

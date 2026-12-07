@@ -1,7 +1,8 @@
 <%-- The start of every page's <head>, after base.jspf: the character set, the viewport (the layout
      follows the screen's width; zooming stays allowed), the title and the stylesheets and feed link.
      Set pageTitle before including it: the page's own name, printed as "<pageTitle> - Blog" (the
-     blog's name alone when pageTitle is empty or the blog's name). The title is escaped. The one
+     blog's name alone when pageTitle is empty or the blog's name). The title is escaped. Then the description, canonical address and Open Graph tags
+     (meta.jspf, which says what a page may set for them). The one
      script, js/menu.js, only closes the menus; the pages work without it. --%>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +12,7 @@
     <c:otherwise><fmt:message key="blog.pagetitle" var="fullTitle"><fmt:param value="${pageTitle}" /><fmt:param value="${siteName}" /></fmt:message></c:otherwise>
 </c:choose>
 <title><c:out value="${fullTitle}" /></title>
+<%@ include file="/WEB-INF/fragment/meta.jspf" %>
 <%@ include file="/WEB-INF/fragment/style.jspf" %>
 <%@ include file="/WEB-INF/fragment/feedLink.jspf" %>
 <script src="<c:url value='/js/menu.js' />" defer></script>
