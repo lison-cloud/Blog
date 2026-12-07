@@ -80,6 +80,7 @@ This document records how things are named in the code today, so that new code c
   | `util` | Static helpers and small factories | `mapper`, `service` |
 
 - **Phase 4 part 2:** a twelfth package, `view` (`TextFormat`, helpers for the views), and `security.PostVisibility`.
+- **Phase 8 part 2:** `routing` (`Route`, `Routes`: the readable URL scheme), a plain package without `impl`, like `security` and `view`; the router servlet `Router` and its request wrapper `RoutedRequest` sit in `controller` next to `Controller`.
 - **Consistency.** Every package declaration matches its directory (checked for all 148 files). There are no annotation types; since phase 4 there are two enums, `security.Access` and `AccessControl.Verdict` (constants in UPPER_SNAKE).
 - **Deviation.** 9 of the 10 layer packages have singular names. `entities` is plural, while its sibling is `dto`.
 
@@ -418,6 +419,8 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - Phase 8 part 1: `editComment` (the form, GET) and `updateComment` (the POST) follow `editPost` and `updatePost`; the page is `commentEdit.jsp`, noun first like `postDelete.jsp` and `postWrite.jsp`.
   - `changeSettings` has no class. On develop it was a live navbar link; since 60910d8 it is inside a JSP comment until profile settings exist. On main the link was `changeProfileSettings`; main's unregistered `JoinAction` is gone.
 
+- **Readable addresses (phase 8 part 2).** The reading pages also have readable paths, lowercase nouns: `/post/{slug}`, `/category/{slug}`, `/tag/{title}`, `/author/{login}` with the tabs `/posts` and `/comments`, `/archive/{yyyy}/{mm}`, `/tags`, `/about`, `/search`, and the documents `/feed.xml`, `/sitemap.xml`, `/robots.txt` (named as crawlers and feed readers expect). The path nouns are singular for one item (`post`, `tag`, `author`) and plural for an index (`tags`); `author` (not `user`) names a member's public page. List pages take `page` and the search `q` in the query, as before. The scheme is in `routing.Routes`; its builders are named after the page (`post`, `category`, `tag`, `author`, `authorPosts`, `authorComments`, `archive`, `home`, `tagIndex`, `about`, `search`, `feed`, `sitemap`), and the EL functions after them with `Path` added (`blog:postPath`, `blog:tagIndexPath`, …), because they give a path inside the application, not a URL. The two new actions are `sitemap` (`SitemapAction`) and `robots` (`RobotsAction`), named after their documents.
+
 ### 4.2 Request parameters
 
 *The "Read in" column names the constant in `Action` (`Action.java:10-23`) and where it is read.*
@@ -515,6 +518,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - `c`, `fn`, `fmt` for the standard JSTL prefixes; since phase 6 part 1 (0582336) their URIs are the Jakarta Tags 3.0 names `jakarta.tags.core`, `jakarta.tags.functions` and `jakarta.tags.fmt`;
   - `blog` for the custom TLD (`tld/blog.tld`: `short-name` `blog`, URI `http://www.blog.com/jsp/tld/blog`);
   - `template` and `format` for the tag directories.
+- **Phase 8 part 2:** the `…Path` functions of the readable addresses (`blog:postPath` → `Routes.post`, `blog:homePath` → `Routes.home`, …) add `Path` to the method's name; `blog:postPath` moved from `PageMeta.postPath` to `Routes.post`.
 - **TLD functions** keep the name of the Java method they expose: `abbreviate` → `StringUtils.abbreviate` (`blog.tld:16-20`) and, since phase 4, `paragraphs` → `TextFormat.paragraphs`; the exception is `csrfToken` → `CsrfToken.of` (phase 4 part 1). Since phase 7 part 2 `language`, `account` and `currentPage` expose the same-named methods of `view.ViewSession`.
 - **Page variable (phase 4):** `base.jspf` sets `pageLang` (`en` or `ru`), used by `fmt:setLocale` and `<html lang>`.
 - **EL property paths** are the DTO getter names: `post.userLogin`, `post.publishedAt`, `post.category.slug`, `user.userInfo.surname`. Because of this, renaming a DTO getter also changes the JSPs.
@@ -549,7 +553,8 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 
 - The servlet and filter names are the lowerCamel class names: `controller` for `Controller` (`web.xml:49-50`), `encodingFilter` for `EncodingFilter` (`web.xml:63-64`, 75a8826), `log4jServletFilter` for Log4j's `Log4jServletFilter` (`web.xml:74-75`, ae07432) and `localeFilter` for `LocaleFilter` (`web.xml:89-90`). Develop's `AuthenticationFilter` is not declared.
 - The two listeners, Log4j's `Log4jServletContextListener` and `PersistenceListener` (`web.xml:38-46`, ae07432), have no names; `web.xml` does not name listeners.
-- The servlet's URL pattern is `/controller`, which is also the class name. The filters map to `/*`, except `localeFilter`, which maps to `/controller`.
+- The servlet's URL pattern is `/controller`, which is also the class name. The filters map to `/*`, except `localeFilter`, which maps to `/controller` and (phase 8 part 2) to the servlet `router`.
+- **Phase 8 part 2:** the servlet `router` (`Router`) maps the readable paths: `""` (the context root), `/post/*`, `/category/*`, `/tag/*`, `/author/*`, `/archive/*`, `/tags`, `/about`, `/search`, `/feed.xml`, `/sitemap.xml`, `/robots.txt`, the same list as `Routes.URL_PATTERNS`.
 - The one `context-param` added in phase 2, `isLog4jAutoInitializationDisabled` (`web.xml:33-36`), is Log4j's own name.
 - **Phase 6 part 1:** the Log4j listener and filter now come from `log4j-jakarta-web`, with the same class names, so the names above are unchanged; the commented JSTL parameter is `jakarta.servlet.jsp.jstl.fmt.localizationContext`.
 
