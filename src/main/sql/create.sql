@@ -149,6 +149,31 @@ CREATE TABLE post_tag (
     ON UPDATE NO ACTION
 ) ENGINE = InnoDB;
 
+-- requests to become a writer (S15): a member (role user) asks with a short note, and an admin
+-- approves it (the member's role becomes writer, which their next request sees: AccountCheck) or
+-- declines it with an optional reason. A member has at most one waiting request at a time
+-- (WriterRequestService checks it under a lock of the member's user row); decided ones stay as the
+-- member's history. They go with the account (ON DELETE CASCADE): a request is not content, so it
+-- does not keep a member from being deleted.
+CREATE TABLE writer_request (
+    wr_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
+    wr_u_id BIGINT UNSIGNED NOT NULL,
+    -- why the member asks: plain text, shown to admins (blog:paragraphs)
+    wr_note VARCHAR(500) NOT NULL,
+    -- 'waiting', 'approved' or 'declined'
+    wr_status VARCHAR(10) NOT NULL,
+    -- an admin's reason for declining, shown to the member; NULL for none
+    wr_reason VARCHAR(300) NULL DEFAULT NULL,
+    wr_createdAt DATETIME NOT NULL,
+    -- when an admin approved or declined it; NULL while it waits
+    wr_decidedAt DATETIME NULL DEFAULT NULL,
+    -- the admin's list of waiting requests, oldest first
+    INDEX (wr_status, wr_createdAt),
+    FOREIGN KEY (wr_u_id) REFERENCES user (u_id)
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION
+) ENGINE = InnoDB;
+
 -- user_role table 
 INSERT INTO user_role(ur_role) VALUES ('admin');
 INSERT INTO user_role(ur_role) VALUES ('writer');

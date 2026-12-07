@@ -14,6 +14,7 @@ import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.dto.UserRole;
 import by.bsuir.blog.dto.UserSummary;
+import by.bsuir.blog.dto.WriterRequest;
 import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.CountRow;
@@ -24,6 +25,7 @@ import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.entities.QueuedCommentRow;
 import by.bsuir.blog.entities.UserEntity;
+import by.bsuir.blog.entities.WriterRequestEntity;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 
@@ -68,6 +70,7 @@ public class BlogMetadata
         this.metadata.put(UserInfo.class, userInfo());
         this.metadata.put(Tag.class, tag());
         this.metadata.put(Category.class, category());
+        this.metadata.put(WriterRequestEntity.class, writerRequest());
         // projections: rows of joins and counts, which no table of the schema holds
         this.metadata.put(PostRow.class, postRow(post));
         this.metadata.put(PostCommentRow.class, postCommentRow(postComment));
@@ -82,6 +85,7 @@ public class BlogMetadata
         this.metadata.put(UserSummary.class, userSummary());
         this.metadata.put(AuthorCounts.class, authorCounts());
         this.metadata.put(SitemapPost.class, sitemapPost());
+        this.metadata.put(WriterRequest.class, writerRequestSummary());
     }
 
     @Override
@@ -168,6 +172,20 @@ public class BlogMetadata
         return TableBuilder.of("tag", Tag::new)
                 .id("t_id", Tag::getId, Tag::setId, Long.class)
                 .column(T_TITLE, Tag::getTitle, Tag::setTitle, String.class)
+                .build();
+    }
+
+    private static Table writerRequest() {
+        return TableBuilder.of("writer_request", WriterRequestEntity::new)
+                .id("wr_id", WriterRequestEntity::getId, WriterRequestEntity::setId, Long.class)
+                .column("wr_u_id", WriterRequestEntity::getUserId, WriterRequestEntity::setUserId, Long.class)
+                .column("wr_note", WriterRequestEntity::getNote, WriterRequestEntity::setNote, String.class)
+                .column("wr_status", WriterRequestEntity::getStatus, WriterRequestEntity::setStatus, String.class)
+                .nullable("wr_reason", WriterRequestEntity::getReason, WriterRequestEntity::setReason, String.class)
+                .column("wr_createdAt", WriterRequestEntity::getCreatedAt, WriterRequestEntity::setCreatedAt,
+                        Timestamp.class)
+                .nullable("wr_decidedAt", WriterRequestEntity::getDecidedAt, WriterRequestEntity::setDecidedAt,
+                        Timestamp.class)
                 .build();
     }
 
@@ -275,6 +293,25 @@ public class BlogMetadata
         return TableBuilder.of("author counts", AuthorCounts::new)
                 .column("posts", AuthorCounts::getPosts, AuthorCounts::setPosts, Long.class)
                 .column("comments", AuthorCounts::getComments, AuthorCounts::setComments, Long.class)
+                .build();
+    }
+
+    /**
+     * A waiting request of the admin's list: the columns of {@code writer_request}, its member's login,
+     * and {@code posts} and {@code comments}, counts of the member's posts and comments
+     */
+    private static Table writerRequestSummary() {
+        return TableBuilder.of("writer request summary", WriterRequest::new)
+                .column("wr_id", WriterRequest::getId, WriterRequest::setId, Long.class)
+                .column("wr_u_id", WriterRequest::getUserId, WriterRequest::setUserId, Long.class)
+                .column(U_LOGIN, WriterRequest::getUserLogin, WriterRequest::setUserLogin, String.class)
+                .column("wr_note", WriterRequest::getNote, WriterRequest::setNote, String.class)
+                .column("wr_status", WriterRequest::getStatus, WriterRequest::setStatus, String.class)
+                .nullable("wr_reason", WriterRequest::getReason, WriterRequest::setReason, String.class)
+                .column("wr_createdAt", WriterRequest::getCreatedAt, WriterRequest::setCreatedAt, Timestamp.class)
+                .nullable("wr_decidedAt", WriterRequest::getDecidedAt, WriterRequest::setDecidedAt, Timestamp.class)
+                .column("posts", WriterRequest::getPosts, WriterRequest::setPosts, Long.class)
+                .column("comments", WriterRequest::getComments, WriterRequest::setComments, Long.class)
                 .build();
     }
 

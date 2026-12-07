@@ -79,6 +79,12 @@ public final class FakeUserRepository
         return where(u -> u.getUserRoleId() == roleId).size();
     }
 
+    /** The fake has no locks: tests run on one thread */
+    @Override
+    public Optional<UserEntity> findForUpdate(long id) throws UserRepositoryException {
+        return first(u -> u.getId() == id);
+    }
+
     @Override
     public long count() throws UserRepositoryException {
         return rows().size();
