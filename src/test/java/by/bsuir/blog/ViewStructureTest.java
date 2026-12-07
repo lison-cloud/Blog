@@ -374,12 +374,13 @@ class ViewStructureTest {
     }
 
     /**
-     * The posts' licence (CC BY 4.0, owner's decision of 2026-12-07) is named in every page's footer and
-     * next to the editor's button that publishes, as a plain link from the bundles (nothing loaded from
-     * another server), which the editor's controls point to with aria-describedby
+     * The licence of posts and comments (CC BY 4.0, owner's decisions of 2026-12-07) is named in every
+     * page's footer, next to the editor's button that publishes and under the text box of both comment
+     * forms, as a plain link from the bundles (nothing loaded from another server), which the controls
+     * point to with aria-describedby
      */
     @Test
-    void testTheFooterAndTheEditorNameThePostsLicence() throws IOException {
+    void testTheFooterTheEditorAndTheCommentFormsNameTheLicence() throws IOException {
         String layout = read(WEBAPP.resolve(Paths.get("WEB-INF", "tags", "template", "base.tag")));
         assertTrue(layout.contains("<fmt:message key=\"blog.licence.url\" var=\"licenceUrl\" />"));
         assertTrue(layout.contains("rel=\"license\""));
@@ -387,6 +388,14 @@ class ViewStructureTest {
         assertTrue(editor.contains("id=\"licence-note\""));
         assertTrue(editor.contains("<select id=\"type\" name=\"type\" aria-describedby=\"licence-note\">"));
         assertTrue(editor.contains("rel=\"license\""));
+        // comments are under the same licence (owner, 2026-12-07): both comment forms say so next to
+        // the text box, which points to the note
+        for (String form : new String[] { "postDetail.jsp", "commentEdit.jsp" }) {
+            String view = read(PAGES.resolve(form));
+            assertTrue(view.contains("<p id=\"comment-licence\" class=\"form-hint licence-note\"><fmt:message key=\"blog.licence.comment\" />"), form);
+            assertTrue(view.contains("aria-describedby=\"${comment_failure ? 'comment-error ' : ''}comment-licence\""), form);
+            assertTrue(view.contains("rel=\"license\""), form);
+        }
     }
 
     /**

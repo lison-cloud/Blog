@@ -43,7 +43,7 @@ class AboutTextTest {
             assertTrue(html.contains("href=\"author/admin\""), language);
             assertTrue(html.contains("href=\"feed.xml\""), language);
             assertFalse(html.contains("<script"), language);
-            // the posts' licence (CC BY 4.0) and the code's (MIT)
+            // the licence of posts and comments (CC BY 4.0) and the code's (MIT)
             assertTrue(html.contains("href=\"https://creativecommons.org/licenses/by/4.0/deed." + language + "\""), language);
             assertTrue(html.contains("MIT"), language);
         }

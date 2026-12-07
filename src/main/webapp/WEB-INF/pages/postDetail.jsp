@@ -123,7 +123,10 @@
                         <div class="form-field">
                             <label for="comment-content"><fmt:message key="blog.yourcomment" /> <span class="required-mark" aria-hidden="true">(<fmt:message key="blog.required" />)</span></label>
                             <textarea id="comment-content" name="comment-content" rows="6" placeholder="<fmt:message key='blog.commentplaceholder' />" required
-                                      ${comment_failure ? 'aria-invalid="true" aria-describedby="comment-error"' : ''}><c:out value="${commentText}" /></textarea>
+                                      aria-describedby="${comment_failure ? 'comment-error ' : ''}comment-licence" ${comment_failure ? 'aria-invalid="true"' : ''}><c:out value="${commentText}" /></textarea>
+                            <%-- what sending means for the comment's licence (CC BY 4.0, like the posts) --%>
+                            <fmt:message key="blog.licence.url" var="licenceUrl" />
+                            <p id="comment-licence" class="form-hint licence-note"><fmt:message key="blog.licence.comment" />${' '}<a href="<c:out value='${licenceUrl}' />" rel="license"><fmt:message key="blog.licence.name" /></a>.</p>
                         </div>
                         <button type="submit" class="button button-primary"><fmt:message key="blog.send" /></button>
                     </form>

@@ -47,7 +47,7 @@ class RssActionTest {
         assertFalse(xml.contains("secret"), "a draft is not in the feed");
         assertFalse(xml.contains("later"), "a scheduled post is not in the feed before its date");
         assertTrue(xml.contains("<language>en</language>"), xml);
-        assertTrue(xml.contains("<copyright>Posts are published under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) by their authors.</copyright>"), xml);
+        assertTrue(xml.contains("<copyright>Posts and comments are published under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) by their authors.</copyright>"), xml);
     }
 
     @Test
@@ -56,7 +56,7 @@ class RssActionTest {
 
         assertTrue(xml.contains("<language>ru</language>"), xml);
         assertTrue(xml.contains("<title>Блог</title>"), xml);
-        assertTrue(xml.contains("<copyright>Посты публикуются их авторами по лицензии CC BY 4.0"), xml);
+        assertTrue(xml.contains("<copyright>Посты и комментарии публикуются их авторами по лицензии CC BY 4.0"), xml);
     }
 
     @Test

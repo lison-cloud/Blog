@@ -18,7 +18,7 @@ The blog loads nothing from other servers: its fonts and styles come from the bl
 
 # Licences
 
-Posts are published under the [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/deed.en) ([legal code](https://creativecommons.org/licenses/by/4.0/legalcode.en)). You may copy, share and adapt a post, also commercially, if you credit its author, link to the post and say whether you changed it. The blog's source code is under the MIT licence.
+Posts and comments are published under the [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/deed.en) ([legal code](https://creativecommons.org/licenses/by/4.0/legalcode.en)). You may copy, share and adapt a post or a comment, also commercially, if you credit its author, link to the post and say whether you changed it. The blog's source code is under the MIT licence.
 
 # Contact
 

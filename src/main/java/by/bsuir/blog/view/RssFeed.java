@@ -35,7 +35,7 @@ public final class RssFeed {
      * @param language
      *            the channel's language, e.g. {@code en}
      * @param copyright
-     *            the channel's copyright notice: the posts' licence
+     *            the channel's copyright notice: the licence of posts and comments
      * @param posts
      *            the posts, newest first; each needs a title, slug, content and publication date
      */
