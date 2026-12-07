@@ -137,6 +137,15 @@ public interface PostService {
     }
 
     /**
+     * Page {@code page} of the posts the user saved for later (S14), the newest saved first, as the
+     * other lists give them: only those the user may still see (the ones the public sees, and their
+     * own), so that a post that became a draft again, or is scheduled, is left out until the public
+     * may see it again; in {@code language} if not null. Empty if there is no such page.
+     */
+    Optional<Page<Post>> getSavedPost(long userId, String language, int page)
+            throws ValidationException, PostServiceException;
+
+    /**
      * The numbers an author page shows, counted as its viewer may see them, in one query: the
      * author's posts as their "Posts" tab lists them (all of them for the author, the ones the public
      * sees for everyone else), and their comments on the posts the viewer may open (those the public

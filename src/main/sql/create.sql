@@ -171,6 +171,26 @@ CREATE TABLE post_like (
     ON UPDATE NO ACTION
 ) ENGINE = InnoDB;
 
+-- bookmarks (S14): a member saves a post the public sees to read it later, once (the primary key),
+-- and may unsave it. The saved posts are a private list ("Saved"), newest saved first, of the posts
+-- the member may still see (a post that became a draft again is left out until it is published
+-- again). A post's bookmarks are deleted with it, first and in the same transaction; a member's go
+-- with their account (ON DELETE CASCADE), like their likes.
+CREATE TABLE bookmark (
+    b_u_id BIGINT UNSIGNED NOT NULL,
+    b_p_id BIGINT UNSIGNED NOT NULL,
+    b_createdAt DATETIME NOT NULL,
+    PRIMARY KEY (b_u_id, b_p_id),
+    -- the member's list, newest saved first
+    INDEX (b_u_id, b_createdAt),
+    FOREIGN KEY (b_p_id) REFERENCES post (p_id)
+    ON DELETE NO ACTION
+    ON UPDATE NO ACTION,
+    FOREIGN KEY (b_u_id) REFERENCES user (u_id)
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION
+) ENGINE = InnoDB;
+
 -- requests to become a writer (S15): a member (role user) asks with a short note, and an admin
 -- approves it (the member's role becomes writer, which their next request sees: AccountCheck) or
 -- declines it with an optional reason. A member has at most one waiting request at a time

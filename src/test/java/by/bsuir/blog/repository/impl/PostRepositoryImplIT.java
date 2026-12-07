@@ -117,6 +117,27 @@ class PostRepositoryImplIT {
         assertEquals(1, this.posts.count(PostFilter.published(NOW).withLanguage("ru").withText("Японский")));
     }
 
+    /** A member's saved posts: theirs only, newest saved first, counted and paged alike (S14) */
+    @Test
+    void testTheSavedPostsOfAMemberNewestSavedFirst() throws Exception {
+        ReactionRepositoryImpl reactions = new ReactionRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        reactions.addBookmark(2, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        reactions.addBookmark(4, 6, Timestamp.valueOf("2026-12-03 10:00:00"));
+        reactions.addBookmark(1, 6, Timestamp.valueOf("2026-12-02 10:00:00"));
+        reactions.addBookmark(3, 2, Timestamp.valueOf("2026-12-02 10:00:00"));
+        PostFilter saved = PostFilter.published(NOW).withOwner(6).savedBy(6);
+
+        assertEquals(3, this.posts.count(saved));
+        assertEquals(Arrays.asList(4L, 1L, 2L), ids(this.posts.getPage(saved, 0, 10)));
+        assertEquals(Arrays.asList(1L), ids(this.posts.getPage(saved, 1, 1)));
+        assertEquals(Arrays.asList(4L, 1L), ids(this.posts.getPage(saved.withLanguage("ru"), 0, 10)));
+        assertEquals(Arrays.asList(3L), ids(this.posts.getPage(PostFilter.published(NOW).withOwner(2).savedBy(2), 0, 10)));
+        // a post taken back to a draft is left out of another member's list
+        this.db.execute("UPDATE blog.post SET p_published = 0, p_publishedAt = NULL WHERE p_id = 4");
+        assertEquals(Arrays.asList(1L, 2L), ids(this.posts.getPage(saved, 0, 10)));
+        assertEquals(2, this.posts.count(saved));
+    }
+
     /** A list row carries the stored count, though its content is cut */
     @Test
     void testListRowsCarryTheWordCount() throws Exception {

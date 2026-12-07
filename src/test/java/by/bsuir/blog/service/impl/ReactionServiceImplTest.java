@@ -55,4 +55,18 @@ class ReactionServiceImplTest {
         assertThrows(ValidationException.class, () -> this.service.getReactions(0, 3));
         assertTrue(this.reactions.likes().isEmpty());
     }
+
+    @Test
+    void testABookmarkIsDatedNowAndKeptOnce() throws Exception {
+        this.service.save(7, 3);
+        this.service.save(7, 3);
+
+        assertEquals(1, this.reactions.bookmarks().size());
+        assertEquals(Instant.parse("2026-06-01T12:30:45Z"), this.reactions.bookmarks().get(0).at.toInstant());
+        assertTrue(this.service.getReactions(7, 3).isSaved());
+        assertFalse(this.service.getReactions(7, 4).isSaved(), "another member's bookmark is not theirs");
+        this.service.unsave(7, 3);
+        assertFalse(this.service.getReactions(7, 3).isSaved());
+        assertThrows(ValidationException.class, () -> this.service.save(7, 0));
+    }
 }

@@ -60,4 +60,26 @@ public class ReactionServiceImpl
             throw new ReactionServiceException(e);
         }
     }
+
+    @Override
+    public void save(long postId, long userId) throws ValidationException, ReactionServiceException {
+        ValidationUtil.isZeroOrLess(postId);
+        ValidationUtil.isZeroOrLess(userId);
+        try {
+            this.reactionRepository.addBookmark(postId, userId, now());
+        } catch (RepositoryException e) {
+            throw new ReactionServiceException(e);
+        }
+    }
+
+    @Override
+    public void unsave(long postId, long userId) throws ValidationException, ReactionServiceException {
+        ValidationUtil.isZeroOrLess(postId);
+        ValidationUtil.isZeroOrLess(userId);
+        try {
+            this.reactionRepository.removeBookmark(postId, userId);
+        } catch (RepositoryException e) {
+            throw new ReactionServiceException(e);
+        }
+    }
 }

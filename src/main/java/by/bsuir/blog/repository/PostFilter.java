@@ -19,6 +19,7 @@ public final class PostFilter {
     private String language;
     private long relatedTo;
     private boolean pinnedFirst;
+    private long savedBy;
     private Timestamp publishedFrom;
     private Timestamp publishedBefore;
 
@@ -37,6 +38,7 @@ public final class PostFilter {
         copy.language = this.language;
         copy.relatedTo = this.relatedTo;
         copy.pinnedFirst = this.pinnedFirst;
+        copy.savedBy = this.savedBy;
         copy.publishedFrom = this.publishedFrom;
         copy.publishedBefore = this.publishedBefore;
         return copy;
@@ -136,6 +138,21 @@ public final class PostFilter {
         PostFilter filter = copy();
         filter.pinnedFirst = true;
         return filter;
+    }
+
+    /**
+     * Only the posts the user with this id saved for later (S14), in the order they were saved, the
+     * newest first (instead of the publication date)
+     */
+    public PostFilter savedBy(long userId) {
+        PostFilter filter = copy();
+        filter.savedBy = userId;
+        return filter;
+    }
+
+    /** The user whose saved posts are listed; 0 for any post */
+    public long getSavedBy() {
+        return savedBy;
     }
 
     /** The time at which the posts must be visible to the public; null for posts in any state */

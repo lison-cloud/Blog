@@ -251,11 +251,12 @@ public class BlogMetadata
                 .build();
     }
 
-    /** A post's likes and the viewer's own, counted (COUNT() gives BIGINT) */
+    /** A post's likes, and the viewer's own like and bookmark, counted (COUNT() gives BIGINT) */
     private static Table reactions() {
         return TableBuilder.of("reactions", Reactions::new)
                 .column("likes", Reactions::getLikes, Reactions::setLikes, Long.class)
                 .column("liked", Reactions::getLikedCount, Reactions::setLikedCount, Long.class)
+                .column("saved", Reactions::getSavedCount, Reactions::setSavedCount, Long.class)
                 .build();
     }
 

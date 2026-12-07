@@ -411,7 +411,7 @@ public class PostServiceImpl
     }
 
     /**
-     * Deletes the post with its comments, its likes and its tag links (the tags themselves stay), in
+     * Deletes the post with its comments, its likes, its bookmarks and its tag links (the tags themselves stay), in
      * one transaction. Deleting a post that does not exist does nothing.
      */
     @Override
@@ -419,7 +419,7 @@ public class PostServiceImpl
         ValidationUtil.isZeroOrLess(postId);
         try {
             this.transactions.inTransaction(() -> {
-                // post_comment, post_like and post_tag refer to the post, so they go first
+                // post_comment, post_like, bookmark and post_tag refer to the post, so they go first
                 this.postCommentRepository.removeByPostId(postId);
                 this.reactionRepository.removeByPostId(postId);
                 this.tagRepository.removePostTagByPostId(postId);
@@ -570,6 +570,13 @@ public class PostServiceImpl
             throws ValidationException, PostServiceException {
         ValidationUtil.isValidLogin(login);
         return this.page(inLanguage(PostFilter.published(now()).withAuthor(login), language), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> getSavedPost(long userId, String language, int page)
+            throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(userId);
+        return this.page(inLanguage(PostFilter.published(now()).withOwner(userId).savedBy(userId), language), page);
     }
 
     @Override

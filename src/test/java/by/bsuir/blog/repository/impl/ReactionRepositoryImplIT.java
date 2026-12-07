@@ -117,4 +117,24 @@ class ReactionRepositoryImplIT {
         this.reactions.removeByPostId(2);
         assertEquals(1, this.db.execute("DELETE FROM blog.post WHERE p_id = 2"));
     }
+
+    @Test
+    void testBookmarksAreKeptOnceReadWithTheReactionsAndDeletedWithThePost() throws Exception {
+        this.reactions.addBookmark(3, 6, FIRST);
+        this.reactions.addBookmark(3, 6, LATER);
+        this.reactions.addBookmark(4, 6, FIRST);
+        this.reactions.addLike(3, 2, FIRST);
+
+        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.bookmark"));
+        Reactions andrey = this.reactions.getReactions(3, 6);
+        assertTrue(andrey.isSaved());
+        assertFalse(andrey.isLiked());
+        assertEquals(1, andrey.getLikes());
+        assertFalse(this.reactions.getReactions(3, 2).isSaved(), "writer's like is no bookmark");
+
+        this.reactions.removeBookmark(4, 6);
+        this.reactions.removeByPostId(3);
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.bookmark"));
+        assertEquals(0, this.db.count(COUNT_LIKES));
+    }
 }

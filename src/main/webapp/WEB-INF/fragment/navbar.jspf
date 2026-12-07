@@ -36,6 +36,8 @@
                         <c:if test="${account.admin}">
                             <li><a href="<c:url value='/controller'><c:param name='action' value='adminUsers' /></c:url>" class="nav-link" ${fn:startsWith(navAction, 'admin') ? 'aria-current="page"' : ''}><fmt:message key="blog.admin" /></a></li>
                         </c:if>
+                        <%-- the member's private list of posts saved for later (S14) --%>
+                        <li><a href="<c:url value='/controller'><c:param name='action' value='saved' /></c:url>" class="nav-link" ${navAction == 'saved' ? 'aria-current="page"' : ''}><fmt:message key="blog.saved" /></a></li>
                         <li><a href="<c:url value='/controller'><c:param name='action' value='settings' /></c:url>" class="nav-link" ${navAction == 'settings' ? 'aria-current="page"' : ''}><fmt:message key="blog.profsettings" /></a></li>
                         <li><a href="<c:url value='/controller'><c:param name='action' value='userHome' /></c:url>" class="nav-link nav-user" ${navAction == 'userhome' ? 'aria-current="page"' : ''}><c:out value="${account.login}" /></a></li>
                         <li>

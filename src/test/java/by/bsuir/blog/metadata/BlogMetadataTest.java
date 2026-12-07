@@ -63,7 +63,7 @@ class BlogMetadataTest {
             CountRow.class, LikeCountRow.class, Reactions.class, AccountRow.class, TagCount.class, UserSummary.class, AuthorCounts.class);
 
     /** Result columns of the projections that are computed in the query, not read from a table */
-    private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments", "likes", "liked");
+    private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments", "likes", "liked", "saved");
 
     private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\) ENGINE",
             Pattern.DOTALL);
@@ -153,7 +153,7 @@ class BlogMetadataTest {
     void testTheSchemaWasRead() throws IOException {
         // guards the two tests above against a regular expression that silently matches nothing
         Map<String, Map<String, Boolean>> schema = schema();
-        assertEquals(10, schema.size());
+        assertEquals(11, schema.size());
         assertTrue(schema.get("user").get("u_ui_id"));
         assertEquals(Boolean.FALSE, schema.get("post").get("p_published"));
         assertTrue(schema.get("writer_request").get("wr_reason"));

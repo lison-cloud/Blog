@@ -177,10 +177,11 @@ class PostServiceImplIT {
     }
 
     @Test
-    void testDeleteRemovesThePostsLikesFirstAndTheCardsCountThem() throws Exception {
+    void testDeleteRemovesThePostsLikesAndBookmarksFirst() throws Exception {
         this.reactions.addLike(3, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
         this.reactions.addLike(3, 2, Timestamp.valueOf("2026-12-01 10:00:00"));
         this.reactions.addLike(4, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        this.reactions.addBookmark(3, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
         Post card = service().getLatestPost(1).get().getItems().stream().filter(p -> p.getId() == 3).findFirst().get();
         assertEquals(2, card.getLikeCount());
 
@@ -189,16 +190,19 @@ class PostServiceImplIT {
         assertEquals(3, this.db.count(COUNT_POSTS));
         assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_like WHERE pl_p_id = 3"));
         assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_like"));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.bookmark"));
     }
 
     @Test
-    void testADeleteThatFailsAtThePostRowKeepsItsLikes() throws Exception {
+    void testADeleteThatFailsAtThePostRowKeepsItsLikesAndBookmarks() throws Exception {
         this.reactions.addLike(3, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        this.reactions.addBookmark(3, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
         PostService failing = service(Failing.on(PostRepository.class, this.posts, "removeById", 1), this.tags);
 
         assertThrows(PostServiceException.class, () -> failing.delete(3));
 
         assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_like WHERE pl_p_id = 3"));
+        assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.bookmark WHERE b_p_id = 3"));
     }
 
     @Test
@@ -326,6 +330,15 @@ class PostServiceImplIT {
         assertEquals(10, service.getCategoryPost("develop", "en", 1).get().getItems().size());
         assertEquals(5, this.db.statements());
         assertEquals(2, service.search("Content of page", 0, "en", 3).get().getItems().size());
+        assertEquals(5, this.db.statements());
+        // a member's saved posts (S14) are a list page like the others
+        for (long id = 5; id <= 16; id++) {
+            this.reactions.addBookmark(id, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        }
+        this.db.statements();
+        assertEquals(10, service.getSavedPost(6, null, 1).get().getItems().size());
+        assertEquals(5, this.db.statements());
+        assertEquals(2, service.getSavedPost(6, "en", 2).get().getItems().size());
         assertEquals(5, this.db.statements());
         // a page past the last costs only the count
         assertTrue(!service.getLatestPost(4).isPresent());

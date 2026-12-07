@@ -1317,7 +1317,8 @@ textarea {
 }
 
 /* the moderation queue: a card per waiting comment, its post as the heading, its buttons under it */
-.admin-intro {
+.admin-intro,
+.page-intro {
     margin: 0 0 12px;
     color: var(--muted);
 }

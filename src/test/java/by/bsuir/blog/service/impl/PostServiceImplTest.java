@@ -54,7 +54,7 @@ class PostServiceImplTest {
     private final FakePostRepository posts = new FakePostRepository(this.users, this.categories, this.tags,
             this.comments);
 
-    private final FakeReactionRepository reactions = new FakeReactionRepository();
+    private final FakeReactionRepository reactions = new FakeReactionRepository(this.posts);
 
     private final FakeTransactions transactions = new FakeTransactions();
 
@@ -243,15 +243,18 @@ class PostServiceImplTest {
     }
 
     @Test
-    void testDeletingAPostDeletesItsLikesInTheSameTransaction() throws Exception {
+    void testDeletingAPostDeletesItsLikesAndBookmarksInTheSameTransaction() throws Exception {
         seedFeed();
         long newest = this.posts.getBySlug("newest").get().getId();
         long old = this.posts.getBySlug("old").get().getId();
         this.reactions.addLike(newest, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
         this.reactions.addLike(old, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
 
+        this.reactions.addBookmark(newest, this.boris.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+
         this.service.delete(newest);
 
+        assertTrue(this.reactions.bookmarks().isEmpty());
         assertEquals(1, this.reactions.likes().size());
         assertEquals(old, this.reactions.likes().get(0).postId);
         assertEquals(1, this.transactions.calls());

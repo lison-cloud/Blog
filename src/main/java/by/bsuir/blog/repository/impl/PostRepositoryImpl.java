@@ -106,14 +106,17 @@ public class PostRepositoryImpl
         @Override
         public List<PostRow> getPage(PostFilter filter, long offset, int limit) throws PostRepositoryException {
                 List<Object> values = new ArrayList<>();
+                String from = from(filter, values);
                 String where = where(filter, values);
                 values.add(limit);
                 values.add(offset);
+                // a member's saved posts in the order they were saved; drafts have no publication date;
+                // the id keeps pages apart when dates are equal
+                String order = filter.getSavedBy() > 0 ? "b_createdAt DESC"
+                                : (filter.isPinnedFirst() ? "p_pinned DESC, " : "") + "COALESCE(p_publishedAt, p_createdAt) DESC";
                 try {
-                        return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + FROM + where
-                                        // drafts have no publication date; the id keeps pages apart when dates are equal
-                                        + " ORDER BY " + (filter.isPinnedFirst() ? "p_pinned DESC, " : "")
-                                        + "COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC"
+                        return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + from + where
+                                        + " ORDER BY " + order + ", p_id DESC"
                                         + " LIMIT ? OFFSET ?;", values, this.rowTable).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
@@ -184,15 +187,28 @@ public class PostRepositoryImpl
         @Override
         public long count(PostFilter filter) throws PostRepositoryException {
                 List<Object> values = new ArrayList<>();
+                String from = from(filter, values);
                 String where = where(filter, values);
                 try {
                         CountRow count = this.entityManager.<CountRow>createQuery(
-                                        "SELECT COUNT(*) AS total" + FROM + where + ";", values, this.countTable)
+                                        "SELECT COUNT(*) AS total" + from + where + ";", values, this.countTable)
                                         .getSingleResult();
                         return count == null ? 0 : count.getTotal();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }
+        }
+
+        /**
+         * The tables of the filter's list, {@link #FROM} and, for a member's saved posts, their bookmarks
+         * (one row per post: the key is the member and the post); adds the member's id to {@code values}
+         */
+        private static String from(PostFilter filter, List<Object> values) {
+                if (filter.getSavedBy() <= 0) {
+                        return FROM;
+                }
+                values.add(filter.getSavedBy());
+                return FROM + " JOIN bookmark ON b_p_id = p_id AND b_u_id = ?";
         }
 
         /**

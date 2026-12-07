@@ -50,6 +50,8 @@ import by.bsuir.blog.action.impl.RelatedPostAction;
 import by.bsuir.blog.action.impl.RobotsAction;
 import by.bsuir.blog.action.impl.RssAction;
 import by.bsuir.blog.action.impl.ResetPasswordAction;
+import by.bsuir.blog.action.impl.SavePostAction;
+import by.bsuir.blog.action.impl.SavedPostsAction;
 import by.bsuir.blog.action.impl.SearchAction;
 import by.bsuir.blog.action.impl.SendCommentAction;
 import by.bsuir.blog.action.impl.SendPostAction;
@@ -215,6 +217,10 @@ public final class CompositionRoot {
         // liking a post (S14), and taking the like back
         register(actions, "likepost", post(MEMBER), new LikePostAction(postService, reactionService, true));
         register(actions, "unlikepost", post(MEMBER), new LikePostAction(postService, reactionService, false));
+        // saving a post for later (S14), unsaving it, and the member's private list of saved posts
+        register(actions, "savepost", post(MEMBER), new SavePostAction(postService, reactionService, true));
+        register(actions, "unsavepost", post(MEMBER), new SavePostAction(postService, reactionService, false));
+        register(actions, "saved", get(MEMBER), new SavedPostsAction(postService));
         // editing one's own comment: the form, and the POST from it
         register(actions, "editcomment", get(MEMBER), new EditCommentAction(postCommentService, postService));
         register(actions, "updatecomment", post(MEMBER), new UpdateCommentAction(postCommentService, postService));

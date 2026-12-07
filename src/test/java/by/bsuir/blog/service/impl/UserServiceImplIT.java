@@ -201,18 +201,20 @@ class UserServiceImplIT {
     }
 
     @Test
-    void testDeletingAMemberRemovesTheirLikesWithThem() throws Exception {
+    void testDeletingAMemberRemovesTheirLikesAndBookmarksWithThem() throws Exception {
         User boris = service().register("boris@example.com", "boris", "boris-dev");
         ReactionRepositoryImpl reactions = new ReactionRepositoryImpl(this.db.entityManager(), this.db.metadata());
         reactions.addLike(3, boris.getId(), Timestamp.valueOf("2026-12-01 10:00:00"));
         reactions.addLike(3, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        reactions.addBookmark(3, boris.getId(), Timestamp.valueOf("2026-12-01 10:00:00"));
 
-        // likes are no content: they do not keep a member, and go with the account (ON DELETE CASCADE)
+        // likes and bookmarks are no content: they do not keep a member, and go with the account (ON DELETE CASCADE)
         service().delete(boris);
 
         assertEquals(6, this.db.count(COUNT_USERS));
         assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_like"));
         assertEquals(1, this.db.count("SELECT COUNT(*) FROM blog.post_like WHERE pl_u_id = 6"));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.bookmark"));
     }
 
     @Test

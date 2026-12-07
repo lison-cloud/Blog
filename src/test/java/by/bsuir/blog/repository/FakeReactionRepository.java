@@ -13,8 +13,9 @@ import by.bsuir.blog.entities.LikeCountRow;
 import by.bsuir.blog.repository.exception.ReactionRepositoryException;
 
 /**
- * The likes in memory, keyed by post and member as the primary key of post_like is; like the other
- * fakes, it checks no foreign keys (a like of a post that does not exist is stored)
+ * The likes and bookmarks in memory, keyed by post and member as the primary keys of post_like and
+ * bookmark are; like the other fakes, it checks no foreign keys (a like of a post that does not
+ * exist is stored). Built with the post fake, it gives it the bookmarks for PostFilter.savedBy.
  */
 public final class FakeReactionRepository
         implements ReactionRepository {
@@ -48,6 +49,33 @@ public final class FakeReactionRepository
     }
 
     private final List<Mark> likes = new ArrayList<>();
+    private final List<Mark> bookmarks = new ArrayList<>();
+
+    /** Likes and bookmarks without the saved list */
+    public FakeReactionRepository() {
+    }
+
+    /** Likes and bookmarks whose saved list the post fake reads */
+    public FakeReactionRepository(FakePostRepository posts) {
+        posts.reactionsAre(this);
+    }
+
+    /** The stored bookmarks, in the order they were made */
+    public List<Mark> bookmarks() {
+        return new ArrayList<>(this.bookmarks);
+    }
+
+    @Override
+    public void addBookmark(long postId, long userId, Timestamp at) throws ReactionRepositoryException {
+        if (this.bookmarks.stream().noneMatch(b -> b.is(postId, userId))) {
+            this.bookmarks.add(new Mark(postId, userId, at));
+        }
+    }
+
+    @Override
+    public void removeBookmark(long postId, long userId) throws ReactionRepositoryException {
+        this.bookmarks.removeIf(b -> b.is(postId, userId));
+    }
 
     /** Counts the calls of {@link #countLikesByPostIds}, for tests of how many queries a page costs */
     public int countQueries;
@@ -95,11 +123,13 @@ public final class FakeReactionRepository
     @Override
     public Reactions getReactions(long postId, long userId) throws ReactionRepositoryException {
         long likes = this.likes.stream().filter(l -> l.postId == postId).count();
-        return new Reactions(likes, this.likes.stream().anyMatch(l -> l.is(postId, userId)));
+        return new Reactions(likes, this.likes.stream().anyMatch(l -> l.is(postId, userId)),
+                this.bookmarks.stream().anyMatch(b -> b.is(postId, userId)));
     }
 
     @Override
     public void removeByPostId(long postId) throws ReactionRepositoryException {
         this.likes.removeIf(l -> l.postId == postId);
+        this.bookmarks.removeIf(b -> b.postId == postId);
     }
 }

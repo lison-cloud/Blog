@@ -47,7 +47,7 @@ final class ActionFixture {
     final FakePostCommentRepository comments = new FakePostCommentRepository();
     final FakeUserRepository users = new FakeUserRepository();
     final FakePostRepository posts = new FakePostRepository(this.users, this.categories, this.tags, this.comments);
-    final FakeReactionRepository reactions = new FakeReactionRepository();
+    final FakeReactionRepository reactions = new FakeReactionRepository(this.posts);
 
     final PostCommentService postCommentService = new PostCommentServiceImpl(this.comments);
     final PostService postService = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,

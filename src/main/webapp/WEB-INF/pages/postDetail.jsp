@@ -1,6 +1,6 @@
 <%-- A post with its related posts and its comments (PostDetailAction). Request attributes: post (its
      comments those the viewer may see: one waiting for approval only for its author and admins,
-     marked), relatedPosts, reactions (its likes and whether the viewer likes it); comment_failure, failure_message and commentText after a refused comment. The
+     marked), relatedPosts, reactions (its likes and whether the viewer likes and saved it); comment_failure, failure_message and commentText after a refused comment. The
      post's title is the page's <h1>. The head describes it as an article (fragment/meta.jspf): its
      excerpt, its one address, its dates, its category and its language (og:locale); its title and
      text carry lang when the post's language is not the page's (S9). --%>
@@ -74,9 +74,10 @@
                 <a href="<c:url value='${blog:categoryPath(post.category.slug)}' />" class="post-category-link"><format:category category="${post.category}" /></a>
             </div>
         </div>
-        <%-- the likes (S14) of a post the public sees: their number for everyone, and for a member a
-             toggle button (aria-pressed: whether they like it), a POST to likePost or unlikePost that
-             comes back here (LikePostAction checks the post again) --%>
+        <%-- the likes (S14) of a post the public sees: their number for everyone, and for a member two
+             toggle buttons (aria-pressed: whether they like it, whether they saved it), POSTs to
+             likePost or unlikePost and savePost or unsavePost that come back here (the actions check
+             the post again) --%>
         <c:if test="${post.published and not post.scheduled}">
             <div class="post-reactions" id="reactions">
                 <span class="post-like-count"><fmt:message key="${blog:plural('blog.likecount', reactions.likes, pageLang)}"><fmt:param value="${reactions.likes}" /></fmt:message></span>
@@ -87,6 +88,14 @@
                         <input type="hidden" name="postId" value="<c:out value='${post.id}' />">
                         <fmt:message key="blog.a11y.likepost" var="likeLabel"><fmt:param value="${post.title}" /></fmt:message>
                         <button type="submit" class="button button-small reaction-button" aria-pressed="${reactions.liked}" aria-label="<c:out value='${likeLabel}' />"><fmt:message key="blog.like" /></button>
+                    </form>
+                    <%-- saving it for later, to the member's private list "Saved" (SavePostAction) --%>
+                    <c:set var="saveAction" value="${reactions.saved ? 'unsavePost' : 'savePost'}" />
+                    <form class="inline-form" action="<c:url value='/controller'><c:param name='action' value='${saveAction}' /></c:url>" method="post">
+                        <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                        <input type="hidden" name="postId" value="<c:out value='${post.id}' />">
+                        <fmt:message key="blog.a11y.savepost" var="saveLabel"><fmt:param value="${post.title}" /></fmt:message>
+                        <button type="submit" class="button button-small reaction-button" aria-pressed="${reactions.saved}" aria-label="<c:out value='${saveLabel}' />"><fmt:message key="blog.savepost" /></button>
                     </form>
                 </c:if>
             </div>
