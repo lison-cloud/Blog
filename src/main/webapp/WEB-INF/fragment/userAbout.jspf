@@ -18,4 +18,8 @@
             <p class="empty-state"><fmt:message key="blog.nobio" /></p>
         </c:otherwise>
     </c:choose>
+    <%-- on their own page, a member (role user) may ask to become a writer (S15) --%>
+    <c:if test="${not empty account and account.id == user.id and not account.writer}">
+        <p><a href="<c:url value='/controller'><c:param name='action' value='writerRequest' /></c:url>"><fmt:message key="blog.writerrequest.link" /></a></p>
+    </c:if>
 </section>

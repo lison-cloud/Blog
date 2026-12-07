@@ -87,5 +87,13 @@
             <button type="submit" class="button button-primary"><fmt:message key="blog.changepasswd" /></button>
         </form>
         </section>
+
+        <%-- a member (role user) may ask to become a writer on its own page (S15) --%>
+        <c:if test="${not account.writer}">
+            <section class="card" aria-labelledby="writer-heading">
+                <h2 id="writer-heading" class="section-title"><fmt:message key="blog.writerrequest.title" /></h2>
+                <p><fmt:message key="blog.writerrequest.intro" />${' '}<a href="<c:url value='/controller'><c:param name='action' value='writerRequest' /></c:url>"><fmt:message key="blog.writerrequest.link" /></a></p>
+            </section>
+        </c:if>
     </div>
 </template:base>

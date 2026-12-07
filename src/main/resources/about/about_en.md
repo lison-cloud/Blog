@@ -6,7 +6,7 @@ Posts are written by the blog's writers; each post links to its author's page, w
 
 # Taking part
 
-Anyone can read every published post without an account. To comment, [sign up](controller?action=signUp) with an email address and a password, then [log in](controller?action=login). If you would like to write for the blog, ask an administrator, for example in a comment.
+Anyone can read every published post without an account. To comment, [sign up](controller?action=signUp) with an email address and a password, then [log in](controller?action=login). A new member's comments appear once an administrator has approved the first of them; after that they appear at once. If you would like to write for the blog, [ask to become a writer](controller?action=writerRequest) once you have logged in: an administrator approves or declines the request.
 
 # Finding posts
 

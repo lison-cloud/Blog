@@ -43,7 +43,8 @@ class CompositionRootTest {
             "deleteComment", "editComment", "updateComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
             "updateAccount", "changePassword", "tags", "adminUsers", "changeRole", "resetPassword", "deleteUser", "adminCategories", "createCategory", "renameCategory",
             "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about",
-            "adminComments", "approveComment", "deleteWaitingComment" };
+            "adminComments", "approveComment", "deleteWaitingComment", "writerRequest", "sendWriterRequest",
+            "adminWriterRequests", "approveWriterRequest", "declineWriterRequest" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -100,13 +101,19 @@ class CompositionRootTest {
         expect("admincomments", ADMIN, GET);
         expect("approvecomment", ADMIN, POST);
         expect("deletewaitingcomment", ADMIN, POST);
+        expect("writerrequest", MEMBER, GET);
+        expect("sendwriterrequest", MEMBER, POST);
+        expect("adminwriterrequests", ADMIN, GET);
+        expect("approvewriterrequest", ADMIN, POST);
+        expect("declinewriterrequest", ADMIN, POST);
     }
 
     /** The admin area: every action in it is for admins only */
     private static final List<String> ADMIN_ACTIONS = Arrays.asList("adminusers", "changerole", "resetpassword", "deleteuser",
             "admincategories", "createcategory", "renamecategory", "deletecategory",
             "admintags", "renametag", "deletetag", "mergetag", "pinpost", "unpinpost",
-            "admincomments", "approvecomment", "deletewaitingcomment");
+            "admincomments", "approvecomment", "deletewaitingcomment",
+            "adminwriterrequests", "approvewriterrequest", "declinewriterrequest");
 
     private static final class Expected {
         final Access access;

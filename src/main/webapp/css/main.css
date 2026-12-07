@@ -1267,6 +1267,22 @@ textarea {
     overflow-wrap: anywhere;
 }
 
+/* a writer request's note in the admin's table: wide enough to read, broken where it must */
+.request-note {
+    min-width: 14rem;
+    max-width: 28rem;
+    overflow-wrap: anywhere;
+}
+
+.request-note p {
+    margin: 0 0 6px;
+}
+
+.writer-request-label {
+    margin: 12px 0 4px;
+    font-size: 1rem;
+}
+
 .queue-actions {
     display: flex;
     flex-wrap: wrap;

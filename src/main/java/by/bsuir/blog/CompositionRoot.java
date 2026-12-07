@@ -22,9 +22,11 @@ import by.bsuir.blog.action.impl.AdminCategoriesAction;
 import by.bsuir.blog.action.impl.AdminCommentsAction;
 import by.bsuir.blog.action.impl.AdminTagsAction;
 import by.bsuir.blog.action.impl.AdminUsersAction;
+import by.bsuir.blog.action.impl.AdminWriterRequestsAction;
 import by.bsuir.blog.action.impl.ApproveCommentAction;
 import by.bsuir.blog.action.impl.ArchiveAction;
 import by.bsuir.blog.action.impl.CreateCategoryAction;
+import by.bsuir.blog.action.impl.DecideWriterRequestAction;
 import by.bsuir.blog.action.impl.DeleteCategoryAction;
 import by.bsuir.blog.action.impl.RenameCategoryAction;
 import by.bsuir.blog.action.impl.RenameTagAction;
@@ -50,6 +52,7 @@ import by.bsuir.blog.action.impl.ResetPasswordAction;
 import by.bsuir.blog.action.impl.SearchAction;
 import by.bsuir.blog.action.impl.SendCommentAction;
 import by.bsuir.blog.action.impl.SendPostAction;
+import by.bsuir.blog.action.impl.SendWriterRequestAction;
 import by.bsuir.blog.action.impl.SettingsAction;
 import by.bsuir.blog.action.impl.SignUpAction;
 import by.bsuir.blog.action.impl.SitemapAction;
@@ -63,6 +66,7 @@ import by.bsuir.blog.action.impl.UserHomeAction;
 import by.bsuir.blog.action.impl.UserPostAction;
 import by.bsuir.blog.action.impl.UserProfileAction;
 import by.bsuir.blog.action.impl.WritePostAction;
+import by.bsuir.blog.action.impl.WriterRequestAction;
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.EntityManager;
 import by.bsuir.blog.mapper.EntityManagerFactory;
@@ -77,6 +81,7 @@ import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserInfoRepository;
 import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.UserRoleRepository;
+import by.bsuir.blog.repository.WriterRequestRepository;
 import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostRepositoryImpl;
@@ -85,6 +90,7 @@ import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
+import by.bsuir.blog.repository.impl.WriterRequestRepositoryImpl;
 import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.AccountCheck;
 import by.bsuir.blog.service.CategoryService;
@@ -92,11 +98,13 @@ import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.UserService;
+import by.bsuir.blog.service.WriterRequestService;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
 import by.bsuir.blog.service.impl.TagServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
+import by.bsuir.blog.service.impl.WriterRequestServiceImpl;
 import by.bsuir.blog.service.util.PasswordGenerator;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 import by.bsuir.blog.view.AboutText;
@@ -149,6 +157,7 @@ public final class CompositionRoot {
         PostCommentRepository postCommentRepository = new PostCommentRepositoryImpl(entityManager, metadata);
         CategoryRepository categoryRepository = new CategoryRepositoryImpl(entityManager, metadata);
         TagRepository tagRepository = new TagRepositoryImpl(entityManager, metadata);
+        WriterRequestRepository writerRequestRepository = new WriterRequestRepositoryImpl(entityManager, metadata);
 
         // services; some use other services, which must therefore be built first
         UserService userService = new UserServiceImpl(userRepository, userRoleRepository, userInfoRepository,
@@ -158,6 +167,8 @@ public final class CompositionRoot {
         PostCommentService postCommentService = new PostCommentServiceImpl(postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
                 tagRepository, postCommentRepository, postCommentService, transactions, Clock.systemUTC());
+        WriterRequestService writerRequestService = new WriterRequestServiceImpl(writerRequestRepository,
+                userRepository, userRoleRepository, transactions, Clock.systemUTC());
 
         // actions, keyed by the lower-case value of the request's "action" parameter, each with the
         // rule the controller checks before running it: who may run it and with which HTTP methods
@@ -188,6 +199,9 @@ public final class CompositionRoot {
         register(actions, "updateprofile", post(MEMBER), new UpdateProfileAction(userService));
         register(actions, "updateaccount", post(MEMBER), new UpdateAccountAction(userService));
         register(actions, "changepassword", post(MEMBER), new ChangePasswordAction(userService));
+        // asking to become a writer (S15): the page with the request's state and the form, and the POST
+        register(actions, "writerrequest", get(MEMBER), new WriterRequestAction(writerRequestService));
+        register(actions, "sendwriterrequest", post(MEMBER), new SendWriterRequestAction(writerRequestService));
         register(actions, "sendcomment", post(MEMBER), new SendCommentAction(postCommentService, postService));
         register(actions, "deletecomment", post(MEMBER), new DeleteCommentAction(postCommentService));
         // editing one's own comment: the form, and the POST from it
@@ -220,6 +234,10 @@ public final class CompositionRoot {
         register(actions, "admincomments", get(ADMIN), new AdminCommentsAction(postCommentService));
         register(actions, "approvecomment", post(ADMIN), new ApproveCommentAction(postCommentService));
         register(actions, "deletewaitingcomment", post(ADMIN), new DeleteWaitingCommentAction(postCommentService));
+        // requests to become a writer (S15)
+        register(actions, "adminwriterrequests", get(ADMIN), new AdminWriterRequestsAction(writerRequestService));
+        register(actions, "approvewriterrequest", post(ADMIN), new DecideWriterRequestAction(writerRequestService, true));
+        register(actions, "declinewriterrequest", post(ADMIN), new DecideWriterRequestAction(writerRequestService, false));
 
         return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService),
                 new NavigationMenu(categoryService));

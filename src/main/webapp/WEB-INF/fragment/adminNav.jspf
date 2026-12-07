@@ -4,5 +4,6 @@
     <a href="<c:url value='/controller'><c:param name='action' value='adminUsers' /></c:url>" class="post-manage-link" ${adminAction == 'adminusers' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.users" /></a>${' '}
     <a href="<c:url value='/controller'><c:param name='action' value='adminCategories' /></c:url>" class="post-manage-link" ${adminAction == 'admincategories' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.categories" /></a>${' '}
     <a href="<c:url value='/controller'><c:param name='action' value='adminTags' /></c:url>" class="post-manage-link" ${adminAction == 'admintags' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.tags" /></a>${' '}
-    <a href="<c:url value='/controller'><c:param name='action' value='adminComments' /></c:url>" class="post-manage-link" ${adminAction == 'admincomments' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.comments" /></a>
+    <a href="<c:url value='/controller'><c:param name='action' value='adminComments' /></c:url>" class="post-manage-link" ${adminAction == 'admincomments' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.comments" /></a>${' '}
+    <a href="<c:url value='/controller'><c:param name='action' value='adminWriterRequests' /></c:url>" class="post-manage-link" ${adminAction == 'adminwriterrequests' ? 'aria-current="page"' : ''}><fmt:message key="blog.admin.writerrequests" /></a>
 </nav>
