@@ -155,4 +155,40 @@ class LocaleFilterTest {
 
         assertEquals("http://localhost:8080/blog/controller?action=tags", session.attribute("latest"));
     }
+
+    @Test
+    void testAReadablePageIsRememberedByItsReadableAddress() throws Exception {
+        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+
+        new LocaleFilter().doFilter(FakeHttpServletRequest.get().path("/tag", "/C++").param("page", "2")
+                .session(session).proxy(), new FakeHttpServletResponse().proxy(), (request, resp) -> {
+                });
+
+        assertEquals("http://localhost:8080/blog/tag/C++?page=2", session.attribute("latest"));
+    }
+
+    @Test
+    void testTheReadableFeedSitemapAndRobotsAreNotRememberedAsTheLatestPage() throws Exception {
+        for (String path : new String[] { "/feed.xml", "/sitemap.xml", "/robots.txt" }) {
+            FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+
+            new LocaleFilter().doFilter(FakeHttpServletRequest.get().path(path, null).session(session).proxy(),
+                    new FakeHttpServletResponse().proxy(), (request, resp) -> {
+                    });
+
+            assertEquals(LATEST, session.attribute("latest"), path);
+        }
+    }
+
+    @Test
+    void testARedirectIsNotRememberedAsTheLatestPage() throws Exception {
+        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+
+        // an old address of a reading page, which the controller redirects to its readable one
+        new LocaleFilter().doFilter(FakeHttpServletRequest.get().param("action", "tags").session(session).proxy(),
+                new FakeHttpServletResponse().proxy(),
+                (request, resp) -> ((jakarta.servlet.http.HttpServletResponse) resp).setStatus(301));
+
+        assertEquals(LATEST, session.attribute("latest"));
+    }
 }

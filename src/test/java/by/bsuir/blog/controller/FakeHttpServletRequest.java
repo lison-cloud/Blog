@@ -5,11 +5,13 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * An {@link HttpServletRequest} to {@code /blog/controller} with a method, parameters, request
+ * An {@link HttpServletRequest} to {@code /blog/controller} (or another path) with a method, parameters, request
  * attributes and an optional {@link FakeHttpSession}; {@code getSession()} creates one if there is
  * none. A forward is recorded instead of performed. Any other method throws
  * {@code UnsupportedOperationException}.
@@ -25,7 +27,11 @@ public final class FakeHttpServletRequest {
     private String serverName = "localhost";
     private int serverPort = 8080;
     private String contextPath = "/blog";
+    private String servletPath = "/controller";
+    private String pathInfo;
+    private DispatcherType dispatcherType = DispatcherType.REQUEST;
     private String forwardedTo;
+    private ServletRequest forwardedRequest;
 
     private final HttpServletRequest proxy;
 
@@ -70,9 +76,15 @@ public final class FakeHttpServletRequest {
                 case "getServerPort":
                     return this.serverPort;
                 case "getRequestURL":
-                    return new StringBuffer(this.scheme + "://" + this.serverName + ":" + this.serverPort + this.contextPath + "/controller");
+                    return new StringBuffer(this.scheme + "://" + this.serverName + ":" + this.serverPort + this.uri());
                 case "getRequestURI":
-                    return this.contextPath + "/controller";
+                    return this.uri();
+                case "getServletPath":
+                    return this.servletPath;
+                case "getPathInfo":
+                    return this.pathInfo;
+                case "getDispatcherType":
+                    return this.dispatcherType;
                 case "getQueryString":
                     return this.queryString();
                 case "getRequestDispatcher":
@@ -81,6 +93,7 @@ public final class FakeHttpServletRequest {
                             new Class<?>[] { RequestDispatcher.class }, (p, dm, dargs) -> {
                                 if ("forward".equals(dm.getName())) {
                                     this.forwardedTo = path;
+                                    this.forwardedRequest = (ServletRequest) dargs[0];
                                     return null;
                                 }
                                 throw new UnsupportedOperationException(dm.getName());
@@ -120,6 +133,22 @@ public final class FakeHttpServletRequest {
         return this;
     }
 
+    /**
+     * The servlet path and path info the request was mapped with, "/controller" and null unless set;
+     * the request URI is the context path followed by both, unencoded
+     */
+    public FakeHttpServletRequest path(String servletPath, String pathInfo) {
+        this.servletPath = servletPath;
+        this.pathInfo = pathInfo;
+        return this;
+    }
+
+    /** How the request reached the servlet, REQUEST unless set */
+    public FakeHttpServletRequest dispatcherType(DispatcherType dispatcherType) {
+        this.dispatcherType = dispatcherType;
+        return this;
+    }
+
     public FakeHttpServletRequest session(FakeHttpSession session) {
         this.session = session;
         return this;
@@ -141,6 +170,15 @@ public final class FakeHttpServletRequest {
     /** The path the request was forwarded to; null if it was not */
     public String forwardedTo() {
         return this.forwardedTo;
+    }
+
+    /** The request that was forwarded, possibly a wrapper of this one; null if none was */
+    public ServletRequest forwardedRequest() {
+        return this.forwardedRequest;
+    }
+
+    private String uri() {
+        return this.contextPath + this.servletPath + (this.pathInfo == null ? "" : this.pathInfo);
     }
 
     /** The parameters as a query string, in no particular order, without encoding */

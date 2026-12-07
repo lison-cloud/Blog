@@ -41,6 +41,10 @@ public final class FakeHttpServletResponse {
                 case "setHeader":
                     this.headers.put((String) args[0], (String) args[1]);
                     return null;
+                case "getStatus":
+                    return this.status;
+                case "getContentType":
+                    return this.contentType;
                 case "setContentType":
                     this.contentType = (String) args[0];
                     return null;

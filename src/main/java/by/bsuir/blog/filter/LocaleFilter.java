@@ -2,7 +2,11 @@ package by.bsuir.blog.filter;
 
 import java.io.IOException;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -17,6 +21,8 @@ import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import by.bsuir.blog.routing.Route;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.security.AccessControl;
 
 /**
@@ -43,6 +49,9 @@ public class LocaleFilter implements Filter {
 
     /** The parameter of a language link that names the page it is on ({@code ViewSession.currentPage}) */
     static final String TARGET = "target";
+
+    /** The actions that answer with a document rather than a page */
+    private static final Set<String> DOCUMENTS = new HashSet<>(Arrays.asList("rss", "sitemap", "robots"));
 
     @Override
     public void doFilter(ServletRequest req, ServletResponse resp, FilterChain chain)
@@ -75,9 +84,9 @@ public class LocaleFilter implements Filter {
         chain.doFilter(req, resp);
 
         // only a GET can be repeated: switching the language after a form was sent (a POST, e.g. a
-        // failed log-in) goes back to the last page that was shown by GET; the RSS feed is no page
-        // to come back to
-        if ("GET".equals(request.getMethod()) && !"rss".equalsIgnoreCase(request.getParameter("action"))) {
+        // failed log-in) goes back to the last page that was shown by GET; the RSS feed, the sitemap
+        // and robots.txt are no pages to come back to, and a redirect (an old address) shows none
+        if ("GET".equals(request.getMethod()) && !isDocument(request) && response.getStatus() / 100 != 3) {
             HttpSession session = request.getSession(false);
             if (session != null) {
                 StringBuilder builder = new StringBuilder(request.getRequestURL());
@@ -90,6 +99,18 @@ public class LocaleFilter implements Filter {
                 LOGGER.debug("Latest page: {}", request.getRequestURL());
             }
         }
+    }
+
+    /**
+     * Whether the request asks for a document that is not a page: the RSS feed, the sitemap or
+     * robots.txt, by their readable address ({@code /feed.xml}) or the controller's
+     * ({@code action=rss})
+     */
+    static boolean isDocument(HttpServletRequest request) {
+        String pathInfo = request.getPathInfo();
+        String action = Routes.resolve(request.getServletPath() + (pathInfo == null ? "" : pathInfo))
+                .map(Route::getAction).orElse(request.getParameter("action"));
+        return action != null && DOCUMENTS.contains(action.toLowerCase(Locale.ROOT));
     }
 
     @Override
