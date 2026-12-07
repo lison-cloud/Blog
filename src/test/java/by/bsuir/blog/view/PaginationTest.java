@@ -55,4 +55,16 @@ class PaginationTest {
         assertEquals("/blog/controller?action=adminUsers&page=3", Pagination.url(request.proxy(), 3));
         assertEquals("/blog/controller?action=adminUsers", Pagination.url(request.proxy(), 1));
     }
+
+    @Test
+    void testTheLanguageFilterIsKeptOnEveryPage() {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "relatedPost")
+                .param("category", "develop").param("lang", "ru").param("page", "2");
+
+        assertEquals("/blog/category/develop?lang=ru&page=3", Pagination.url(request.proxy(), 3));
+        assertEquals("/blog/category/develop?lang=ru", Pagination.url(request.proxy(), 1));
+        FakeHttpServletRequest search = FakeHttpServletRequest.get().param("action", "search").param("q", "pool")
+                .param("lang", "en");
+        assertEquals("/blog/search?q=pool&lang=en&page=2", Pagination.url(search.proxy(), 2));
+    }
 }

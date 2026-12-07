@@ -25,7 +25,7 @@ public final class Pagination {
     /**
      * The address of page {@code page} of the list this request shows. A reading page's list has its
      * readable address ({@code Routes.readable}: {@code /blog/tag/Java?page=2}, with the search text
-     * of a search); any other list (the admin's) has the controller's, with every parameter of the
+     * of a search and the language filter, {@code ?lang=ru&page=2}); any other list (the admin's) has the controller's, with every parameter of the
      * request except the page number, in their order and URL-encoded. Then {@code page}, which page 1
      * leaves out (its address is the list's own). The result is relative to the server, not
      * HTML-escaped: print it with {@code c:out}.

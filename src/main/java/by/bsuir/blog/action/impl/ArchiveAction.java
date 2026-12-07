@@ -43,15 +43,18 @@ public class ArchiveAction
         if (year == 0 || month == 0 || year > Integer.MAX_VALUE || month > Integer.MAX_VALUE) {
             return Action.notFound(response);
         }
+        String language = Action.languageParameter(request);
         Optional<Page<Post>> page;
         try {
-            page = this.postService.getMonthPost((int) year, (int) month, Action.pageParameter(request));
+            page = this.postService.getMonthPost((int) year, (int) month, language, Action.pageParameter(request));
         } catch (ValidationException e) {
             return Action.notFound(response);
         } catch (PostServiceException e) {
             throw new ActionException(e);
         }
-        if (!page.isPresent() || page.get().getTotal() == 0) {
+        // a month without posts is 404; a month with posts, but none in the filter's language, is
+        // listed empty, so that the filter's links never lead to an error page
+        if (!page.isPresent() || (page.get().getTotal() == 0 && language == null)) {
             return Action.notFound(response);
         }
         request.setAttribute(ARCHIVE_YEAR, (int) year);

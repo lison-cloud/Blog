@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -127,4 +128,19 @@ class DefaultActionTest {
         assertNull(request.attribute(SidebarContent.ATTRIBUTE));
     }
 
+
+    @Test
+    void testTheFeedCanBeLimitedToOneLanguageAndSaysWhichToItsFilter() throws Exception {
+        this.blog.posts.getBySlug("p3").get().setLanguage("ru");
+        FakeHttpServletRequest russian = feed(null).param(Action.LANGUAGE_FILTER, "ru");
+        FakeHttpServletRequest every = feed(null).param(Action.LANGUAGE_FILTER, "xx");
+
+        this.action.execute(russian.proxy(), this.response.proxy());
+        this.action.execute(every.proxy(), this.response.proxy());
+
+        assertEquals(Arrays.asList("p3"), slugs(russian));
+        assertEquals("ru", russian.attribute("languageFilter"));
+        assertEquals(Page.SIZE, slugs(every).size());
+        assertNull(every.attribute("languageFilter"), "an unknown value filters nothing");
+    }
 }

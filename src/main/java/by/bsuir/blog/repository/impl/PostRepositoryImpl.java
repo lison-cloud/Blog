@@ -244,6 +244,10 @@ public class PostRepositoryImpl
                         values.add(pattern);
                         values.add(pattern);
                 }
+                if (filter.getLanguage() != null) {
+                        conditions.add("p_lang = ?");
+                        values.add(filter.getLanguage());
+                }
                 if (filter.getPublishedFrom() != null) {
                         // a range, not YEAR() and MONTH(), so that an index on p_publishedAt could serve it
                         conditions.add("p_publishedAt >= ?");

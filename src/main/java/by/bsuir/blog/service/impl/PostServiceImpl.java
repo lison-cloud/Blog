@@ -483,13 +483,27 @@ public class PostServiceImpl
     }
 
     @Override
-    public Optional<Page<Post>> getLatestPost(int page) throws PostServiceException {
-        return this.page(PostFilter.published(now()), page);
+    public Optional<Page<Post>> getLatestPost(String language, int page) throws ValidationException, PostServiceException {
+        return this.page(inLanguage(PostFilter.published(now()), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> getFeed(int page) throws PostServiceException {
-        return this.page(PostFilter.published(now()).pinnedFirst(), page);
+    public Optional<Page<Post>> getFeed(String language, int page) throws ValidationException, PostServiceException {
+        return this.page(inLanguage(PostFilter.published(now()).pinnedFirst(), language), page);
+    }
+
+    /**
+     * The filter limited to the posts in {@code language}, or as it is for null (every language)
+     *
+     * @throws ValidationException
+     *             if the language is neither null nor a post's language
+     */
+    private static PostFilter inLanguage(PostFilter filter, String language) throws ValidationException {
+        if (language == null) {
+            return filter;
+        }
+        ValidationUtil.isValidPostLanguage(language);
+        return filter.withLanguage(language);
     }
 
     /** Load, modify, save: only the pinned column is written, so an edit at the same time keeps its changes */
@@ -510,20 +524,21 @@ public class PostServiceImpl
     }
 
     @Override
-    public Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException {
+    public Optional<Page<Post>> getTagPost(String tag, String language, int page)
+            throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(tag);
-        return this.page(PostFilter.published(now()).withTag(tag), page);
+        return this.page(inLanguage(PostFilter.published(now()).withTag(tag), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> getCategoryPost(String categorySlug, int page)
+    public Optional<Page<Post>> getCategoryPost(String categorySlug, String language, int page)
             throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(categorySlug);
-        return this.page(PostFilter.published(now()).withCategory(categorySlug), page);
+        return this.page(inLanguage(PostFilter.published(now()).withCategory(categorySlug), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> getMonthPost(int year, int month, int page)
+    public Optional<Page<Post>> getMonthPost(int year, int month, String language, int page)
             throws ValidationException, PostServiceException {
         if (year < MIN_YEAR || year > MAX_YEAR || month < 1 || month > 12) {
             throw new ValidationException("no such month: " + year + "-" + month);
@@ -534,24 +549,25 @@ public class PostServiceImpl
         // no upper bound after December 9999: DATETIME ends there, and MySQL would refuse the year 10000
         Timestamp before = next.getYear() > MAX_YEAR ? null
                 : Timestamp.from(next.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
-        return this.page(PostFilter.published(now()).publishedBetween(from, before), page);
+        return this.page(inLanguage(PostFilter.published(now()).publishedBetween(from, before), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> getUserPost(String login, int page) throws ValidationException, PostServiceException {
-        ValidationUtil.isValidLogin(login);
-        return this.page(PostFilter.any().withAuthor(login), page);
-    }
-
-    @Override
-    public Optional<Page<Post>> getPublishedUserPost(String login, int page)
+    public Optional<Page<Post>> getUserPost(String login, String language, int page)
             throws ValidationException, PostServiceException {
         ValidationUtil.isValidLogin(login);
-        return this.page(PostFilter.published(now()).withAuthor(login), page);
+        return this.page(inLanguage(PostFilter.any().withAuthor(login), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> search(String text, long viewerId, int page)
+    public Optional<Page<Post>> getPublishedUserPost(String login, String language, int page)
+            throws ValidationException, PostServiceException {
+        ValidationUtil.isValidLogin(login);
+        return this.page(inLanguage(PostFilter.published(now()).withAuthor(login), language), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> search(String text, long viewerId, String language, int page)
             throws ValidationException, PostServiceException {
         if (text == null || text.trim().isEmpty()) {
             throw new ValidationException("the search text is empty");
@@ -560,7 +576,7 @@ public class PostServiceImpl
         if (trimmed.length() > MAX_SEARCH_LENGTH) {
             trimmed = trimmed.substring(0, MAX_SEARCH_LENGTH);
         }
-        return this.page(PostFilter.published(now()).withOwner(viewerId).withText(trimmed), page);
+        return this.page(inLanguage(PostFilter.published(now()).withOwner(viewerId).withText(trimmed), language), page);
     }
 
     /**

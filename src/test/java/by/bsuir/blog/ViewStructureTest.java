@@ -421,6 +421,20 @@ class ViewStructureTest {
         assertTrue(read(PAGES.resolve("postDetail.jsp")).contains("metaLocale=\"${post.language}\""));
     }
 
+    /** S9: every page that lists posts with their pages offers the language filter above them */
+    @Test
+    void testEveryPostListOffersTheLanguageFilter() throws IOException {
+        List<String> lists = new ArrayList<>();
+        for (Path file : views()) {
+            String view = read(file);
+            if (view.contains("/WEB-INF/fragment/post.jspf\"") && view.contains("/WEB-INF/fragment/pagination.jspf\"")) {
+                lists.add(file.getFileName().toString());
+                assertTrue(view.contains("<%@ include file=\"/WEB-INF/fragment/languageFilter.jspf\" %>"), file.toString());
+            }
+        }
+        assertTrue(lists.containsAll(Arrays.asList("main.jsp", "search.jsp", "userPost.jsp")), lists.toString());
+    }
+
     /**
      * Every JSP is compiled with session="false" (the prelude sessionless.jspf), so that an anonymous
      * reader's page opens no session; the views read the session only through base.jspf, whose

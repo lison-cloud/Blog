@@ -121,6 +121,30 @@ class RoutesTest {
     }
 
     @Test
+    void testTheLanguageFilterIsKeptOnTheListsAndTheFeedOnly() {
+        assertEquals(Optional.of("/?lang=ru&page=2"), readable("action", "latestPost", "page", "2", "lang", "ru"));
+        assertEquals(Optional.of("/category/develop?lang=en"), readable("action", "relatedPost", "category", "develop", "lang", "en"));
+        assertEquals(Optional.of("/tag/Java?lang=ru"), readable("action", "relatedPost", "tag", "Java", "lang", "ru"));
+        assertEquals(Optional.of("/author/writer/posts?lang=ru"), readable("action", "userPost", "userLogin", "writer", "lang", "ru"));
+        assertEquals(Optional.of("/archive/2021/12?lang=en&page=2"),
+                readable("action", "archive", "year", "2021", "month", "12", "page", "2", "lang", "en"));
+        assertEquals(Optional.of("/search?q=pool&lang=ru&page=2"), readable("action", "search", "q", "pool", "page", "2", "lang", "ru"));
+        assertEquals(Optional.of("/feed.xml?lang=ru"), readable("action", "rss", "lang", "ru"));
+        // the pages that are no list ignore it
+        assertEquals(Optional.of("/post/597959"), readable("action", "postDetail", "postSlug", "597959", "lang", "ru"));
+        assertEquals(Optional.of("/tags"), readable("action", "tags", "lang", "ru"));
+        assertEquals(Optional.of("/author/writer"), readable("action", "userProfile", "userLogin", "writer", "lang", "ru"));
+        // only a post's language: anything else is every language
+        assertEquals(Optional.of("/"), readable("action", "latestPost", "lang", "de"));
+        assertEquals(Optional.of("/feed.xml"), readable("action", "rss", "lang", "<x>"));
+        assertEquals("/feed.xml?lang=en", Routes.feed("en"));
+        assertEquals("/feed.xml", Routes.feed(null));
+        assertEquals("/feed.xml", Routes.feed("RU"));
+        // a filtered list is a page to come back to after logging in or switching the language
+        assertTrue(Routes.isReadableAddress("/category/develop?lang=ru&page=2"));
+    }
+
+    @Test
     void testParametersThatCannotBeAReadablePathGiveNothing() {
         assertFalse(readable("action", "settings").isPresent());
         assertFalse(readable("action", "login").isPresent());

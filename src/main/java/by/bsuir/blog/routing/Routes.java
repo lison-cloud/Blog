@@ -19,6 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.dto.Post;
 
 /**
  * The readable addresses of the pages anonymous readers browse, in both directions: from a path to
@@ -28,18 +29,18 @@ import by.bsuir.blog.action.Action;
  * redirects). Every link to a reading page is built here, so the scheme lives in one place:
  *
  * <pre>
- * /                              latestPost   the feed            ?page=n
+ * /                              latestPost   the feed            ?lang=ru&amp;page=n
  * /post/{slug}                   postDetail   postSlug
- * /category/{slug}               relatedPost  category            ?page=n
- * /tag/{title}                   relatedPost  tag (may hold /)    ?page=n
+ * /category/{slug}               relatedPost  category            ?lang=ru&amp;page=n
+ * /tag/{title}                   relatedPost  tag (may hold /)    ?lang=ru&amp;page=n
  * /author/{login}                userProfile  userLogin
- * /author/{login}/posts          userPost     userLogin           ?page=n
+ * /author/{login}/posts          userPost     userLogin           ?lang=ru&amp;page=n
  * /author/{login}/comments       userComment  userLogin
- * /archive/{yyyy}/{mm}           archive      year, month         ?page=n
+ * /archive/{yyyy}/{mm}           archive      year, month         ?lang=ru&amp;page=n
  * /tags                          tags
  * /about                         about
- * /search                        search                           ?q=text&amp;page=n
- * /feed.xml                      rss
+ * /search                        search                           ?q=text&amp;lang=ru&amp;page=n
+ * /feed.xml                      rss                              ?lang=ru
  * /sitemap.xml                   sitemap
  * /robots.txt                    robots
  * </pre>
@@ -188,7 +189,8 @@ public final class Routes {
      * The readable path, with its query, of the page that these request parameters ask the controller
      * for: {@code action=postDetail&postSlug=hello} gives {@code /post/hello}, and
      * {@code action=search&q=java&page=2} gives {@code /search?q=java&page=2}. Only the parameters the
-     * page reads are kept (the page number of a list, the search text). Empty if the action is not a
+     * page reads are kept (the search text, the language filter of a list or the RSS feed if it is
+     * {@code en} or {@code ru}, and the page number of a list), in that order. Empty if the action is not a
      * reading page, or its parameters cannot be written as a readable path (a missing slug, both a
      * category and a tag, an archive month out of range, a value that cannot be a path segment).
      *
@@ -198,34 +200,39 @@ public final class Routes {
     public static Optional<String> readable(Function<String, String> parameter) {
         String action = parameter.apply(ACTION_PARAM);
         String page = parameter.apply(Action.PAGE_PARAM);
+        String language = parameter.apply(Action.LANGUAGE_FILTER);
+        if (!Post.isLanguage(language)) {
+            language = null;
+        }
+        String listQuery = query(Action.LANGUAGE_FILTER, language, Action.PAGE_PARAM, page);
         switch (action == null ? "" : action.toLowerCase(Locale.ROOT)) {
         case "":
         case "latestpost":
-            return Optional.of(HOME + query(Action.PAGE_PARAM, page));
+            return Optional.of(HOME + listQuery);
         case "postdetail":
             return segment(parameter.apply(Action.SLUG_PARAM)).map(slug -> "/post/" + slug);
         case "relatedpost":
             return listOf(parameter.apply(Action.CATEGORY_SLUG), parameter.apply(Action.TAG_TITLE))
-                    .map(path -> path + query(Action.PAGE_PARAM, page));
+                    .map(path -> path + listQuery);
         case "userprofile":
             return segment(parameter.apply(Action.USER_LOGIN)).map(login -> "/author/" + login);
         case "userpost":
             return segment(parameter.apply(Action.USER_LOGIN))
-                    .map(login -> "/author/" + login + "/" + POSTS_TAB + query(Action.PAGE_PARAM, page));
+                    .map(login -> "/author/" + login + "/" + POSTS_TAB + listQuery);
         case "usercomment":
             return segment(parameter.apply(Action.USER_LOGIN)).map(login -> "/author/" + login + "/" + COMMENTS_TAB);
         case "archive":
             return month(parameter.apply(Action.YEAR_PARAM), parameter.apply(Action.MONTH_PARAM))
-                    .map(path -> path + query(Action.PAGE_PARAM, page));
+                    .map(path -> path + listQuery);
         case "tags":
             return Optional.of(TAG_INDEX);
         case "about":
             return Optional.of(ABOUT);
         case "search":
             return Optional.of(SEARCH + query(Action.SEARCH_TEXT, parameter.apply(Action.SEARCH_TEXT),
-                    Action.PAGE_PARAM, page));
+                    Action.LANGUAGE_FILTER, language, Action.PAGE_PARAM, page));
         case "rss":
-            return Optional.of(FEED);
+            return Optional.of(feed(language));
         case "sitemap":
             return Optional.of(SITEMAP);
         case "robots":
@@ -285,6 +292,14 @@ public final class Routes {
     /** The RSS feed */
     public static String feed() {
         return FEED;
+    }
+
+    /**
+     * The RSS feed of the posts in this language ({@code /feed.xml?lang=ru}), or of every post for
+     * null or a value that is no post's language
+     */
+    public static String feed(String language) {
+        return Post.isLanguage(language) ? FEED + query(Action.LANGUAGE_FILTER, language) : FEED;
     }
 
     /** The sitemap */

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Post;
 
 public interface Action {
 
@@ -51,6 +52,11 @@ public interface Action {
     String SEARCH_TEXT = "q";
     /** The number of the page of a post list, from 1 ({@link #pageParameter}) */
     String PAGE_PARAM = "page";
+    /**
+     * The language filter of the reading lists and the RSS feed (S9): {@code en} or {@code ru} lists
+     * only the posts written in it ({@link #languageParameter})
+     */
+    String LANGUAGE_FILTER = "lang";
     /** The archive's year and month (1 to 12) */
     String YEAR_PARAM = "year";
     String MONTH_PARAM = "month";
@@ -90,6 +96,15 @@ public interface Action {
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    /**
+     * The language in {@link #LANGUAGE_FILTER} if it is a post's language ({@code en} or {@code ru}),
+     * else null: every language, also for a value that is none (the filter's own links never make one)
+     */
+    static String languageParameter(HttpServletRequest request) {
+        String value = request.getParameter(LANGUAGE_FILTER);
+        return Post.isLanguage(value) ? value : null;
     }
 
     /**

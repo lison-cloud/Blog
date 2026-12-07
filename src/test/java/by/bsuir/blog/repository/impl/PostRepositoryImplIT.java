@@ -107,6 +107,16 @@ class PostRepositoryImplIT {
         assertEquals("ru", this.posts.getPage(PostFilter.published(NOW).withAuthor("writer"), 0, 1).get(0).getLanguage());
     }
 
+    /** The language filter is a parameter of the count and the page alike (S9) */
+    @Test
+    void testTheLanguageFilterLimitsTheCountAndThePage() throws Exception {
+        assertEquals(2, this.posts.count(PostFilter.published(NOW).withLanguage("ru")));
+        assertEquals(2, this.posts.count(PostFilter.published(NOW).withLanguage("en")));
+        assertEquals(Arrays.asList(4L, 1L), ids(this.posts.getPage(PostFilter.published(NOW).withLanguage("ru"), 0, 10)));
+        assertEquals(Arrays.asList(3L), ids(this.posts.getPage(PostFilter.published(NOW).withLanguage("en").withCategory("admin"), 0, 10)));
+        assertEquals(1, this.posts.count(PostFilter.published(NOW).withLanguage("ru").withText("Японский")));
+    }
+
     /** A list row carries the stored count, though its content is cut */
     @Test
     void testListRowsCarryTheWordCount() throws Exception {

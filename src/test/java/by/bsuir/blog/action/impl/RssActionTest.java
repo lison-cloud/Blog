@@ -87,4 +87,23 @@ class RssActionTest {
         assertTrue(xml.contains("<language>en</language>"), xml);
         assertNull(request.session(), "the feed must not create a session");
     }
+
+    @Test
+    void testTheFeedOfOneLanguageHasItsPostsAChannelInItAndItsOwnAddress() throws Exception {
+        this.blog.post("пулы", this.blog.boris).setLanguage("ru");
+
+        String xml = run(FakeHttpServletRequest.get().param(Action.LANGUAGE_FILTER, "ru")).body();
+
+        assertTrue(xml.contains("/post/%D0%BF%D1%83%D0%BB%D1%8B</link>"), xml);
+        assertFalse(xml.contains("/post/pools"), "an English post in the Russian feed");
+        assertTrue(xml.contains("<language>ru</language>"), xml);
+        assertTrue(xml.contains("<title>Блог</title>"), xml);
+        assertTrue(xml.contains("<atom:link href=\"http://localhost:8080/blog/feed.xml?lang=ru\" rel=\"self\""), xml);
+        String english = run(FakeHttpServletRequest.get().param(Action.LANGUAGE_FILTER, "en")).body();
+        assertTrue(english.contains("/post/pools</link>") && !english.contains("%D0%BF"), english);
+        // an unknown value is the feed of every language
+        String every = run(FakeHttpServletRequest.get().param(Action.LANGUAGE_FILTER, "de")).body();
+        assertTrue(every.contains("/post/pools</link>") && every.contains("%D0%BF"), every);
+        assertTrue(every.contains("<atom:link href=\"http://localhost:8080/blog/feed.xml\" rel=\"self\""), every);
+    }
 }

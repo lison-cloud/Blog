@@ -291,6 +291,13 @@ class PostServiceImplIT {
         assertEquals(4, this.db.statements());
         assertEquals(3, service.getPublishedUserPost("writer", 3).get().getItems().size());
         assertEquals(4, this.db.statements());
+        // filtered by the posts' language (S9): the same statements, the filter in their WHERE
+        assertEquals(2, service.getLatestPost("ru", 1).get().getItems().size());
+        assertEquals(4, this.db.statements());
+        assertEquals(10, service.getCategoryPost("develop", "en", 1).get().getItems().size());
+        assertEquals(4, this.db.statements());
+        assertEquals(2, service.search("Content of page", 0, "en", 3).get().getItems().size());
+        assertEquals(4, this.db.statements());
         // a page past the last costs only the count
         assertTrue(!service.getLatestPost(4).isPresent());
         assertEquals(1, this.db.statements());

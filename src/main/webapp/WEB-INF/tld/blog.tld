@@ -211,6 +211,19 @@
 
     <function>
         <description>
+            The address of the list being shown with the language filter set to en or ru, or
+            cleared for anything else (view.PostLanguage): its other parameters kept, its page
+            number left out. Print it with c:out.
+        </description>
+        <name>languageFilterUrl</name>
+        <function-class>by.bsuir.blog.view.PostLanguage</function-class>
+        <function-signature>
+            java.lang.String filterUrl(jakarta.servlet.http.HttpServletRequest,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
             The share links of a page (view.ShareLinks): a list of links, each with the message key
             of the service's name (nameKey) and its address (url, print it with c:out), for the
             page's absolute address and title.

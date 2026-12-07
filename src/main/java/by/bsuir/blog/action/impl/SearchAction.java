@@ -42,7 +42,8 @@ public class SearchAction
 
         Optional<Page<Post>> page;
         try {
-            page = this.postService.search(text, viewerId, Action.pageParameter(request));
+            page = this.postService.search(text, viewerId, Action.languageParameter(request),
+                    Action.pageParameter(request));
         } catch (ValidationException e) {
             return VIEW;
         } catch (PostServiceException e) {

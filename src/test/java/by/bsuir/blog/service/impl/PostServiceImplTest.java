@@ -182,6 +182,45 @@ class PostServiceImplTest {
         assertEquals("ru", this.posts.find(stored.getId()).get().getLanguage());
     }
 
+    /** seedFeed, with "newest" and "anna-draft" written in Russian */
+    private void seedLanguages() throws Exception {
+        seedFeed();
+        this.posts.getBySlug("newest").get().setLanguage("ru");
+        this.posts.getBySlug("anna-draft").get().setLanguage("ru");
+    }
+
+    @Test
+    void testEveryListCanBeLimitedToOneLanguage() throws Exception {
+        seedLanguages();
+
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getLatestPost("ru", 1))));
+        assertEquals(Arrays.asList("middle", "old"), slugs(items(this.service.getLatestPost("en", 1))));
+        assertEquals(Arrays.asList("newest", "middle", "old"), slugs(items(this.service.getLatestPost(null, 1))));
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getFeed("ru", 1))));
+        assertEquals(Arrays.asList("old"), slugs(items(this.service.getCategoryPost("java", "en", 1))));
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getTagPost("jdbc", "ru", 1))));
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getMonthPost(2026, 3, "ru", 1))));
+        assertTrue(items(this.service.getMonthPost(2026, 3, "en", 1)).isEmpty(), "a month with no English post");
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.search("Content", 0, "ru", 1))));
+        // the author's own list, drafts included, in one language
+        assertEquals(Arrays.asList("anna-draft"), slugs(items(this.service.getUserPost("anna", "ru", 1))));
+        assertEquals(Arrays.asList("middle", "old"), slugs(items(this.service.getPublishedUserPost("anna", "en", 1))));
+        // the count follows the filter, so the pages do too
+        assertEquals(1, this.service.getLatestPost("ru", 1).get().getTotal());
+        assertFalse(this.service.getLatestPost("ru", 2).isPresent());
+    }
+
+    @Test
+    void testAListRefusesALanguageThatIsNone() throws Exception {
+        seedLanguages();
+
+        for (String language : Arrays.asList("", "de", "RU")) {
+            assertThrows(ValidationException.class, () -> this.service.getLatestPost(language, 1), language);
+            assertThrows(ValidationException.class, () -> this.service.getCategoryPost("java", language, 1), language);
+            assertThrows(ValidationException.class, () -> this.service.search("Content", 0, language, 1), language);
+        }
+    }
+
     @Test
     void testSaveStoresPublishedPostWithAuthorCategoryAndTags() throws Exception {
         long existingTag = this.tags.insert("java");

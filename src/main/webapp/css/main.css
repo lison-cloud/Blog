@@ -766,6 +766,43 @@ main:focus {
     color: var(--muted);
 }
 
+/* the language filter above a list of posts (S9): "Language of the posts: All English Русский", the
+   chosen one bold and underlined by a bar; each link a target of at least 24 px */
+.language-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 0 0 12px;
+    font-family: var(--ui-font);
+}
+
+.language-filter-label {
+    color: var(--muted);
+}
+
+.language-filter-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.language-filter-link {
+    display: inline-block;
+    padding: 2px 0;
+    border-bottom: 3px solid transparent;
+}
+
+.language-filter-link[aria-current] {
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+    border-bottom-color: var(--link);
+}
+
 /* ---------- buttons ---------- */
 
 .button {

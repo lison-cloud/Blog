@@ -62,14 +62,19 @@ class AnonymousReadingTest {
     @Test
     void testAReadingPageOpensNoSession() throws Exception {
         NavigationMenu menu = new NavigationMenu(this.blog.categoryService);
+        // also a list filtered by the posts' language (S9), which is a query parameter, not a session's
+        for (String filter : new String[] { null, "ru" })
         for (Map.Entry<Action, String[]> page : readingPages().entrySet()) {
             FakeHttpServletRequest request = FakeHttpServletRequest.get();
             String[] params = page.getValue();
             for (int i = 0; i < params.length; i += 2) {
                 request.param(params[i], params[i + 1]);
             }
+            if (filter != null) {
+                request.param(Action.LANGUAGE_FILTER, filter);
+            }
             FakeHttpServletResponse response = new FakeHttpServletResponse();
-            String name = page.getKey().getClass().getSimpleName();
+            String name = page.getKey().getClass().getSimpleName() + (filter == null ? "" : " lang=" + filter);
 
             // what the controller does, in its order, and what base.jspf reads
             menu.addTo(request.proxy());

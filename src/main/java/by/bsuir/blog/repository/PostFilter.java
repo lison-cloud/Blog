@@ -16,6 +16,7 @@ public final class PostFilter {
     private String categorySlug;
     private String tagTitle;
     private String text;
+    private String language;
     private long relatedTo;
     private boolean pinnedFirst;
     private Timestamp publishedFrom;
@@ -33,6 +34,7 @@ public final class PostFilter {
         copy.categorySlug = this.categorySlug;
         copy.tagTitle = this.tagTitle;
         copy.text = this.text;
+        copy.language = this.language;
         copy.relatedTo = this.relatedTo;
         copy.pinnedFirst = this.pinnedFirst;
         copy.publishedFrom = this.publishedFrom;
@@ -93,6 +95,13 @@ public final class PostFilter {
     public PostFilter withText(String text) {
         PostFilter filter = copy();
         filter.text = text;
+        return filter;
+    }
+
+    /** Only the posts written in this language ({@code en} or {@code ru}, S9); null for any language */
+    public PostFilter withLanguage(String language) {
+        PostFilter filter = copy();
+        filter.language = language;
         return filter;
     }
 
@@ -157,6 +166,11 @@ public final class PostFilter {
     /** Null for any text */
     public String getText() {
         return text;
+    }
+
+    /** Null for any language */
+    public String getLanguage() {
+        return language;
     }
 
     /** The first publication date of the posts; null for any */

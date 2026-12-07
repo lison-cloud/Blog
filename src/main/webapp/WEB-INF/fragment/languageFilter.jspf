@@ -1,0 +1,14 @@
+<%-- The language filter of a post list (S9): links to the same list with the posts in every
+     language, in English only or in Russian only (blog:languageFilterUrl keeps the list's other
+     parameters, a search's text, and starts at its first page), the current one marked. Request
+     attribute languageFilter: en, ru or nothing (PostList.show). The languages are named in their
+     own language, and marked so where it is not the page's. The sidebar's counts do not follow the
+     filter: they are those of the whole blog. --%>
+<nav class="language-filter" aria-labelledby="language-filter-label">
+    <span id="language-filter-label" class="language-filter-label"><fmt:message key="blog.postlang.filter" /></span>
+    <ul class="language-filter-list">
+        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "")}' />" class="language-filter-link" ${empty languageFilter ? 'aria-current="page"' : ''}><fmt:message key="blog.postlang.all" /></a></li>
+        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "en")}' />" class="language-filter-link"${blog:langAttribute('en', pageLang)} ${languageFilter == 'en' ? 'aria-current="page"' : ''}><fmt:message key="blog.postlang.en" /></a></li>
+        <li><a href="<c:out value='${blog:languageFilterUrl(pageContext.request, "ru")}' />" class="language-filter-link"${blog:langAttribute('ru', pageLang)} ${languageFilter == 'ru' ? 'aria-current="page"' : ''}><fmt:message key="blog.postlang.ru" /></a></li>
+    </ul>
+</nav>
