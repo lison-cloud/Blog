@@ -112,14 +112,22 @@ final class ActionFixture {
         return this.posts.insert(post);
     }
 
-    /** A stored comment by this user on the post */
+    /** A stored approved comment by this user on the post */
     PostCommentEntity comment(PostEntity post, SessionUser author, String text) {
         PostCommentEntity comment = new PostCommentEntity();
         comment.setPostId(post.getId());
         comment.setUserId(author.getId());
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
+        comment.setApproved(true);
         return this.comments.insert(comment);
+    }
+
+    /** A stored comment by this user on the post that waits for an admin's approval */
+    PostCommentEntity waitingComment(PostEntity post, SessionUser author, String text) {
+        PostCommentEntity comment = comment(post, author, text);
+        comment.setApproved(false);
+        return comment;
     }
 
     /** A user service that knows the fixture's users (id and login) and answers nothing but {@code getByLogin} */

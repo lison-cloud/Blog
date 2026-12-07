@@ -1,6 +1,6 @@
 <%-- The "Comments" tab of a user page. Request attributes: user, and posts: the posts the user
      commented on (drafts only for a viewer who may open them), each once, with only that user's
-     comments in post.comments. --%>
+     comments in post.comments (those waiting for approval only for the user and admins, marked). --%>
 <fmt:message key="blog.comments" var="tabName" />
 <fmt:message key="blog.usertab" var="userTitle"><fmt:param value="${user.login}" /><fmt:param value="${tabName}" /></fmt:message>
 <template:base htmlTitle="${userTitle}">
@@ -30,6 +30,10 @@
                                 <span class="meta-info-time">
                                     <a href="<c:out value='${postUrl}' />#comment-<c:out value='${comment.id}' />"><format:date value="${comment.publishedAt}" /></a>
                                 </span>
+                                <%-- listed only for its author and admins until an admin approves it --%>
+                                <c:if test="${not comment.approved}">
+                                    <span class="post-draft comment-waiting"><fmt:message key="blog.comment.waiting" /></span>
+                                </c:if>
                                 <c:if test="${not empty comment.updatedAt}">
                                     <span class="comment-edited"><fmt:message key="blog.edited" />${' '}<format:date value="${comment.updatedAt}" /></span>
                                 </c:if>

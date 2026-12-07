@@ -16,6 +16,11 @@ public class PostCommentEntity
     private long userId;
 
     private long postId;
+    /**
+     * Whether others see it: false while it waits for an admin's approval ({@code pc_approved},
+     * decision 11)
+     */
+    private boolean approved;
 
     public PostCommentEntity() {
     }
@@ -66,6 +71,14 @@ public class PostCommentEntity
 
     public void setPostId(long postId) {
         this.postId = postId;
+    }
+
+    public boolean isApproved() {
+        return approved;
+    }
+
+    public void setApproved(boolean approved) {
+        this.approved = approved;
     }
 
 }

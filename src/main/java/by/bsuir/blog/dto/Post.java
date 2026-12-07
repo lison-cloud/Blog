@@ -30,7 +30,7 @@ public class Post
 
     private List<PostComment> comments;
 
-    /** How many comments the post has; set on the posts of a list page, whose comments are not read */
+    /** How many approved comments the post has; set on the posts of a list page, whose comments are not read */
     private long commentCount;
     /** Minutes to read it (service.util.ReadingTime), at least 1 */
     private int readingMinutes = 1;

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostCommentRow;
+import by.bsuir.blog.entities.QueuedCommentRow;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.exception.RepositoryException;
@@ -52,12 +53,22 @@ class PostCommentRepositoryImplIT {
         return comments.stream().map(PostCommentEntity::getText).collect(Collectors.toList());
     }
 
+    /** An approved comment to add */
     private static PostCommentEntity comment(long postId, long userId, String text) {
         PostCommentEntity comment = new PostCommentEntity();
         comment.setPostId(postId);
         comment.setUserId(userId);
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-11-20 10:00:00"));
+        comment.setApproved(true);
+        return comment;
+    }
+
+    /** A comment to add that waits for an admin's approval */
+    private static PostCommentEntity waiting(long postId, long userId, String text, String publishedAt) {
+        PostCommentEntity comment = comment(postId, userId, text);
+        comment.setApproved(false);
+        comment.setPublishedAt(Timestamp.valueOf(publishedAt));
         return comment;
     }
 
@@ -189,6 +200,81 @@ class PostCommentRepositoryImplIT {
         assertEquals(Long.valueOf(1), byPost.get(1L));
         assertEquals(Long.valueOf(3), byPost.get(3L));
         assertEquals(Long.valueOf(1), byPost.get(4L));
+    }
+
+    @Test
+    void testCountByPostIdsLeavesOutWaitingComments() throws Exception {
+        this.comments.add(waiting(3, ALEXEY, "waiting on 3", "2026-11-21 10:00:00"));
+        this.comments.add(waiting(2, ALEXEY, "waiting on 2", "2026-11-21 10:00:00"));
+
+        Map<Long, Long> byPost = this.comments.countByPostIds(Arrays.asList(1L, 2L, 3L, 4L)).stream()
+                .collect(Collectors.toMap(CommentCountRow::getPostId, CommentCountRow::getTotal));
+
+        assertEquals(Long.valueOf(1), byPost.get(3L));
+        assertFalse(byPost.containsKey(2L), "only a waiting comment: no row");
+        // the finders still read them, for their author and admins
+        assertEquals(Arrays.asList("Thanks, the dual-boot part was exactly what I needed.", "waiting on 3"),
+                texts(this.comments.getByPostId(3)));
+        assertFalse(this.comments.getByPostId(3).get(1).isApproved());
+    }
+
+    @Test
+    void testTheSeededCommentsAreApproved() throws Exception {
+        for (PostCommentEntity comment : this.comments.getAll()) {
+            assertTrue(comment.isApproved(), comment.getText());
+        }
+        assertEquals(0, this.comments.countWaiting());
+    }
+
+    @Test
+    void testHasApprovedTellsAKnownMemberInOneStatement() throws Exception {
+        this.comments.add(waiting(1, ALEXEY, "waiting", "2026-11-21 10:00:00"));
+        this.db.statements();
+
+        assertTrue(this.comments.hasApproved(ANDREY));
+        assertEquals(1, this.db.statements());
+        assertTrue(this.comments.hasApproved(WRITER));
+        assertFalse(this.comments.hasApproved(ALEXEY), "only a waiting comment");
+        assertFalse(this.comments.hasApproved(1), "no comment");
+    }
+
+    @Test
+    void testTheQueueListsWaitingCommentsOldestFirstWithTheirPostInOneStatement() throws Exception {
+        this.comments.add(waiting(3, ALEXEY, "newer", "2026-11-22 10:00:00"));
+        this.comments.add(waiting(1, ALEXEY, "older", "2026-11-21 10:00:00"));
+        this.comments.add(waiting(4, ANDREY, "same second", "2026-11-22 10:00:00"));
+        this.db.statements();
+
+        List<QueuedCommentRow> page = this.comments.getWaitingPage(0, 10);
+
+        assertEquals(1, this.db.statements());
+        assertEquals(Arrays.asList("older", "newer", "same second"), texts(page));
+        assertEquals("alexey", page.get(0).getUserLogin());
+        assertEquals("Расширенный материал по Java 8", page.get(0).getPostTitle());
+        assertEquals("228603", page.get(0).getPostSlug());
+        assertFalse(page.get(0).isApproved());
+        assertEquals(Arrays.asList("newer"), texts(this.comments.getWaitingPage(1, 1)));
+        assertEquals(3, this.comments.countWaiting());
+    }
+
+    @Test
+    void testApprovingAndEditingWriteOnlyTheirColumns() throws Exception {
+        long id = this.comments.add(waiting(1, ALEXEY, "first text", "2026-11-21 10:00:00"));
+
+        // the author edits it while an admin approves the copy read before: neither undoes the other
+        PostCommentEntity readByTheAdmin = this.comments.find(id).get();
+        PostCommentEntity readByTheAuthor = this.comments.find(id).get();
+        readByTheAuthor.setText("edited text");
+        readByTheAuthor.setUpdatedAt(Timestamp.valueOf("2026-11-21 11:00:00"));
+        this.comments.updateText(readByTheAuthor);
+        readByTheAdmin.setApproved(true);
+        this.comments.updateApproved(readByTheAdmin);
+
+        PostCommentEntity stored = this.comments.find(id).get();
+        assertTrue(stored.isApproved());
+        assertEquals("edited text", stored.getText());
+        assertEquals(Timestamp.valueOf("2026-11-21 11:00:00"), stored.getUpdatedAt());
+        assertTrue(this.comments.hasApproved(ALEXEY));
     }
 
     @Test

@@ -16,6 +16,14 @@ public class PostComment
     /** The post it is on */
     private long postId;
     private String userLogin;
+    /**
+     * Whether everyone sees it; a waiting comment (false) is shown only to its author and to admins
+     * ({@code security.CommentVisibility})
+     */
+    private boolean approved;
+    /** The title and slug of its post: set only for the admin's queue, null elsewhere */
+    private String postTitle;
+    private String postSlug;
 
     public PostComment() {
 
@@ -77,10 +85,34 @@ public class PostComment
         this.userLogin = login;
     }
 
+    public boolean isApproved() {
+        return approved;
+    }
+
+    public void setApproved(boolean approved) {
+        this.approved = approved;
+    }
+
+    public String getPostTitle() {
+        return postTitle;
+    }
+
+    public void setPostTitle(String postTitle) {
+        this.postTitle = postTitle;
+    }
+
+    public String getPostSlug() {
+        return postSlug;
+    }
+
+    public void setPostSlug(String postSlug) {
+        this.postSlug = postSlug;
+    }
+
     @Override
     public String toString() {
         return "PostComment [id=" + id + ", stamp=" + publishedAt + ", text=" + text + ", userId=" + userId + ", userLogin=" + userLogin
-                + "]";
+                + ", approved=" + approved + "]";
     }
 
 }

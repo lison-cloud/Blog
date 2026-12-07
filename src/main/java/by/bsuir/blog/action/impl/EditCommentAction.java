@@ -10,6 +10,7 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.security.CommentVisibility;
 import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostCommentService;
@@ -57,7 +58,8 @@ public class EditCommentAction
         }
         try {
             Optional<PostComment> comment = postCommentService.getById(commentId);
-            if (!comment.isPresent()) {
+            // someone else's waiting comment is 404, as on the post, so that it is not revealed
+            if (!comment.isPresent() || !CommentVisibility.isVisible(comment.get(), Optional.of(user))) {
                 return Optional.of(Action.notFound(response));
             }
             Optional<Post> post = postService.getById(comment.get().getPostId());

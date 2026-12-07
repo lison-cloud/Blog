@@ -242,6 +242,7 @@ class PostServiceImplIT {
                 comment.setUserId(6); // Andrey2008
                 comment.setText("comment " + c + " on " + i);
                 comment.setPublishedAt(Timestamp.valueOf("2026-11-2" + c + " 10:00:00"));
+                comment.setApproved(true);
                 this.comments.add(comment);
             }
         }
@@ -312,6 +313,7 @@ class PostServiceImplIT {
         comment.setUserId(6);
         comment.setText("on the draft");
         comment.setPublishedAt(Timestamp.valueOf("2026-01-01 00:00:00"));
+        comment.setApproved(true);
         this.comments.add(comment);
         PostService service = service();
         this.db.statements();
@@ -325,6 +327,40 @@ class PostServiceImplIT {
         assertEquals(2, service.getAuthorCounts(6, 0, false).getComments(), "not the one on the draft");
         assertEquals(3, service.getAuthorCounts(6, 2, false).getComments(), "the draft's author sees it");
         assertEquals(3, service.getAuthorCounts(6, 1, true).getComments(), "and an admin");
+    }
+
+    /**
+     * Decision 11 on MySQL: comments waiting for approval are counted on no card and only for their
+     * author and admins on the author page, and the pages keep their statements (the condition is in
+     * the same queries)
+     */
+    @Test
+    void testWaitingCommentsAreLeftOutOfThePublicCountsWithoutAnotherStatement() throws Exception {
+        // Andrey2008 (6) has the seeded approved comment on post 1; alexey (3) none yet
+        for (long userId : new long[] { 3, 3, 6 }) {
+            PostCommentEntity comment = new PostCommentEntity();
+            comment.setPostId(1);
+            comment.setUserId(userId);
+            comment.setText("waiting by " + userId);
+            comment.setPublishedAt(Timestamp.valueOf("2026-11-25 10:00:00"));
+            comment.setApproved(false);
+            this.comments.add(comment);
+        }
+        PostService service = service();
+        this.db.statements();
+
+        Post card = service.getPublishedUserPost("writer", 1).get().getItems().stream()
+                .filter(p -> p.getId() == 1).findFirst().get();
+        assertEquals(4, this.db.statements(), "the four statements of a list page");
+        assertEquals(1, card.getCommentCount(), "the seeded approved comment only");
+
+        assertEquals(0, service.getAuthorCounts(3, 0, false).getComments());
+        assertEquals(1, this.db.statements());
+        assertEquals(0, service.getAuthorCounts(3, 6, false).getComments(), "another member");
+        assertEquals(2, service.getAuthorCounts(3, 3, false).getComments(), "their author");
+        assertEquals(2, service.getAuthorCounts(3, 1, true).getComments(), "an admin");
+        assertEquals(2, service.getAuthorCounts(6, 0, false).getComments());
+        assertEquals(3, service.getAuthorCounts(6, 6, false).getComments());
     }
 
     @Test

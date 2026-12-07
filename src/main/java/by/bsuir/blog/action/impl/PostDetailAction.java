@@ -9,6 +9,7 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.security.CommentVisibility;
 import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostService;
@@ -19,7 +20,8 @@ import by.bsuir.blog.view.SidebarContent;
 
 /**
  * Shows a post with its comments and the posts related to it (same category or a shared tag). A post
- * that does not exist, and a draft the user may not see ({@link PostVisibility}), is 404.
+ * that does not exist, and a draft the user may not see ({@link PostVisibility}), is 404. Comments
+ * waiting for approval are shown only to their author and admins ({@link CommentVisibility}).
  */
 public class PostDetailAction
         implements Action {
@@ -50,10 +52,12 @@ public class PostDetailAction
         }
 
         // a draft is 404 for everyone but its author and admins, like a post that does not exist
-        if (!post.isPresent() || !PostVisibility.isVisible(post.get(), SessionUser.of(request)))
+        Optional<SessionUser> viewer = SessionUser.of(request);
+        if (!post.isPresent() || !PostVisibility.isVisible(post.get(), viewer))
             return Action.notFound(response);
 
-        request.setAttribute("post", post.get());
+        // comments waiting for approval only for their author and admins
+        request.setAttribute("post", CommentVisibility.keepVisible(post.get(), viewer));
         // after pinning or unpinning (PinPostAction)
         Notice.take(request);
         try {

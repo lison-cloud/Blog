@@ -158,8 +158,8 @@ public class PostRepositoryImpl
         }
 
         @Override
-        public AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts)
-                        throws PostRepositoryException {
+        public AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts,
+                        boolean waitingComments) throws PostRepositoryException {
                 List<Object> values = new ArrayList<>();
                 values.add(userId);
                 String postCondition = visibility(posts, values);
@@ -171,6 +171,7 @@ public class PostRepositoryImpl
                                         "SELECT (SELECT COUNT(*) FROM post WHERE p_u_id = ?"
                                                         + (postCondition.isEmpty() ? "" : " AND " + postCondition) + ") AS posts,"
                                                         + " (SELECT COUNT(*) FROM post_comment JOIN post ON p_id = pc_p_id WHERE pc_u_id = ?"
+                                                        + (waitingComments ? "" : " AND pc_approved = 1")
                                                         + (commentCondition.isEmpty() ? "" : " AND " + commentCondition)
                                                         + ") AS comments;",
                                         values, this.authorTable).getSingleResult();

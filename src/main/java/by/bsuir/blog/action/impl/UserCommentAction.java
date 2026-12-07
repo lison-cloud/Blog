@@ -12,6 +12,7 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.CommentVisibility;
 import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostService;
@@ -47,10 +48,14 @@ public class UserCommentAction
             user = this.userService.getByLogin(userLogin);
             if (!user.isPresent())
                 return Action.notFound(response);
-            // drafts only for the viewers who may open them; the others would get 404 from the link
+            // drafts only for the viewers who may open them; the others would get 404 from the link.
+            // Comments waiting for approval only for their author and admins, and a post only with a
+            // comment the viewer may see.
             Optional<SessionUser> viewer = SessionUser.of(request);
             posts = this.postService.getWithUserComment(user.get().getId()).stream()
                     .filter(post -> PostVisibility.isVisible(post, viewer))
+                    .map(post -> CommentVisibility.keepVisible(post, viewer))
+                    .filter(post -> !post.getComments().isEmpty())
                     .collect(Collectors.toList());
         } catch (ValidationException e) {
             return Action.notFound(response);

@@ -1,5 +1,6 @@
-<%-- A post with its related posts and its comments (PostDetailAction). Request attributes: post,
-     relatedPosts; comment_failure, failure_message and commentText after a refused comment. The
+<%-- A post with its related posts and its comments (PostDetailAction). Request attributes: post (its
+     comments those the viewer may see: one waiting for approval only for its author and admins,
+     marked), relatedPosts; comment_failure, failure_message and commentText after a refused comment. The
      post's title is the page's <h1>. The head describes it as an article (fragment/meta.jspf): its
      excerpt, its one address, its dates and its category. --%>
 <c:set var="postAddress" value="${blog:absoluteUrl(pageContext.request, blog:postPath(post.slug))}" />
@@ -156,6 +157,10 @@
                             <div class="meta-info">
                                 <a href="<c:url value='${blog:authorPath(comment.userLogin)}' />" class="user-login-link"><c:out value="${comment.userLogin}" /></a>
                                 <span class="meta-info-time"><format:date value="${comment.publishedAt}" /></span>
+                                <%-- shown only to its author and admins until an admin approves it (decision 11) --%>
+                                <c:if test="${not comment.approved}">
+                                    <span class="post-draft comment-waiting"><fmt:message key="blog.comment.waiting" /></span>
+                                </c:if>
                                 <%-- changed by its author since (UpdateCommentAction) --%>
                                 <c:if test="${not empty comment.updatedAt}">
                                     <span class="comment-edited"><fmt:message key="blog.edited" />${' '}<format:date value="${comment.updatedAt}" /></span>

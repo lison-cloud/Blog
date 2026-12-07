@@ -112,7 +112,16 @@ CREATE TABLE post_comment (
     pc_publishedAt DATETIME NOT NULL,
     -- when its author last edited its text; NULL for a comment never edited
     pc_updatedAt DATETIME NULL DEFAULT NULL,
-    INDEX (pc_u_id),
+    -- whether others see it (decision 11, moderation of new members): 0 while it waits for an
+    -- admin's approval, which only a comment by a member (role user) without an approved comment
+    -- does; writers' and admins' comments, and the later ones of a member an admin has approved
+    -- once, are stored approved. A waiting comment is shown only to its author and to admins and
+    -- counted nowhere public. Editing an approved comment keeps it approved.
+    pc_approved BOOLEAN NOT NULL DEFAULT 0,
+    -- the author's comments, and whether one is approved (PostCommentRepository.hasApproved)
+    INDEX (pc_u_id, pc_approved),
+    -- the admin's queue, oldest first
+    INDEX (pc_approved, pc_publishedAt),
     FOREIGN KEY (pc_p_id) REFERENCES post (p_id) 
     ON DELETE NO ACTION
     ON UPDATE NO ACTION,
@@ -217,13 +226,14 @@ UPDATE post SET p_wordCount = 42 WHERE p_id = 2;
 UPDATE post SET p_wordCount = 76 WHERE p_id = 3;
 UPDATE post SET p_wordCount = 71 WHERE p_id = 4;
 
--- comment table: user 6 is Andrey2008, user 2 is writer
-INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
-VALUES (1, 6, 'Cool', '2014-08-4 22:00:00');
-INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
-VALUES (3, 6, 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00');
-INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
-VALUES (4, 2, 'Отличная статья, спасибо!', '2022-01-03 18:40:00');
+-- comment table: user 6 is Andrey2008, user 2 is writer. Every seeded comment is approved, so
+-- Andrey2008's next comments appear at once; a member who signs up waits for an admin's approval.
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt, pc_approved)
+VALUES (1, 6, 'Cool', '2014-08-4 22:00:00', 1);
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt, pc_approved)
+VALUES (3, 6, 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00', 1);
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt, pc_approved)
+VALUES (4, 2, 'Отличная статья, спасибо!', '2022-01-03 18:40:00', 1);
 
 -- tag table 
 

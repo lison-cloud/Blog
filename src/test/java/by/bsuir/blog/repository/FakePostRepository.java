@@ -60,6 +60,7 @@ public final class FakePostRepository
         tags.usedBy(this);
         users.usedBy(this, comments);
         comments.usedBy(users);
+        comments.postsAre(this);
         categories.usedBy(this);
     }
 
@@ -191,15 +192,19 @@ public final class FakePostRepository
     /** Counts the calls of {@link #countByAuthor} */
     public int authorQueries;
 
-    /** As the two COUNT subqueries: the user's posts, and their comments on posts, that pass the filters' visibility */
+    /**
+     * As the two COUNT subqueries: the user's posts, and their comments on posts, that pass the
+     * filters' visibility; waiting comments only if asked
+     */
     @Override
-    public AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts)
-            throws PostRepositoryException {
+    public AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts,
+            boolean waitingComments) throws PostRepositoryException {
         this.authorQueries++;
         long postCount = visible(posts).stream().filter(p -> p.getUserId() == userId).count();
         List<Long> open = visible(commentedPosts).stream().map(PostEntity::getId).collect(Collectors.toList());
         long commentCount = this.comments.rows().stream()
-                .filter(c -> c.getUserId() == userId && open.contains(c.getPostId())).count();
+                .filter(c -> c.getUserId() == userId && open.contains(c.getPostId()))
+                .filter(c -> waitingComments || c.isApproved()).count();
         return new AuthorCounts(postCount, commentCount);
     }
 

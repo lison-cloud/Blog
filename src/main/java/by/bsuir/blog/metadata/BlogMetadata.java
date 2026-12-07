@@ -22,6 +22,7 @@ import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
+import by.bsuir.blog.entities.QueuedCommentRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
@@ -47,6 +48,9 @@ public class BlogMetadata
     public static final String UR_ROLE = "ur_role";
     public static final String P_TITLE = "p_title";
     public static final String P_PINNED = "p_pinned";
+    public static final String PC_TEXT = "pc_text";
+    public static final String PC_UPDATED_AT = "pc_updatedAt";
+    public static final String PC_APPROVED = "pc_approved";
     public static final String C_TITLE_EN = "c_title_en";
     public static final String C_TITLE_RU = "c_title_ru";
     public static final String C_SLUG = "c_slug";
@@ -67,6 +71,7 @@ public class BlogMetadata
         // projections: rows of joins and counts, which no table of the schema holds
         this.metadata.put(PostRow.class, postRow(post));
         this.metadata.put(PostCommentRow.class, postCommentRow(postComment));
+        this.metadata.put(QueuedCommentRow.class, queuedCommentRow(postComment));
         this.metadata.put(PostTagRow.class, postTagRow());
         this.metadata.put(CommentCountRow.class, commentCountRow());
         this.metadata.put(CountRow.class, countRow());
@@ -139,13 +144,14 @@ public class BlogMetadata
     private static Table postComment() {
         return TableBuilder.of("post_comment", PostCommentEntity::new)
                 .id("pc_id", PostCommentEntity::getId, PostCommentEntity::setId, Long.class)
-                .column("pc_text", PostCommentEntity::getText, PostCommentEntity::setText, String.class)
+                .column(PC_TEXT, PostCommentEntity::getText, PostCommentEntity::setText, String.class)
                 .column("pc_publishedAt", PostCommentEntity::getPublishedAt, PostCommentEntity::setPublishedAt,
                         Timestamp.class)
-                .nullable("pc_updatedAt", PostCommentEntity::getUpdatedAt, PostCommentEntity::setUpdatedAt,
+                .nullable(PC_UPDATED_AT, PostCommentEntity::getUpdatedAt, PostCommentEntity::setUpdatedAt,
                         Timestamp.class)
                 .column("pc_u_id", PostCommentEntity::getUserId, PostCommentEntity::setUserId, Long.class)
                 .column("pc_p_id", PostCommentEntity::getPostId, PostCommentEntity::setPostId, Long.class)
+                .column(PC_APPROVED, PostCommentEntity::isApproved, PostCommentEntity::setApproved, Boolean.class)
                 .build();
     }
 
@@ -184,6 +190,16 @@ public class BlogMetadata
         return TableBuilder.of("comment row", PostCommentRow::new)
                 .columnsOf(postComment)
                 .column(U_LOGIN, PostCommentRow::getUserLogin, PostCommentRow::setUserLogin, String.class)
+                .build();
+    }
+
+    /** A comment of the admin's queue: as {@link #postCommentRow}, then its post's title and slug */
+    private static Table queuedCommentRow(Table postComment) {
+        return TableBuilder.of("queued comment row", QueuedCommentRow::new)
+                .columnsOf(postComment)
+                .column(U_LOGIN, QueuedCommentRow::getUserLogin, QueuedCommentRow::setUserLogin, String.class)
+                .column(P_TITLE, QueuedCommentRow::getPostTitle, QueuedCommentRow::setPostTitle, String.class)
+                .column("p_slug", QueuedCommentRow::getPostSlug, QueuedCommentRow::setPostSlug, String.class)
                 .build();
     }
 

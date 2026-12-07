@@ -74,8 +74,8 @@ public interface PostService {
 
     /**
      * The posts the user commented on, each once and newest first, with the title, slug, author,
-     * published flag and that user's comments on it; drafts included, which the
-     * caller filters with {@code PostVisibility}
+     * published flag and that user's comments on it; drafts and comments waiting for approval
+     * included, which the caller filters with {@code PostVisibility} and {@code CommentVisibility}
      */
     List<Post> getWithUserComment(long userId) throws ValidationException, PostServiceException;
 
@@ -95,7 +95,8 @@ public interface PostService {
      * author's posts as their "Posts" tab lists them (all of them for the author, the ones the public
      * sees for everyone else), and their comments on the posts the viewer may open (those the public
      * sees and the viewer's own; every post for an admin), as the "Comments" tab lists them. Drafts and
-     * scheduled posts are therefore never counted for another reader.
+     * scheduled posts are therefore never counted for another reader, and comments waiting for
+     * approval only for the author and admins.
      *
      * @param viewerId
      *            the id of the logged-in user, 0 for an anonymous reader

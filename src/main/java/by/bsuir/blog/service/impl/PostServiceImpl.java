@@ -149,6 +149,7 @@ public class PostServiceImpl
         comment.setPostId(entity.getPostId());
         comment.setUserId(entity.getUserId());
         comment.setUserLogin(entity.getUserLogin());
+        comment.setApproved(entity.isApproved());
         return comment;
     }
 
@@ -160,7 +161,8 @@ public class PostServiceImpl
         PostFilter posts = authorId == viewerId ? PostFilter.any() : PostFilter.published(now);
         PostFilter commented = viewerIsAdmin ? PostFilter.any() : PostFilter.published(now).withOwner(viewerId);
         try {
-            return this.postRepository.countByAuthor(authorId, posts, commented);
+            // waiting comments only for their author and admins, as the Comments tab shows them
+            return this.postRepository.countByAuthor(authorId, posts, commented, viewerIsAdmin || authorId == viewerId);
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }

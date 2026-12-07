@@ -58,8 +58,12 @@ public interface PostRepository
      * on posts that pass {@code commentedPosts}, in one query. Only the filters' visibility is read
      * ({@link PostFilter#published}, {@link PostFilter#withOwner} or {@link PostFilter#any}); their other
      * conditions are ignored.
+     *
+     * @param waitingComments
+     *            whether comments that wait for approval are counted too (for their author and admins);
+     *            if not, only approved ones
      */
-    AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts)
+    AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts, boolean waitingComments)
             throws PostRepositoryException;
 
     /**

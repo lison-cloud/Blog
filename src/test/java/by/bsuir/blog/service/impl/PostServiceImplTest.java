@@ -106,7 +106,15 @@ class PostServiceImplTest {
         comment.setUserId(author.getId());
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
+        comment.setApproved(true);
         return this.comments.insert(comment);
+    }
+
+    /** A stored comment that waits for an admin's approval */
+    private PostCommentEntity waitingComment(PostEntity post, UserEntity author, String text) {
+        PostCommentEntity comment = comment(post, author, text);
+        comment.setApproved(false);
+        return comment;
     }
 
     /** The posts of a page that must exist */
@@ -1176,6 +1184,26 @@ class PostServiceImplTest {
                 "anna also sees his comments on her draft and her scheduled post");
         assertEquals(2, this.service.getAuthorCounts(this.boris.getId(), this.boris.getId(), false).getComments());
         assertEquals(4, this.service.getAuthorCounts(this.boris.getId(), 99, true).getComments());
+    }
+
+    /**
+     * Decision 11: a comment waiting for approval is counted for its author and admins only, on the
+     * author page as on the Comments tab; cards count approved comments only
+     */
+    @Test
+    void testWaitingCommentsAreCountedOnlyForTheirAuthorAndAdmins() throws Exception {
+        seedAuthor();
+        PostEntity visible = this.posts.rows().stream().filter(p -> "visible".equals(p.getSlug())).findFirst().get();
+        waitingComment(visible, this.boris, "waiting");
+
+        assertEquals(1, this.service.getAuthorCounts(this.boris.getId(), 0, false).getComments());
+        assertEquals(1, this.service.getAuthorCounts(this.boris.getId(), 77, false).getComments(), "another member");
+        assertEquals(3, this.service.getAuthorCounts(this.boris.getId(), this.boris.getId(), false).getComments());
+        assertEquals(5, this.service.getAuthorCounts(this.boris.getId(), 99, true).getComments());
+
+        Post card = this.service.getLatestPost(1).get().getItems().stream().filter(p -> p.getId() == visible.getId())
+                .findFirst().get();
+        assertEquals(1, card.getCommentCount(), "the waiting comment is not counted on the card");
     }
 
     @Test

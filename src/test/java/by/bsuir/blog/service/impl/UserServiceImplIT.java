@@ -164,7 +164,8 @@ class UserServiceImplIT {
         PostComment late = new PostComment();
         late.setUserId(before.getId());
         late.setText("sent while the login changed");
-        comments.save(late, 2);
+        // Andrey2008 (role user) has approved comments, so this one is approved too
+        assertFalse(comments.save(late, 2, false));
 
         PostComment stored = comments.getPostComment(2).get(0);
         assertEquals("Andrey", stored.getUserLogin());

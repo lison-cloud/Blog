@@ -36,6 +36,7 @@ import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
+import by.bsuir.blog.entities.QueuedCommentRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.mapper.Field;
 import by.bsuir.blog.mapper.Table;
@@ -53,6 +54,7 @@ class BlogMetadataTest {
             PostCommentEntity.class, UserRole.class, UserInfo.class, Tag.class, Category.class);
 
     private static final List<Class<?>> PROJECTION_CLASSES = Arrays.asList(PostRow.class, PostTagRow.class,
+            QueuedCommentRow.class,
             CountRow.class, AccountRow.class, TagCount.class, UserSummary.class, AuthorCounts.class);
 
     /** Result columns of the projections that are computed in the query, not read from a table */
