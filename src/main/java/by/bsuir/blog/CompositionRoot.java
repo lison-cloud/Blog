@@ -48,6 +48,7 @@ import by.bsuir.blog.action.impl.SendCommentAction;
 import by.bsuir.blog.action.impl.SendPostAction;
 import by.bsuir.blog.action.impl.SettingsAction;
 import by.bsuir.blog.action.impl.SignUpAction;
+import by.bsuir.blog.action.impl.SitemapAction;
 import by.bsuir.blog.action.impl.TagIndexAction;
 import by.bsuir.blog.action.impl.UpdateAccountAction;
 import by.bsuir.blog.action.impl.UpdateCommentAction;
@@ -169,6 +170,7 @@ public final class CompositionRoot {
         register(actions, "archive", get(ANYONE), new ArchiveAction(postService, sidebar));
         register(actions, "tags", get(ANYONE), new TagIndexAction(postService, sidebar));
         register(actions, "rss", get(ANYONE), new RssAction(postService));
+        register(actions, "sitemap", get(ANYONE), new SitemapAction(postService));
         register(actions, "about", get(ANYONE), new AboutAction(AboutText.fromClassPath(), sidebar));
         register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService, postService));
         register(actions, "userpost", get(ANYONE), new UserPostAction(postService, userService));

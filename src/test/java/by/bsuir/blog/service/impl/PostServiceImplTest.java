@@ -24,6 +24,8 @@ import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.dto.Sitemap;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
@@ -1060,6 +1062,40 @@ class PostServiceImplTest {
         assertEquals("tagj", sidebar.getTags().get(9).getTitle());
         assertEquals(1, this.categories.countQueries);
         assertEquals(1, this.posts.monthQueries);
+    }
+
+    @Test
+    void testTheSitemapListsOnlyWhatThePublicSeesInFourQueries() throws Exception {
+        seedScheduled();
+        // an edit after publication makes the post the most recently changed
+        PostEntity middle = this.posts.getBySlug("middle").get();
+        middle.setUpdatedAt(Timestamp.from(Instant.parse("2026-04-01T08:00:00Z")));
+
+        Sitemap sitemap = this.service.getSitemap();
+
+        assertEquals(Arrays.asList("middle", "newest", "old"),
+                sitemap.getPosts().stream().map(SitemapPost::getSlug).collect(Collectors.toList()));
+        assertEquals(Timestamp.from(Instant.parse("2026-04-01T08:00:00Z")), sitemap.getPosts().get(0).getLastModified());
+        assertEquals(Arrays.asList("java", "life"),
+                sitemap.getCategories().stream().map(Category::getSlug).collect(Collectors.toList()));
+        assertEquals(Arrays.asList("java", "jdbc"),
+                sitemap.getTags().stream().map(TagCount::getTitle).collect(Collectors.toList()));
+        assertEquals(3, sitemap.getMonths().size());
+        assertEquals(1, this.posts.sitemapQueries);
+        assertEquals(1, this.posts.monthQueries);
+        assertEquals(1, this.categories.countQueries);
+
+        // at its date the scheduled post is listed
+        assertTrue(serviceAt("2026-07-01T09:00:00Z").getSitemap().getPosts().stream()
+                .anyMatch(post -> "later".equals(post.getSlug())));
+    }
+
+    @Test
+    void testAnUpdateBeforePublicationDoesNotDateThePost() throws Exception {
+        PostEntity post = post("early-edit", this.anna, this.java, "2026-01-01 10:00:00", "2026-02-01 10:00:00");
+        post.setUpdatedAt(Timestamp.valueOf("2026-01-15 10:00:00"));
+
+        assertEquals(Timestamp.valueOf("2026-02-01 10:00:00"), this.service.getSitemap().getPosts().get(0).getLastModified());
     }
 
     @Test

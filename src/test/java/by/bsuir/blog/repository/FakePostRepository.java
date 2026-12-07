@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.MonthCount;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -157,6 +158,24 @@ public final class FakePostRepository
             months.add(count);
         });
         return months;
+    }
+
+    /** Counts the calls of {@link #getSitemapPosts} */
+    public int sitemapQueries;
+
+    /** As the query: the visible posts, the later of their publication and update first, at most limit */
+    @Override
+    public List<SitemapPost> getSitemapPosts(Timestamp liveAt, int limit) throws PostRepositoryException {
+        this.sitemapQueries++;
+        List<SitemapPost> posts = new ArrayList<>();
+        for (PostEntity post : where(p -> p.isPublished() && !p.getPublishedAt().after(liveAt))) {
+            Timestamp modified = post.getUpdatedAt() != null && post.getUpdatedAt().after(post.getPublishedAt())
+                    ? post.getUpdatedAt()
+                    : post.getPublishedAt();
+            posts.add(new SitemapPost(post.getSlug(), modified));
+        }
+        posts.sort(Comparator.comparing(SitemapPost::getLastModified).reversed());
+        return posts.subList(0, Math.min(limit, posts.size()));
     }
 
     /** Counts the calls of {@link #updatePinned} */

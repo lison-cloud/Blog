@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -397,6 +398,34 @@ class PostRepositoryImplIT {
 
         assertFalse(this.posts.find(id).isPresent());
         assertEquals(4, this.posts.getAll().size());
+    }
+
+    @Test
+    void testTheSitemapPostsAreTheVisibleOnesByTheirLastChange() throws Exception {
+        this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+        this.posts.add(post("scheduled", true, "2026-11-01 10:00:00", "2027-06-01 10:00:00"));
+        // edited after publication: changed last at its update
+        PostEntity edited = this.posts.find(1).get();
+        edited.setUpdatedAt(Timestamp.valueOf("2026-11-20 10:00:00"));
+        this.posts.update(edited);
+        // edited before publication: changed last at its publication
+        PostEntity early = post("early-edit", true, "2026-10-01 10:00:00", "2026-10-10 10:00:00");
+        early.setUpdatedAt(Timestamp.valueOf("2026-10-05 10:00:00"));
+        this.posts.add(early);
+        this.db.statements();
+
+        List<SitemapPost> sitemap = this.posts.getSitemapPosts(NOW, 100);
+
+        assertEquals(1, this.db.statements());
+        assertEquals(Arrays.asList(this.posts.find(1).get().getSlug(), "early-edit", this.posts.find(4).get().getSlug(),
+                this.posts.find(3).get().getSlug(), this.posts.find(2).get().getSlug()),
+                sitemap.stream().map(SitemapPost::getSlug).collect(Collectors.toList()));
+        assertEquals(Timestamp.valueOf("2026-11-20 10:00:00"), sitemap.get(0).getLastModified());
+        assertEquals(Timestamp.valueOf("2026-10-10 10:00:00"), sitemap.get(1).getLastModified());
+        assertEquals(Timestamp.valueOf("2022-01-01 11:43:00"), sitemap.get(2).getLastModified());
+        // the limit, and the scheduled post at its date
+        assertEquals(2, this.posts.getSitemapPosts(NOW, 2).size());
+        assertEquals("scheduled", this.posts.getSitemapPosts(Timestamp.valueOf("2027-06-01 10:00:00"), 1).get(0).getSlug());
     }
 
 }

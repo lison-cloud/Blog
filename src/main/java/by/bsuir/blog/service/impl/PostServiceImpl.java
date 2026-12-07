@@ -21,6 +21,7 @@ import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.dto.Sitemap;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.CommentCountRow;
 import by.bsuir.blog.entities.PostCommentRow;
@@ -186,6 +187,18 @@ public class PostServiceImpl
             tags.sort(MOST_USED);
             return new Sidebar(this.categoryRepository.getWithPostCounts(now),
                     tags.subList(0, Math.min(SIDEBAR_TAGS, tags.size())), this.postRepository.getMonthCounts(now));
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
+
+    @Override
+    public Sitemap getSitemap() throws PostServiceException {
+        Timestamp now = now();
+        try {
+            return new Sitemap(this.postRepository.getSitemapPosts(now, SITEMAP_POSTS),
+                    this.categoryRepository.getWithPostCounts(now), this.tagRepository.getWithPostCounts(now),
+                    this.postRepository.getMonthCounts(now));
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }

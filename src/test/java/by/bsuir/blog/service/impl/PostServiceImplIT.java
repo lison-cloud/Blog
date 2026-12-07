@@ -21,9 +21,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.AuthorCounts;
+import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.dto.Sitemap;
+import by.bsuir.blog.dto.SitemapPost;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.Failing;
@@ -489,6 +493,38 @@ class PostServiceImplIT {
                 .collect(Collectors.toList());
         assertEquals(Arrays.asList(now.getYear() + "-" + now.getMonthValue() + " 1", "2022-1 1", "2021-12 1",
                 "2021-1 1", "2014-7 1"), months);
+    }
+
+    @Test
+    void testTheSitemapCostsFourStatementsAndListsOnlyWhatThePublicSees() throws Exception {
+        service().save(post("more-java", "Java", "Kotlin"));
+        Post draft = post("draft-java", "Draft only");
+        draft.setPublished(false);
+        service().save(draft);
+        Post scheduled = post("scheduled-java", "Scheduled only");
+        scheduled.setPublishedAt(tomorrow());
+        service().save(scheduled);
+        for (int i = 1; i <= 15; i++) {
+            service().save(post("sitemap-" + i, "Tag " + i));
+        }
+        PostService service = service();
+        this.db.statements();
+
+        Sitemap sitemap = service.getSitemap();
+
+        // the posts, and the categories, tags and months with visible posts: one query each
+        assertEquals(4, this.db.statements());
+        List<String> slugs = sitemap.getPosts().stream().map(SitemapPost::getSlug).collect(Collectors.toList());
+        assertEquals(20, slugs.size());
+        assertFalse(slugs.contains("draft-java"));
+        assertFalse(slugs.contains("scheduled-java"));
+        List<String> tags = sitemap.getTags().stream().map(TagCount::getTitle).collect(Collectors.toList());
+        assertTrue(tags.contains("Kotlin"));
+        assertFalse(tags.contains("Draft only"));
+        assertFalse(tags.contains("Scheduled only"));
+        assertEquals(Arrays.asList("develop", "admin", "design"),
+                sitemap.getCategories().stream().map(Category::getSlug).collect(Collectors.toList()));
+        assertEquals(5, sitemap.getMonths().size());
     }
 
 }

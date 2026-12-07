@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.MonthCount;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
@@ -60,6 +61,12 @@ public interface PostRepository
      */
     AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts)
             throws PostRepositoryException;
+
+    /**
+     * The newest {@code limit} posts that the public sees at {@code liveAt}, each with its slug and the
+     * later of its publication and update dates, the most recently changed first, in one query
+     */
+    List<SitemapPost> getSitemapPosts(Timestamp liveAt, int limit) throws PostRepositoryException;
 
     /** How many posts pass the filter */
     long count(PostFilter filter) throws PostRepositoryException;

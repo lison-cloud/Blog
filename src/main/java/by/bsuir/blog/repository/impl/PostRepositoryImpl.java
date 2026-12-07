@@ -2,12 +2,14 @@ package by.bsuir.blog.repository.impl;
 
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
 import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.MonthCount;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -34,6 +36,7 @@ public class PostRepositoryImpl
         private final Table rowTable;
         private final Table countTable;
         private final Table monthTable;
+        private final Table sitemapTable;
         private final Table authorTable;
         /** The select list of a list page: the columns of PostRow, with the content cut short */
         private final String rowColumns;
@@ -43,6 +46,7 @@ public class PostRepositoryImpl
                 this.rowTable = metadata.entityTable(PostRow.class);
                 this.countTable = metadata.entityTable(CountRow.class);
                 this.monthTable = metadata.entityTable(MonthCount.class);
+                this.sitemapTable = metadata.entityTable(SitemapPost.class);
                 this.authorTable = metadata.entityTable(AuthorCounts.class);
                 this.rowColumns = QueryUtils.cols(this.rowTable).replace("p_content",
                                 "LEFT(p_content, " + LIST_CONTENT_LENGTH + ") AS p_content");
@@ -125,6 +129,20 @@ public class PostRepositoryImpl
                                         + " WHERE p_published = 1 AND p_publishedAt <= ?"
                                         + " GROUP BY p_year, p_month ORDER BY p_year DESC, p_month DESC;", liveAt,
                                         this.monthTable).getResultList();
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        @Override
+        public List<SitemapPost> getSitemapPosts(Timestamp liveAt, int limit) throws PostRepositoryException {
+                try {
+                        // a post updated before it was published (a scheduled post) changed last at its publication
+                        return this.entityManager.<SitemapPost>createQuery("SELECT p_slug,"
+                                        + " GREATEST(p_publishedAt, COALESCE(p_updatedAt, p_publishedAt)) AS p_lastModified"
+                                        + " FROM post WHERE p_published = 1 AND p_publishedAt <= ?"
+                                        + " ORDER BY p_lastModified DESC, p_id DESC LIMIT ?;", Arrays.<Object>asList(liveAt, limit),
+                                        this.sitemapTable).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }

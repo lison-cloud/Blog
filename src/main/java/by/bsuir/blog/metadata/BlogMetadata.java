@@ -8,6 +8,7 @@ import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.CategoryCount;
 import by.bsuir.blog.dto.MonthCount;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.UserInfo;
@@ -75,6 +76,7 @@ public class BlogMetadata
         this.metadata.put(MonthCount.class, monthCount());
         this.metadata.put(UserSummary.class, userSummary());
         this.metadata.put(AuthorCounts.class, authorCounts());
+        this.metadata.put(SitemapPost.class, sitemapPost());
     }
 
     @Override
@@ -241,6 +243,14 @@ public class BlogMetadata
                 .column("p_year", MonthCount::getYear, MonthCount::setYear, Integer.class)
                 .column("p_month", MonthCount::getMonth, MonthCount::setMonth, Integer.class)
                 .column("posts", MonthCount::getPosts, MonthCount::setPosts, Long.class)
+                .build();
+    }
+
+    /** A post of the sitemap: its slug and the later of its publication and update dates */
+    private static Table sitemapPost() {
+        return TableBuilder.of("sitemap post", SitemapPost::new)
+                .column("p_slug", SitemapPost::getSlug, SitemapPost::setSlug, String.class)
+                .column("p_lastModified", SitemapPost::getLastModified, SitemapPost::setLastModified, Timestamp.class)
                 .build();
     }
 

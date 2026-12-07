@@ -7,6 +7,7 @@ import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.dto.Sitemap;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -123,6 +124,20 @@ public interface PostService {
 
     /** How many tags the sidebar lists at most; the tag index lists them all */
     int SIDEBAR_TAGS = 10;
+
+    /**
+     * What the sitemap lists, counting only what the public sees now (published, dated now or
+     * earlier), in four queries whatever the number of posts: the newest {@link #SITEMAP_POSTS} posts
+     * by their last change, the categories and tags that have such posts, and the months with posts.
+     * Drafts and scheduled posts, and categories, tags and months that only they have, are left out.
+     */
+    Sitemap getSitemap() throws PostServiceException;
+
+    /**
+     * How many posts the sitemap lists at most: a sitemap file may hold 50,000 addresses, and the
+     * fixed pages, categories, tags and months take some of them
+     */
+    int SITEMAP_POSTS = 45000;
 
     /**
      * Up to {@link #RELATED_POSTS} posts related to the post with this id, newest first: visible to
