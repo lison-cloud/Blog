@@ -1,6 +1,6 @@
 # Blog Web Application
 
-A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. Phases 0–6 of `doc/plan.md` are done, and so is the optional phase 7 as the owner chose it (clean-up, the open findings and the reading extras: comment counts, related posts, a sidebar, a monthly archive, pinned posts and an about page); the plan describes the state and what is left.
+A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. Phases 0–6 of `doc/plan.md` are done, and so is the optional phase 7 as the owner chose it (clean-up, the open findings and the reading extras: comment counts, related posts, a sidebar, a monthly archive, pinned posts and an about page). Phase 8, the remaining features the owner asked for, is under way: part 1 added meta and Open Graph tags, share links, reading time, author pages with a bio, an avatar and counts, editing one's own comments and an archive grouped by year; the plan describes the state and what is left.
 
 ## Build and run
 
@@ -24,7 +24,7 @@ docker compose down -v     # remove the container and its data, to load create.s
 
 This was verified on 2026-11-16 with Docker Engine 29.10.0 and Docker Compose v5.7.1: the image is pulled, the container becomes healthy in about ten seconds, `create.sql` runs on first start without errors, and after `docker compose down -v` the next `up` runs it again. Without Docker, load the schema into your own MySQL 8.4 with `mysql -u root -p < src/main/sql/create.sql`.
 
-`create.sql` drops and recreates the `blog` database and loads development seed data: four posts, a few comments and six accounts. Since phase 7 part 3 the `post` table has a `p_pinned` column, so a database made by an older `create.sql` must be made again (`docker compose down -v`). The accounts are listed at the top of the script; every password is the login followed by `-dev` (for example `admin` / `admin-dev`). The script also creates the database account the application uses, `blog` / `blog-dev`, which may only read and change rows in the `blog` schema. All of these are for local development only.
+`create.sql` drops and recreates the `blog` database and loads development seed data: four posts, a few comments and six accounts. The schema changes in place (no migrations): since phase 8 part 1 `post` has `p_wordCount`, `user_info` has `ui_bio` and `post_comment` has `pc_updatedAt`, so a database made by an older `create.sql` must be made again (`docker compose down -v`). The accounts are listed at the top of the script; every password is the login followed by `-dev` (for example `admin` / `admin-dev`). The script also creates the database account the application uses, `blog` / `blog-dev`, which may only read and change rows in the `blog` schema. All of these are for local development only.
 
 The connection settings are in `src/main/resources/db.properties`, and they are local development defaults: `jdbc:mysql://localhost:3306/blog` as `blog` / `blog-dev`. Any key can be overridden by an environment variable of the server process named `BLOG_DB_` followed by the key in upper case with underscores between words, which takes precedence over the file:
 
@@ -79,7 +79,7 @@ A run is green when all three jobs pass. When one fails, open it in the reposito
 
 ## Browser checks
 
-`src/test/browser/` checks the pages in Chromium, Firefox and WebKit (Safari's engine) with Playwright and axe-core: screenshots of the main pages (since phase 7 part 3 also an archive month and the about page) in both languages at phone and desktop width, the sidebar on exactly the reading pages, no horizontal scrolling, no axe-core violation, ARIA snapshots (one `<h1>`, landmarks, named controls, announced form errors), a keyboard walk and no request leaving the machine. They are not part of the Maven build or CI; run them after changing a view or the CSS. They need Docker only (they run in Microsoft's Playwright image):
+`src/test/browser/` checks the pages in Chromium, Firefox and WebKit (Safari's engine) with Playwright and axe-core: screenshots of the main pages (since phase 7 part 3 also an archive month and the about page, since phase 8 part 1 an author page and the comment edit form) in both languages at phone and desktop width, the sidebar on exactly the reading pages, no horizontal scrolling, no axe-core violation, ARIA snapshots (one `<h1>`, landmarks, named controls, announced form errors), a keyboard walk and no request leaving the machine. They are not part of the Maven build or CI; run them after changing a view or the CSS. They need Docker only (they run in Microsoft's Playwright image):
 
 ```bash
 docker compose down -v && docker compose up -d --wait db   # fresh seed data
