@@ -13,12 +13,12 @@
     <div class="card post-write-area">
         <h1 class="page-title"><c:out value="${editorTitle}" /></h1>
         <p class="meta-info">
-            <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${account.login}' /></c:url>" class="user-login-link"><c:out value="${account.login}" /></a>
+            <a href="<c:url value='${blog:authorPath(account.login)}' />" class="user-login-link"><c:out value="${account.login}" /></a>
         </p>
         <c:if test="${write_failure}">
             <p id="editor-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
         </c:if>
-        <form class="stacked-form post-write" action="<c:url value=''><c:param name='action' value="${editing ? 'updatePost' : 'sendPost'}" /></c:url>" method="post">
+        <form class="stacked-form post-write" action="<c:url value='/controller'><c:param name='action' value="${editing ? 'updatePost' : 'sendPost'}" /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <c:if test="${editing}">
                 <input type="hidden" name="postId" value="<c:out value='${post.id}' />">

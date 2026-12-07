@@ -37,7 +37,7 @@ class SendPostActionTest {
         ActionResult view = send(form("  Пулы соединений ", "life", "publish", " java  jdbc "));
 
         PostEntity stored = this.blog.posts.getBySlug("puly-soedineniy").get();
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=puly-soedineniy"), view);
+        assertEquals(ActionResult.redirect("/post/puly-soedineniy"), view);
         assertEquals("Пулы соединений", stored.getTitle());
         assertEquals(this.blog.anna.getId(), stored.getUserId());
         assertEquals(this.blog.life.getId(), stored.getCategoryId());
@@ -49,7 +49,7 @@ class SendPostActionTest {
     void testDraftGoesToTheAuthorsOwnList() throws Exception {
         ActionResult view = send(form("Not ready", "java", "draft", ""));
 
-        assertEquals(ActionResult.redirect("/controller?action=userPost&userLogin=anna"), view);
+        assertEquals(ActionResult.redirect("/author/anna/posts"), view);
         assertFalse(this.blog.posts.getBySlug("not-ready").get().isPublished());
     }
 
@@ -90,7 +90,7 @@ class SendPostActionTest {
         ActionResult view = send(form("Queued", "java", "publish", "").param(Action.POST_PUBLISHED_AT, "2026-08-01T09:30"));
 
         PostEntity stored = this.blog.posts.getBySlug("queued").get();
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=queued"), view);
+        assertEquals(ActionResult.redirect("/post/queued"), view);
         assertEquals(java.time.Instant.parse("2026-08-01T09:30:00Z"), stored.getPublishedAt().toInstant());
         assertTrue(this.blog.postService.getBySlug("queued").get().isScheduled());
     }

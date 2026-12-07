@@ -1,1 +1,1 @@
-<c:redirect url="controller" />
+<c:redirect url="/" />

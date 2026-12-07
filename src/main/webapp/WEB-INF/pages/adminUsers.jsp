@@ -28,17 +28,14 @@
                     <fmt:message key="blog.a11y.resetpassword" var="resetLabel"><fmt:param value="${listed.login}" /></fmt:message>
                     <fmt:message key="blog.a11y.deleteuser" var="deleteUserLabel"><fmt:param value="${listed.login}" /></fmt:message>
                     <tr>
-                        <td><a href="<c:url value=''>
-                                <c:param name='action' value='userProfile' />
-                                <c:param name='userLogin' value='${listed.login}' />
-                                </c:url>" class="user-login-link"><c:out value="${listed.login}" /></a></td>
+                        <td><a href="<c:url value='${blog:authorPath(listed.login)}' />" class="user-login-link"><c:out value="${listed.login}" /></a></td>
                         <td><c:out value="${listed.email}" /></td>
                         <td>
                             <c:choose>
                                 <%-- one's own role cannot be changed here (the service refuses it too) --%>
                                 <c:when test="${listed.id == account.id}"><fmt:message key="blog.role.${listed.role}" /></c:when>
                                 <c:otherwise>
-                                    <form action="<c:url value=''><c:param name='action' value='changeRole' /></c:url>" method="post">
+                                    <form action="<c:url value='/controller'><c:param name='action' value='changeRole' /></c:url>" method="post">
                                         <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                         <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
                                         <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
@@ -57,14 +54,14 @@
                         <td><c:out value="${listed.comments}" /></td>
                         <td>
                             <c:if test="${listed.id != account.id}">
-                                <form action="<c:url value=''><c:param name='action' value='resetPassword' /></c:url>" method="post">
+                                <form action="<c:url value='/controller'><c:param name='action' value='resetPassword' /></c:url>" method="post">
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
                                     <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">
                                     <button type="submit" class="button button-small" aria-label="<c:out value='${resetLabel}' />"><fmt:message key='blog.admin.resetpassword' /></button>
                                 </form>
                                 <%-- offered for everyone: for a user with content the refusal explains what to do --%>
-                                <form action="<c:url value=''><c:param name='action' value='deleteUser' /></c:url>" method="post">
+                                <form action="<c:url value='/controller'><c:param name='action' value='deleteUser' /></c:url>" method="post">
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="userId" value="<c:out value='${listed.id}' />">
                                     <input type="hidden" name="page" value="<c:out value='${listPage.number}' />">

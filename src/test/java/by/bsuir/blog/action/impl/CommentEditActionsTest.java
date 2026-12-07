@@ -60,7 +60,7 @@ class CommentEditActionsTest {
 
     @Test
     void testTheAuthorSavesANewTextAndGoesBackToTheComment() throws Exception {
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools#comment-" + this.byCarl.getId()),
+        assertEquals(ActionResult.redirect("/post/pools#comment-" + this.byCarl.getId()),
                 save(this.blog.carl, this.byCarl.getId(), "by carl, edited"));
 
         assertEquals("by carl, edited", this.byCarl.getText());

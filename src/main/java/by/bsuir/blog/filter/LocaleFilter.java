@@ -76,7 +76,7 @@ public class LocaleFilter implements Filter {
             if (target.isPresent()) {
                 response.sendRedirect(request.getContextPath() + target.get());
             } else {
-                response.sendRedirect(latest != null ? latest : request.getContextPath() + "/controller");
+                response.sendRedirect(latest != null ? latest : request.getContextPath() + Routes.HOME);
             }
             return;
         }

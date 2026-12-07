@@ -2,7 +2,7 @@
      <h1>) and the language menu --%>
 <header class="site-header">
     <div class="container header-bar">
-        <a href="<c:url value='/' />" class="site-name"><fmt:message key="blog.name" /></a>
+        <a href="<c:url value='${blog:homePath()}' />" class="site-name"><fmt:message key="blog.name" /></a>
         <%@ include file="/WEB-INF/fragment/language.jspf" %>
     </div>
 </header>

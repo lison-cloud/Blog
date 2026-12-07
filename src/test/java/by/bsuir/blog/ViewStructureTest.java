@@ -243,7 +243,8 @@ class ViewStructureTest {
     /** An escaped variable, as an aria-label made from the item prints it */
     private static final Pattern ESCAPED_VARIABLE = Pattern.compile("<c:out value='\\$\\{([^}]+)\\}' />");
     private static final Pattern MESSAGE = Pattern.compile("<fmt:message\\b[^<>]*/>");
-    private static final Pattern URL = Pattern.compile("<c:url\\b[^>]*>(.*?)</c:url>", Pattern.DOTALL);
+    /** A c:url, either empty ({@code <c:url value='...' />}) or with its c:param children */
+    private static final Pattern URL = Pattern.compile("<c:url\\b[^>]*?/>|<c:url\\b[^>]*>(.*?)</c:url>", Pattern.DOTALL);
     private static final Pattern ACTION_PARAM = Pattern.compile("<c:param name='action' value='([a-zA-Z]+)' />");
     /** A button, a select or a text field, up to the end of its start tag */
     private static final Pattern ROW_CONTROL = Pattern.compile(
@@ -263,7 +264,7 @@ class ViewStructureTest {
         String text = ESCAPED_VARIABLE.matcher(view).replaceAll("@{$1}");
         text = MESSAGE.matcher(text).replaceAll("MESSAGE");
         text = URL.matcher(text).replaceAll(url -> {
-            Matcher action = ACTION_PARAM.matcher(url.group(1));
+            Matcher action = ACTION_PARAM.matcher(url.group(1) == null ? "" : url.group(1));
             return "URL:" + (action.find() ? action.group(1) : "");
         });
         return EMPTY_ACTION.matcher(text).replaceAll("x");
@@ -478,5 +479,74 @@ class ViewStructureTest {
         assertEquals(new ArrayList<String>(), remote);
         assertTrue(Files.isRegularFile(WEBAPP.resolve(Paths.get("fonts", "roboto-slab", "LICENSE.txt"))),
                 "the font's licence goes with it");
+    }
+
+    /** The actions of the reading pages, which have readable addresses (routing.Routes) */
+    private static final Pattern READING_ACTION = Pattern.compile(
+            "(?i)(latestPost|postDetail|relatedPost|userProfile|userPost|userComment|archive|tags|about|search|rss|sitemap|robots)");
+    /** The value of a c:url: a literal or an EL expression */
+    private static final Pattern URL_VALUE = Pattern.compile("<c:url\\b[^>]*?\\bvalue=(['\"])(.*?)\\1");
+    /** What a c:url may name: the controller, a file of the application, or a path from the routes helper */
+    private static final Pattern ALLOWED_URL_VALUE = Pattern.compile(
+            "/controller|/(css|js|fonts)/[a-zA-Z0-9/._-]+|\\$\\{blog:[a-zA-Z]+Path\\([^}]*\\)\\}");
+    /** An action named by a c:param, a hidden field or a literal query string */
+    private static final Pattern NAMED_ACTION = Pattern.compile(
+            "<c:param name='action' value='([^']*)'|name=\"action\" value=\"([^\"]*)\"|[?&]action=([a-zA-Z]+)");
+
+    /**
+     * The links of a view to reading pages that do not come from the routes helper: a c:url whose
+     * value is neither the controller, a file of the application nor a {@code blog:...Path} function
+     * (a relative '' or a hand-written path such as '/' or '/post/...'), and an action of a reading
+     * page named by hand with action= (a c:param, a hidden field or a query string)
+     */
+    static List<String> handBuiltReadingLinks(String view) {
+        List<String> found = new ArrayList<>();
+        Matcher url = URL_VALUE.matcher(view);
+        while (url.find()) {
+            if (!ALLOWED_URL_VALUE.matcher(url.group(2)).matches()) {
+                found.add("c:url value=" + url.group(2));
+            }
+        }
+        Matcher action = NAMED_ACTION.matcher(view);
+        while (action.find()) {
+            String name = action.group(1) != null ? action.group(1) : action.group(2) != null ? action.group(2) : action.group(3);
+            if (READING_ACTION.matcher(name).matches()) {
+                found.add("action=" + name);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * S13: every link to a reading page (a post, a category, a tag, an author, an archive month, the
+     * tag index, the about page, the search, the feed, the home page) is built by the routes helper,
+     * {@code <c:url value='${blog:postPath(post.slug)}' />}, so it has the page's readable address and
+     * the scheme stays in one place (routing.Routes); forms, the editor, the settings and the admin
+     * area keep their /controller addresses
+     */
+    @Test
+    void testLinksToReadingPagesComeFromTheRoutesHelper() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Path view : views()) {
+            for (String link : handBuiltReadingLinks(JSP_COMMENT.matcher(read(view)).replaceAll(""))) {
+                found.add(view.getFileName() + ": " + link);
+            }
+        }
+        assertEquals(new ArrayList<String>(), found);
+    }
+
+    @Test
+    void testTheReadingLinkCheckFindsHandBuiltLinks() {
+        assertEquals(1, handBuiltReadingLinks("<a href=\"<c:url value='/controller'><c:param name='action' value='postDetail' />"
+                + "<c:param name='postSlug' value='${post.slug}' /></c:url>\">").size());
+        assertEquals(1, handBuiltReadingLinks("<a href=\"<c:url value='' />\">").size());
+        assertEquals(1, handBuiltReadingLinks("<a href=\"<c:url value='/' />\">").size());
+        assertEquals(1, handBuiltReadingLinks("<a href=\"<c:url value='/post/${post.slug}' />\">").size());
+        assertEquals(1, handBuiltReadingLinks("<input type=\"hidden\" name=\"action\" value=\"search\">").size());
+        assertEquals(1, handBuiltReadingLinks("<a href=\"controller?action=tags\">").size());
+        assertEquals(1, handBuiltReadingLinks("<c:url var=\"u\" value='/controller'><c:param name='action' value='relatedPost' /></c:url>").size());
+        assertEquals(0, handBuiltReadingLinks("<a href=\"<c:url value='${blog:postPath(post.slug)}' />\">"
+                + "<c:url value='/controller'><c:param name='action' value='settings' /></c:url>"
+                + "<c:url value='/css/main.css' /><c:url value='${blog:archivePath(m.year, m.month)}' />").size());
     }
 }

@@ -6,13 +6,10 @@
     </c:when>
     <c:otherwise>
         <c:forEach items="${posts}" var="post">
-            <c:url var="postUrl" value=''>
-                <c:param name='action' value='postDetail' />
-                <c:param name='postSlug' value='${post.slug}' />
-            </c:url>
+            <c:url var="postUrl" value='${blog:postPath(post.slug)}' />
             <article class="post card">
                 <div class="meta-info">
-                    <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${post.userLogin}' /></c:url>" class="user-login-link"><c:out value="${post.userLogin}" /></a>
+                    <a href="<c:url value='${blog:authorPath(post.userLogin)}' />" class="user-login-link"><c:out value="${post.userLogin}" /></a>
                     <%-- a draft (listed only for its author) shows when it was created --%>
                     <span class="meta-info-time">
                         <c:choose>
@@ -41,7 +38,7 @@
                     <%@ include file="/WEB-INF/fragment/tag.jspf" %>
                 </div>
                 <div class="post-content-category">
-                    <a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='category' value='${post.category.slug}' /></c:url>" class="post-category-link"><format:category category="${post.category}" /></a>
+                    <a href="<c:url value='${blog:categoryPath(post.category.slug)}' />" class="post-category-link"><format:category category="${post.category}" /></a>
                 </div>
                 <div class="post-content-body">
                     <%-- the first 400 characters of the text without its Markdown; blog:paragraphs escapes them --%>

@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.controller.FakeHttpServletRequest;
+import by.bsuir.blog.routing.Routes;
 
 class PageMetaTest {
 
@@ -65,11 +66,12 @@ class PageMetaTest {
     }
 
     @Test
-    void testAPostHasOneAddressWithItsSlugEncoded() {
-        assertEquals("/controller?action=postDetail&postSlug=pools", PageMeta.postPath("pools"));
-        assertEquals("/controller?action=postDetail&postSlug=a%26b%3Dc+d", PageMeta.postPath("a&b=c d"));
-        assertEquals("http://localhost:8080/blog/controller?action=postDetail&postSlug=pools",
-                PageMeta.absolute(FakeHttpServletRequest.get().proxy(), PageMeta.postPath("pools")));
+    void testAPostHasOneReadableAddressWithItsSlugEncoded() {
+        assertEquals("http://localhost:8080/blog/post/pools",
+                PageMeta.absolute(FakeHttpServletRequest.get().proxy(), Routes.post("pools")));
+        assertEquals("https://example.org/journal/post/a%26b%3Dc%20d", PageMeta.absolute(
+                FakeHttpServletRequest.get().server("https", "example.org", 443).contextPath("/journal").proxy(),
+                Routes.post("a&b=c d")));
     }
 
     @Test

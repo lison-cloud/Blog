@@ -6,7 +6,7 @@
     <c:otherwise>
         <span class="post-tags-label"><fmt:message key="blog.tags" />:</span>
         <c:forEach items="${post.tags}" var="tag">
-            ${' '}<a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='tag' value='${tag}' /></c:url>" class="post-tag-link"><c:out value="${tag}" /></a>
+            ${' '}<a href="<c:url value='${blog:tagPath(tag)}' />" class="post-tag-link"><c:out value="${tag}" /></a>
         </c:forEach>
     </c:otherwise>
 </c:choose>

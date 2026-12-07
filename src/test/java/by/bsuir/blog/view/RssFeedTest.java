@@ -71,12 +71,12 @@ class RssFeedTest {
         assertEquals("2.0", rss.getAttribute("version"));
         Element channel = (Element) rss.getElementsByTagName("channel").item(0);
         assertEquals("Blog", text(channel, "title"));
-        assertEquals(BASE + "/controller", text(channel, "link"));
+        assertEquals(BASE + "/", text(channel, "link"));
         assertEquals("The newest posts", text(channel, "description"));
         assertEquals("en", text(channel, "language"));
         assertEquals("Posts are under CC BY 4.0 & more", text(channel, "copyright"));
         Element self = (Element) doc.getElementsByTagNameNS("http://www.w3.org/2005/Atom", "link").item(0);
-        assertEquals(BASE + "/controller?action=rss", self.getAttribute("href"));
+        assertEquals(BASE + "/feed.xml", self.getAttribute("href"));
         assertEquals("self", self.getAttribute("rel"));
         NodeList items = doc.getElementsByTagName("item");
         assertEquals(2, items.getLength());
@@ -88,7 +88,7 @@ class RssFeedTest {
         Element item = (Element) parse(feed(post("Пулы", "puly-soedineniy", "x", "2026-11-25T14:03:00Z")))
                 .getElementsByTagName("item").item(0);
 
-        String link = BASE + "/controller?action=postDetail&postSlug=puly-soedineniy";
+        String link = BASE + "/post/puly-soedineniy";
         assertEquals(link, text(item, "link"));
         assertEquals(link, text(item, "guid"));
         assertEquals("true", ((Element) item.getElementsByTagName("guid").item(0)).getAttribute("isPermaLink"));
@@ -174,6 +174,7 @@ class RssFeedTest {
 
     @Test
     void testSlugsAreUrlEncodedInLinks() {
-        assertEquals(BASE + "/controller?action=postDetail&postSlug=a%26b+c", RssFeed.postUrl(BASE, "a&b c"));
+        assertEquals(BASE + "/post/a%26b%20c", RssFeed.postUrl(BASE, "a&b c"));
+        assertEquals(BASE + "/post/%D0%BF%D1%83%D0%BB", RssFeed.postUrl(BASE, "пул"));
     }
 }

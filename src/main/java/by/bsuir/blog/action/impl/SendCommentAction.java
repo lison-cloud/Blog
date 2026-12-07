@@ -10,6 +10,7 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostCommentService;
@@ -62,7 +63,7 @@ public class SendCommentAction
             throw new ActionException(e);
         }
 
-        return ActionResult.redirect("/controller?action=postDetail&" + SLUG_PARAM + "=" + PostEditor.encode(postSlug));
+        return ActionResult.redirect(Routes.post(postSlug));
     }
 
     private ActionResult showPostWithFailure(HttpServletRequest request, Post post, String commentContent) {

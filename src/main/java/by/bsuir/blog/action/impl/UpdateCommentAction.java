@@ -10,6 +10,7 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
@@ -55,7 +56,6 @@ public class UpdateCommentAction
         } catch (PostCommentServiceException e) {
             throw new ActionException(e);
         }
-        return ActionResult.redirect("/controller?action=postDetail&" + SLUG_PARAM + "="
-                + PostEditor.encode(post.getSlug()) + "#comment-" + comment.getId());
+        return ActionResult.redirect(Routes.post(post.getSlug()) + "#comment-" + comment.getId());
     }
 }

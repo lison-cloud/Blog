@@ -47,7 +47,7 @@ class LocaleFilterTest {
                     throw new AssertionError("a language switch redirects instead of going on");
                 });
 
-        assertEquals("/blog/controller", response.redirectedTo());
+        assertEquals("/blog/", response.redirectedTo());
         assertEquals("ru", session.attribute("lang"));
     }
 
@@ -131,7 +131,7 @@ class LocaleFilterTest {
         });
 
         assertEquals("ru", request.session().attribute("lang"));
-        assertEquals("/blog/controller", response.redirectedTo());
+        assertEquals("/blog/", response.redirectedTo());
     }
 
     @Test

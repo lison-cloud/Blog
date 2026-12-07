@@ -37,7 +37,7 @@ class UpdatePostActionTest {
     void testAuthorChangesThePostInPlaceAndKeepsTheSlug() throws Exception {
         ActionResult view = send(form(this.blog.anna, this.pools.getId(), "Пулы, исправлено", "publish"));
 
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), view);
+        assertEquals(ActionResult.redirect("/post/pools"), view);
         PostEntity stored = this.blog.posts.find(this.pools.getId()).get();
         assertEquals("Пулы, исправлено", stored.getTitle());
         assertEquals("pools", stored.getSlug());
@@ -49,7 +49,7 @@ class UpdatePostActionTest {
 
     @Test
     void testBackToDraftGoesToTheAuthorsList() throws Exception {
-        assertEquals(ActionResult.redirect("/controller?action=userPost&userLogin=anna"),
+        assertEquals(ActionResult.redirect("/author/anna/posts"),
                 send(form(this.blog.anna, this.pools.getId(), "Later", "draft")));
         assertFalse(this.blog.posts.find(this.pools.getId()).get().isPublished());
     }

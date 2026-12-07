@@ -163,25 +163,13 @@
 
     <function>
         <description>
-            The absolute address of a path inside the application (/controller?...), built from the
-            request (view.SiteUrl). Print with c:out.
+            The absolute address of a path inside the application (/post/hello, /controller?...),
+            built from the request (view.SiteUrl). Print with c:out.
         </description>
         <name>absoluteUrl</name>
         <function-class>by.bsuir.blog.view.PageMeta</function-class>
         <function-signature>
             java.lang.String absolute(jakarta.servlet.http.HttpServletRequest,java.lang.String)
-        </function-signature>
-    </function>
-
-    <function>
-        <description>
-            The path inside the application of the post with this slug (/controller?action=postDetail
-            and the slug, encoded): the post's one canonical address.
-        </description>
-        <name>postPath</name>
-        <function-class>by.bsuir.blog.view.PageMeta</function-class>
-        <function-signature>
-            java.lang.String postPath(java.lang.String)
         </function-signature>
     </function>
 
@@ -242,6 +230,144 @@
         <function-class>by.bsuir.blog.view.Avatar</function-class>
         <function-signature>
             int colour(java.lang.String)
+        </function-signature>
+    </function>
+
+    <!-- The addresses of the reading pages (routing.Routes): each gives the path inside the
+         application, readable (/post/hello, /tag/Big%20Data) or, for a value that cannot be a path
+         segment, the controller's address of the same page. Print it with c:url, which puts the
+         context path in front: <c:url value='${blog:postPath(post.slug)}' />. A view never builds a
+         link to a reading page with action= (ViewStructureTest). -->
+
+    <function>
+        <description>
+            The home page, the feed: /.
+        </description>
+        <name>homePath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String home()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The tag index: /tags.
+        </description>
+        <name>tagIndexPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String tagIndex()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The about page: /about.
+        </description>
+        <name>aboutPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String about()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The search page, which the navbar's form sends q to: /search.
+        </description>
+        <name>searchPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String search()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The RSS feed: /feed.xml.
+        </description>
+        <name>feedPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String feed()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The post with this slug: /post/{slug}. Its one address, which its canonical link, Open Graph tags and share links give too.
+        </description>
+        <name>postPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String post(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The posts in the category with this slug: /category/{slug}.
+        </description>
+        <name>categoryPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String category(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The posts with the tag with this title: /tag/{title}, its slashes kept as separators.
+        </description>
+        <name>tagPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String tag(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's profile: /author/{login}.
+        </description>
+        <name>authorPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String author(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's posts: /author/{login}/posts.
+        </description>
+        <name>authorPostsPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String authorPosts(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's comments: /author/{login}/comments.
+        </description>
+        <name>authorCommentsPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String authorComments(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The archive of a month (year, month from 1 to 12): /archive/{yyyy}/{mm}.
+        </description>
+        <name>archivePath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String archive(int,int)
         </function-signature>
     </function>
 

@@ -23,7 +23,7 @@
             <c:if test="${signup_failure}">
                 <p id="signup-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
             </c:if>
-            <form class="stacked-form" action="<c:url value='' ><c:param name='action' value='signUp' /></c:url>" method="post">
+            <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='signUp' /></c:url>" method="post">
                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                 <div class="form-field">
                     <label for="email"><fmt:message key="blog.email" /> <span class="required-mark" aria-hidden="true">(<fmt:message key="blog.required" />)</span></label>
@@ -49,8 +49,8 @@
             </form>
             <%-- not a dead end: back to log-in or to the blog --%>
             <div class="form-card-bottom">
-                <p><fmt:message key="blog.haveaccount" />${' '}<a href="<c:url value='' ><c:param name='action' value='login' /></c:url>"><fmt:message key="blog.login" /></a></p>
-                <p><a href="<c:url value='/' />"><fmt:message key="blog.tohome" /></a></p>
+                <p><fmt:message key="blog.haveaccount" />${' '}<a href="<c:url value='/controller'><c:param name='action' value='login' /></c:url>"><fmt:message key="blog.login" /></a></p>
+                <p><a href="<c:url value='${blog:homePath()}' />"><fmt:message key="blog.tohome" /></a></p>
             </div>
         </main>
     </body>

@@ -20,8 +20,8 @@ class ActionResultTest {
     }
 
     @Test
-    void testHomeIsARedirectToTheControllerWithoutAnAction() {
-        assertEquals(ActionResult.redirect("/controller"), ActionResult.home());
+    void testHomeIsARedirectToTheContextRoot() {
+        assertEquals(ActionResult.redirect("/"), ActionResult.home());
     }
 
     @Test

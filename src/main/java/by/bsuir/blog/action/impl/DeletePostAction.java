@@ -9,6 +9,7 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
@@ -71,8 +72,7 @@ public class DeletePostAction
             throw new ActionException(e);
         }
         if (user.isAuthor(post.get().getUserLogin())) {
-            return ActionResult.redirect(
-                    "/controller?action=userPost&" + USER_LOGIN + "=" + PostEditor.encode(user.getLogin()));
+            return ActionResult.redirect(Routes.authorPosts(user.getLogin()));
         }
         return ActionResult.home();
     }

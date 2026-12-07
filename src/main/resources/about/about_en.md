@@ -10,7 +10,7 @@ Anyone can read every published post without an account. To comment, [sign up](c
 
 # Finding posts
 
-The feed starts with the posts the administrators have pinned, followed by the newest ones. You can also browse by category, by tag, by month in the archive, or search titles and texts. The [RSS feed](controller?action=rss) brings new posts to your feed reader.
+The feed starts with the posts the administrators have pinned, followed by the newest ones. You can also browse by category, by tag, by month in the archive, or search titles and texts. The [RSS feed](feed.xml) brings new posts to your feed reader.
 
 # Privacy
 
@@ -22,4 +22,4 @@ Posts are published under the [Creative Commons Attribution 4.0 International li
 
 # Contact
 
-The blog is run by its [administrator](controller?action=userProfile&userLogin=admin). Each post belongs to its author.
+The blog is run by its [administrator](author/admin). Each post belongs to its author.

@@ -13,7 +13,7 @@
         <c:if test="${profile_failure}">
             <p id="profile-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
         </c:if>
-        <form class="stacked-form" action="<c:url value=''><c:param name='action' value='updateProfile' /></c:url>" method="post">
+        <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='updateProfile' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <div class="form-field">
                 <label for="name"><fmt:message key="blog.name.first" /></label>
@@ -41,7 +41,7 @@
         <c:if test="${account_failure}">
             <p id="account-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
         </c:if>
-        <form class="stacked-form" action="<c:url value=''><c:param name='action' value='updateAccount' /></c:url>" method="post">
+        <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='updateAccount' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <div class="form-field">
                 <label for="email"><fmt:message key="blog.email" /> <span class="required-mark" aria-hidden="true">(<fmt:message key="blog.required" />)</span></label>
@@ -67,7 +67,7 @@
         <c:if test="${password_failure}">
             <p id="password-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
         </c:if>
-        <form class="stacked-form" action="<c:url value=''><c:param name='action' value='changePassword' /></c:url>" method="post">
+        <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='changePassword' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <div class="form-field">
                 <label for="currentPassword"><fmt:message key="blog.currentpasswd" /> <span class="required-mark" aria-hidden="true">(<fmt:message key="blog.required" />)</span></label>

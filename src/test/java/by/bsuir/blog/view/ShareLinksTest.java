@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Test;
 
 class ShareLinksTest {
 
-    private static final String POST = "http://localhost:8080/blog/controller?action=postDetail&postSlug=pools";
-    private static final String ENCODED_POST = "http%3A%2F%2Flocalhost%3A8080%2Fblog%2Fcontroller%3Faction%3DpostDetail%26postSlug%3Dpools";
+    private static final String POST = "http://localhost:8080/blog/post/pools";
+    private static final String ENCODED_POST = "http%3A%2F%2Flocalhost%3A8080%2Fblog%2Fpost%2Fpools";
 
     private static String url(List<ShareLinks.Link> links, String key) {
         return links.stream().filter(link -> link.getNameKey().equals(key)).findFirst().get().getUrl();

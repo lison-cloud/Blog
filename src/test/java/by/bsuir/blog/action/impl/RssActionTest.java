@@ -42,7 +42,7 @@ class RssActionTest {
         assertEquals("application/rss+xml; charset=UTF-8", response.contentType());
         String xml = response.body();
         assertTrue(xml.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"), xml);
-        assertTrue(xml.contains("<link>https://blog.example.com/blog/controller?action=postDetail&amp;postSlug=pools</link>"),
+        assertTrue(xml.contains("<link>https://blog.example.com/blog/post/pools</link>"),
                 xml);
         assertFalse(xml.contains("secret"), "a draft is not in the feed");
         assertFalse(xml.contains("later"), "a scheduled post is not in the feed before its date");

@@ -1,7 +1,5 @@
 package by.bsuir.blog.view;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
@@ -14,8 +12,8 @@ import org.apache.commons.lang3.StringUtils;
  * and social networks show for a shared link ({@code fragment/meta.jspf}, in every {@code <head>}):
  * the description, the canonical address and the Open Graph tags. The views call these functions as
  * {@code blog:metaDescription}, {@code blog:canonicalUrl}, {@code blog:absoluteUrl},
- * {@code blog:postPath}, {@code blog:isoTime} and {@code blog:ogLocale}; the values are not escaped,
- * so the views print them through {@code c:out}.
+ * {@code blog:isoTime} and {@code blog:ogLocale}; the values are not escaped, so the views print them
+ * through {@code c:out}. A post's one address is {@code blog:postPath} ({@code routing.Routes}).
  * <p>
  * Every address is absolute and built from the request ({@link SiteUrl}), never configured.
  */
@@ -52,20 +50,11 @@ public final class PageMeta {
     }
 
     /**
-     * The absolute address of a path inside the application ({@code /controller?action=about}): the
-     * request's scheme, host, port and context path in front of it
+     * The absolute address of a path inside the application ({@code /post/hello}, from
+     * {@code routing.Routes}): the request's scheme, host, port and context path in front of it
      */
     public static String absolute(HttpServletRequest request, String pathInsideApp) {
         return SiteUrl.base(request) + pathInsideApp;
-    }
-
-    /**
-     * The path inside the application of the post with this slug, the one address of the post that its
-     * canonical link, its Open Graph tags and its share links give, whatever else the address it was
-     * opened with carried
-     */
-    public static String postPath(String slug) {
-        return "/controller?action=postDetail&postSlug=" + URLEncoder.encode(slug, StandardCharsets.UTF_8);
     }
 
     /**

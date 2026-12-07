@@ -34,7 +34,7 @@ class SendCommentActionTest {
     void testCommentIsStoredUnderTheSessionUserAndGoesBackToThePost() throws Exception {
         ActionResult view = this.action.execute(comment("pools", "Nice post").proxy(), this.response.proxy());
 
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), view);
+        assertEquals(ActionResult.redirect("/post/pools"), view);
         assertEquals(HttpServletResponse.SC_OK, this.response.status());
         assertEquals("Nice post", this.blog.comments.rows().get(0).getText());
         assertEquals(this.blog.carl.getId(), this.blog.comments.rows().get(0).getUserId());
@@ -68,7 +68,7 @@ class SendCommentActionTest {
 
         ActionResult view = this.action.execute(request.proxy(), this.response.proxy());
 
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=secret"), view);
+        assertEquals(ActionResult.redirect("/post/secret"), view);
         assertEquals(this.blog.anna.getId(), this.blog.comments.rows().get(0).getUserId());
     }
 

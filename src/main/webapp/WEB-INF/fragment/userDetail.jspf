@@ -19,8 +19,8 @@
         </c:if>
     </div>
     <nav class="user-card-tabs" aria-label="<fmt:message key='blog.usernav' />">
-        <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${user.login}' /></c:url>" class="user-tabs-link" ${userTab == 'userprofile' or userTab == 'userhome' ? 'aria-current="page"' : ''}><fmt:message key="blog.profile" /></a>
-        <a href="<c:url value=''><c:param name='action' value='userPost' /><c:param name='userLogin' value='${user.login}' /></c:url>" class="user-tabs-link" ${userTab == 'userpost' ? 'aria-current="page"' : ''}><fmt:message key="blog.posts" /></a>
-        <a href="<c:url value=''><c:param name='action' value='userComment' /><c:param name='userLogin' value='${user.login}' /></c:url>" class="user-tabs-link" ${userTab == 'usercomment' ? 'aria-current="page"' : ''}><fmt:message key="blog.comments" /></a>
+        <a href="<c:url value='${blog:authorPath(user.login)}' />" class="user-tabs-link" ${userTab == 'userprofile' or userTab == 'userhome' ? 'aria-current="page"' : ''}><fmt:message key="blog.profile" /></a>
+        <a href="<c:url value='${blog:authorPostsPath(user.login)}' />" class="user-tabs-link" ${userTab == 'userpost' ? 'aria-current="page"' : ''}><fmt:message key="blog.posts" /></a>
+        <a href="<c:url value='${blog:authorCommentsPath(user.login)}' />" class="user-tabs-link" ${userTab == 'usercomment' ? 'aria-current="page"' : ''}><fmt:message key="blog.comments" /></a>
     </nav>
 </div>

@@ -11,7 +11,7 @@
             <ul class="sidebar-list">
                 <c:forEach items="${sidebar.categories}" var="sideCategory">
                     <li>
-                        <a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='category' value='${sideCategory.slug}' /></c:url>" class="sidebar-link" ${not empty listCategory and listCategory.slug == sideCategory.slug ? 'aria-current="page"' : ''}><format:category category="${sideCategory}" /></a>${' '}
+                        <a href="<c:url value='${blog:categoryPath(sideCategory.slug)}' />" class="sidebar-link" ${not empty listCategory and listCategory.slug == sideCategory.slug ? 'aria-current="page"' : ''}><format:category category="${sideCategory}" /></a>${' '}
                         <span class="sidebar-count"><span aria-hidden="true"><c:out value="${sideCategory.posts}" /></span><span class="visually-hidden"><fmt:message key="${blog:plural('blog.postcount', sideCategory.posts, pageLang)}"><fmt:param value="${sideCategory.posts}" /></fmt:message></span></span>
                     </li>
                 </c:forEach>
@@ -24,12 +24,12 @@
             <ul class="sidebar-list">
                 <c:forEach items="${sidebar.tags}" var="sideTag">
                     <li>
-                        <a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='tag' value='${sideTag.title}' /></c:url>" class="sidebar-link" ${not empty listTag and listTag == sideTag.title ? 'aria-current="page"' : ''}><c:out value="${sideTag.title}" /></a>${' '}
+                        <a href="<c:url value='${blog:tagPath(sideTag.title)}' />" class="sidebar-link" ${not empty listTag and listTag == sideTag.title ? 'aria-current="page"' : ''}><c:out value="${sideTag.title}" /></a>${' '}
                         <span class="sidebar-count"><span aria-hidden="true"><c:out value="${sideTag.posts}" /></span><span class="visually-hidden"><fmt:message key="${blog:plural('blog.postcount', sideTag.posts, pageLang)}"><fmt:param value="${sideTag.posts}" /></fmt:message></span></span>
                     </li>
                 </c:forEach>
             </ul>
-            <p class="sidebar-more"><a href="<c:url value=''><c:param name='action' value='tags' /></c:url>"><fmt:message key="blog.sidebar.alltags" /></a></p>
+            <p class="sidebar-more"><a href="<c:url value='${blog:tagIndexPath()}' />"><fmt:message key="blog.sidebar.alltags" /></a></p>
         </section>
     </c:if>
     <c:if test="${not empty sidebar.years}">
@@ -43,7 +43,7 @@
                     <ul class="sidebar-list">
                         <c:forEach items="${sideYear.months}" var="sideMonth">
                             <li>
-                                <a href="<c:url value=''><c:param name='action' value='archive' /><c:param name='year' value='${sideMonth.year}' /><c:param name='month' value='${sideMonth.month}' /></c:url>" class="sidebar-link" ${archiveYear == sideMonth.year and archiveMonth == sideMonth.month ? 'aria-current="page"' : ''}><c:out value="${blog:monthName(sideMonth.year, sideMonth.month, pageLang)}" /></a>${' '}
+                                <a href="<c:url value='${blog:archivePath(sideMonth.year, sideMonth.month)}' />" class="sidebar-link" ${archiveYear == sideMonth.year and archiveMonth == sideMonth.month ? 'aria-current="page"' : ''}><c:out value="${blog:monthName(sideMonth.year, sideMonth.month, pageLang)}" /></a>${' '}
                                 <span class="sidebar-count"><span aria-hidden="true"><c:out value="${sideMonth.posts}" /></span><span class="visually-hidden"><fmt:message key="${blog:plural('blog.postcount', sideMonth.posts, pageLang)}"><fmt:param value="${sideMonth.posts}" /></fmt:message></span></span>
                             </li>
                         </c:forEach>

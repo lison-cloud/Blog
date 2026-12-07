@@ -42,10 +42,10 @@
         </c:choose>
         <footer class="site-footer">
             <div class="container footer-bar">
-                <a href="<c:url value='/' />" class="footer-name"><fmt:message key="blog.name" /></a>
+                <a href="<c:url value='${blog:homePath()}' />" class="footer-name"><fmt:message key="blog.name" /></a>
                 <ul class="footer-links">
-                    <li><a href="<c:url value='/controller'><c:param name='action' value='about' /></c:url>" class="footer-link" ${fn:toLowerCase(param.action) == 'about' ? 'aria-current="page"' : ''}><fmt:message key="blog.about" /></a></li>
-                    <li><a href="<c:url value='/controller'><c:param name='action' value='rss' /></c:url>" class="footer-rss" type="application/rss+xml"><fmt:message key="blog.rss" /></a></li>
+                    <li><a href="<c:url value='${blog:aboutPath()}' />" class="footer-link" ${fn:toLowerCase(param.action) == 'about' ? 'aria-current="page"' : ''}><fmt:message key="blog.about" /></a></li>
+                    <li><a href="<c:url value='${blog:feedPath()}' />" class="footer-rss" type="application/rss+xml"><fmt:message key="blog.rss" /></a></li>
                 </ul>
                 <%-- the licence of the posts (owner's decision, 2026-12-07): a plain link to the licence's
                      summary in the page's language, nothing loaded from creativecommons.org --%>

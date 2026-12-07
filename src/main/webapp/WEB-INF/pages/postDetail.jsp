@@ -9,7 +9,7 @@
     <%@ include file="/WEB-INF/fragment/notice.jspf" %>
     <article class="post card post-full">
         <div class="meta-info">
-            <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${post.userLogin}' /></c:url>" class="user-login-link"><c:out value="${post.userLogin}" /></a>
+            <a href="<c:url value='${blog:authorPath(post.userLogin)}' />" class="user-login-link"><c:out value="${post.userLogin}" /></a>
             <span class="meta-info-time">
                 <c:choose>
                     <c:when test="${post.published}"><format:date value="${post.publishedAt}" /></c:when>
@@ -39,14 +39,14 @@
             <div class="post-manage">
                 <c:if test="${account.login == post.userLogin}">
                     <fmt:message key="blog.a11y.editpost" var="editLabel"><fmt:param value="${post.title}" /></fmt:message>
-                    <a href="<c:url value=''><c:param name='action' value='editPost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${editLabel}' />"><fmt:message key="blog.edit" /></a>
+                    <a href="<c:url value='/controller'><c:param name='action' value='editPost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${editLabel}' />"><fmt:message key="blog.edit" /></a>
                 </c:if>
                 <fmt:message key="blog.a11y.deletepost" var="deleteLabel"><fmt:param value="${post.title}" /></fmt:message>
-                <a href="<c:url value=''><c:param name='action' value='deletePost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key="blog.delete" /></a>
+                <a href="<c:url value='/controller'><c:param name='action' value='deletePost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key="blog.delete" /></a>
                 <%-- admins pin a post to the top of the feed, or unpin it (PinPostAction) --%>
                 <c:if test="${account.admin}">
                     <c:set var="pinAction" value="${post.pinned ? 'unpinPost' : 'pinPost'}" />
-                    <form class="inline-form" action="<c:url value=''><c:param name='action' value='${pinAction}' /></c:url>" method="post">
+                    <form class="inline-form" action="<c:url value='/controller'><c:param name='action' value='${pinAction}' /></c:url>" method="post">
                         <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                         <input type="hidden" name="postId" value="<c:out value='${post.id}' />">
                         <c:choose>
@@ -69,7 +69,7 @@
             </div>
             <div class="post-content-category">
                 <span class="post-tags-label"><fmt:message key="blog.category" />:</span>${' '}
-                <a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='category' value='${post.category.slug}' /></c:url>" class="post-category-link"><format:category category="${post.category}" /></a>
+                <a href="<c:url value='${blog:categoryPath(post.category.slug)}' />" class="post-category-link"><format:category category="${post.category}" /></a>
             </div>
         </div>
     </article>
@@ -96,7 +96,7 @@
             <ul class="related-list">
                 <c:forEach items="${relatedPosts}" var="related">
                     <li>
-                        <a href="<c:url value=''><c:param name='action' value='postDetail' /><c:param name='postSlug' value='${related.slug}' /></c:url>" class="related-link"><c:out value="${related.title}" /></a>
+                        <a href="<c:url value='${blog:postPath(related.slug)}' />" class="related-link"><c:out value="${related.title}" /></a>
                         <span class="related-meta"><c:out value="${related.userLogin}" />, <format:date value="${related.publishedAt}" /></span>
                     </li>
                 </c:forEach>
@@ -109,16 +109,13 @@
             <c:choose>
                 <c:when test="${empty account}">
                     <%-- back to this post after logging in (LoginAction keeps the target if it is safe) --%>
-                    <c:url var="postTarget" value='/controller'>
-                        <c:param name='action' value='postDetail' />
-                        <c:param name='postSlug' value='${post.slug}' />
-                    </c:url>
+                    <c:url var="postTarget" value='${blog:postPath(post.slug)}' />
                     <p>
-                        <a href="<c:url value=''><c:param name='action' value='login' /><c:param name='target' value='${postTarget}' /></c:url>"><fmt:message key='blog.cantwritecomment' /></a>
+                        <a href="<c:url value='/controller'><c:param name='action' value='login' /><c:param name='target' value='${postTarget}' /></c:url>"><fmt:message key='blog.cantwritecomment' /></a>
                     </p>
                 </c:when>
                 <c:otherwise>
-                    <form class="stacked-form" action="<c:url value=''><c:param name='action' value='sendComment' /><c:param name='postSlug' value='${post.slug}' /></c:url>" method="post">
+                    <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='sendComment' /><c:param name='postSlug' value='${post.slug}' /></c:url>" method="post">
                         <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                         <c:if test="${comment_failure}">
                             <p id="comment-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
@@ -143,7 +140,7 @@
                         <%-- the id is the target of the links on the user's "Comments" tab --%>
                         <article class="comment" id="comment-<c:out value='${comment.id}' />">
                             <div class="meta-info">
-                                <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${comment.userLogin}' /></c:url>" class="user-login-link"><c:out value="${comment.userLogin}" /></a>
+                                <a href="<c:url value='${blog:authorPath(comment.userLogin)}' />" class="user-login-link"><c:out value="${comment.userLogin}" /></a>
                                 <span class="meta-info-time"><format:date value="${comment.publishedAt}" /></span>
                                 <%-- changed by its author since (UpdateCommentAction) --%>
                                 <c:if test="${not empty comment.updatedAt}">
@@ -160,11 +157,11 @@
                             <%-- its author only, also when an admin (EditCommentAction checks it again) --%>
                             <c:if test="${not empty account and account.id == comment.userId}">
                                 <fmt:message key="blog.a11y.editcomment" var="editCommentLabel"><fmt:param value="${comment.userLogin}" /><fmt:param value="${commentDate}" /></fmt:message>
-                                <a href="<c:url value=''><c:param name='action' value='editComment' /><c:param name='commentId' value='${comment.id}' /></c:url>" class="comment-manage-link" aria-label="<c:out value='${editCommentLabel}' />"><fmt:message key="blog.edit" /></a>
+                                <a href="<c:url value='/controller'><c:param name='action' value='editComment' /><c:param name='commentId' value='${comment.id}' /></c:url>" class="comment-manage-link" aria-label="<c:out value='${editCommentLabel}' />"><fmt:message key="blog.edit" /></a>
                             </c:if>
                             <%-- its author and admins; DeleteCommentAction checks it again --%>
                             <c:if test="${not empty account and (account.admin or account.id == comment.userId)}">
-                                <form class="inline-form" action="<c:url value=''><c:param name='action' value='deleteComment' /></c:url>" method="post">
+                                <form class="inline-form" action="<c:url value='/controller'><c:param name='action' value='deleteComment' /></c:url>" method="post">
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="commentId" value="<c:out value='${comment.id}' />">
                                     <input type="hidden" name="postSlug" value="<c:out value='${post.slug}' />">

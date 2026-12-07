@@ -55,7 +55,7 @@ class DeletePostActionTest {
 
     @Test
     void testAuthorDeletesOwnPostWithItsCommentsAndGoesToTheirList() throws Exception {
-        assertEquals(ActionResult.redirect("/controller?action=userPost&userLogin=anna"), delete(this.blog.anna, this.pools.getId()));
+        assertEquals(ActionResult.redirect("/author/anna/posts"), delete(this.blog.anna, this.pools.getId()));
         assertFalse(exists());
         assertTrue(this.blog.comments.rows().isEmpty());
     }

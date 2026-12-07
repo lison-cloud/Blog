@@ -24,7 +24,7 @@
                     <fmt:message key="blog.a11y.deletetag" var="deleteLabel"><fmt:param value="${tag.title}" /></fmt:message>
                     <tr>
                         <td>
-                            <form action="<c:url value=''><c:param name='action' value='renameTag' /></c:url>" method="post">
+                            <form action="<c:url value='/controller'><c:param name='action' value='renameTag' /></c:url>" method="post">
                                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                 <input type="hidden" name="id" value="<c:out value='${tag.id}' />">
                                 <input type="text" name="title" maxlength="100" required value="<c:out value='${tag.title}' />" aria-label="<c:out value='${titleLabel}' />">
@@ -33,7 +33,7 @@
                         </td>
                         <td><c:out value="${tag.posts}" /></td>
                         <td>
-                            <form action="<c:url value=''><c:param name='action' value='deleteTag' /></c:url>" method="post">
+                            <form action="<c:url value='/controller'><c:param name='action' value='deleteTag' /></c:url>" method="post">
                                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                 <input type="hidden" name="id" value="<c:out value='${tag.id}' />">
                                 <button type="submit" class="button button-small" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key='blog.delete' /></button>
@@ -45,7 +45,7 @@
         </table>
         </div>
         <h2 class="section-title"><fmt:message key="blog.admin.mergetags" /></h2>
-        <form class="inline-fields" action="<c:url value=''><c:param name='action' value='mergeTag' /></c:url>" method="post">
+        <form class="inline-fields" action="<c:url value='/controller'><c:param name='action' value='mergeTag' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <label for="mergeFrom"><fmt:message key="blog.admin.mergefrom" /></label>
             <select id="mergeFrom" name="id">

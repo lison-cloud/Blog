@@ -10,10 +10,7 @@
                 <p class="empty-state"><fmt:message key="blog.nousercomments" /></p>
             </c:if>
             <c:forEach items="${posts}" var="post">
-                <c:url var="postUrl" value=''>
-                    <c:param name='action' value='postDetail' />
-                    <c:param name='postSlug' value='${post.slug}' />
-                </c:url>
+                <c:url var="postUrl" value='${blog:postPath(post.slug)}' />
                 <article class="comment-post card">
                     <div class="post-content-title">
                         <h2 class="post-title">
@@ -24,10 +21,7 @@
                         </h2>
                         <div class="meta-info">
                             <fmt:message key="blog.postby" />${' '}
-                            <a href="<c:url value=''>
-                                <c:param name='action' value='userProfile' />
-                                <c:param name='userLogin' value='${post.userLogin}' />
-                                </c:url>" class="user-login-link"><c:out value="${post.userLogin}" /></a>
+                            <a href="<c:url value='${blog:authorPath(post.userLogin)}' />" class="user-login-link"><c:out value="${post.userLogin}" /></a>
                         </div>
                     </div>
                     <c:forEach items="${post.comments}" var="comment">

@@ -8,7 +8,7 @@
         <p><fmt:message key="blog.admin.passwordreset"><fmt:param><c:out value="${resetLogin}" /></fmt:param></fmt:message></p>
         <div class="temporary-password"><c:out value="${temporaryPassword}" /></div>
         <p><fmt:message key="blog.admin.passwordonce" /></p>
-        <a href="<c:url value=''>
+        <a href="<c:url value='/controller'>
             <c:param name='action' value='adminUsers' />
             <c:if test="${backPage > 1}"><c:param name='page' value='${backPage}' /></c:if>
             </c:url>" class="post-manage-link"><fmt:message key="blog.admin.backtousers" /></a>

@@ -2,10 +2,7 @@
      attributes: comment and post; comment_failure, failure_message and commentText after a refused
      text, which is shown again and announced. Cancel goes back to the comment on its post. --%>
 <fmt:message key="blog.editcomment" var="editTitle" />
-<c:url var="postUrl" value=''>
-    <c:param name='action' value='postDetail' />
-    <c:param name='postSlug' value='${post.slug}' />
-</c:url>
+<c:url var="postUrl" value='${blog:postPath(post.slug)}' />
 <template:base htmlTitle="${editTitle}">
     <div class="card comment-edit">
         <h1 class="page-title"><c:out value="${editTitle}" /></h1>
@@ -13,7 +10,7 @@
         <c:if test="${comment_failure}">
             <p id="comment-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
         </c:if>
-        <form class="stacked-form" action="<c:url value=''><c:param name='action' value='updateComment' /></c:url>" method="post">
+        <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='updateComment' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <input type="hidden" name="commentId" value="<c:out value='${comment.id}' />">
             <div class="form-field">

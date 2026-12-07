@@ -1,8 +1,5 @@
 package by.bsuir.blog.action.impl;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -18,6 +15,7 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -130,19 +128,9 @@ final class PostEditor {
      */
     static ActionResult afterSave(Post post, String authorLogin) {
         if (post.isPublished()) {
-            return ActionResult.redirect(
-                    "/controller?action=postDetail&" + Action.SLUG_PARAM + "=" + encode(post.getSlug()));
+            return ActionResult.redirect(Routes.post(post.getSlug()));
         }
-        return ActionResult.redirect("/controller?action=userPost&" + Action.USER_LOGIN + "=" + encode(authorLogin));
-    }
-
-    /** A query-string value; a login may hold any character */
-    static String encode(String value) {
-        try {
-            return URLEncoder.encode(value, StandardCharsets.UTF_8.name());
-        } catch (UnsupportedEncodingException e) {
-            throw new IllegalStateException(e);
-        }
+        return ActionResult.redirect(Routes.authorPosts(authorLogin));
     }
 
 }

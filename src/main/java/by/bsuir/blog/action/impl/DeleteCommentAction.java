@@ -9,6 +9,7 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.exception.PostCommentServiceException;
@@ -51,7 +52,7 @@ public class DeleteCommentAction
         if (postSlug == null || postSlug.isEmpty()) {
             return ActionResult.home();
         }
-        return ActionResult.redirect("/controller?action=postDetail&" + SLUG_PARAM + "=" + PostEditor.encode(postSlug));
+        return ActionResult.redirect(Routes.post(postSlug));
     }
 
 }
