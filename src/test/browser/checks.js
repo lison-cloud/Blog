@@ -34,15 +34,15 @@ const ENGINES = ['chromium', 'firefox', 'webkit'];
 
 function pagesFor(role, slugs) {
   const p = {
-    feed: '/controller',
-    post: `/controller?action=postDetail&postSlug=${slugs[0]}`,
-    tags: '/controller?action=tags',
-    category: '/controller?action=relatedPost&category=develop',
-    search: '/controller?action=search&q=a',
-    archive: '/controller?action=archive&year=2021&month=12',
-    about: '/controller?action=about',
-    author: '/controller?action=userProfile&userLogin=writer',
-    notfound: '/controller?action=nosuchaction',
+    feed: '/',
+    post: `/post/${encodeURIComponent(slugs[0])}`,
+    tags: '/tags',
+    category: '/category/develop',
+    search: '/search?q=a',
+    archive: '/archive/2021/12',
+    about: '/about',
+    author: '/author/writer',
+    notfound: '/post/no-such-post/x',
   };
   if (role === 'anon') {
     p.login = '/controller?action=login';
@@ -189,7 +189,7 @@ function refusedForms(slugs) {
       await lib.submit(page, 'form [type=submit]');
     } },
     { name: 'comment-empty', form: 'comment', fields: ['comment-content'], as: 'writer', async submit(page) {
-      await page.goto(`${BASE}/controller?action=postDetail&postSlug=${slugs[0]}`);
+      await page.goto(`${BASE}/post/${encodeURIComponent(slugs[0])}`);
       await page.fill('#comment-content', '   ');
       await lib.submit(page, 'form.stacked-form [type=submit]');
     } },
@@ -305,7 +305,7 @@ async function keyboard(browser, engine, failures) {
       }
       try {
         if (loggedIn) await lib.login(page, 'writer');
-        await page.goto(`${BASE}/controller?action=tags`);
+        await page.goto(`${BASE}/tags`);
         const first = await tab();
         if (first.cls !== 'skip-link') fail(`the first Tab reached ${first.name}, not the skip link`);
         await page.screenshot({ path: path.join(dir, `${label}-skiplink.png`) });
@@ -314,7 +314,7 @@ async function keyboard(browser, engine, failures) {
         log.push(`${label}: Enter on the skip link -> focus ${afterSkip.name} #${afterSkip.id}`);
         if (afterSkip.id !== 'main') fail(`Enter on the skip link left the focus on ${afterSkip.name}`);
 
-        await page.goto(`${BASE}/controller?action=tags`);
+        await page.goto(`${BASE}/tags`);
         await tabUntil(f => f.cls === 'language-toggle', 'the language menu');
         await page.keyboard.press('Enter');
         if (!await page.evaluate(() => document.querySelector('.language-menu').open)) fail('Enter did not open the language menu');
@@ -326,7 +326,7 @@ async function keyboard(browser, engine, failures) {
         await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
         const lang = await page.getAttribute('html', 'lang');
         log.push(`${label}: Enter on ${href} -> ${page.url().split('/blog')[1]}, <html lang="${lang}">`);
-        if (lang !== 'ru' || !page.url().includes('action=tags')) fail(`the language link led to ${page.url()} in "${lang}"`);
+        if (lang !== 'ru' || !page.url().endsWith('/blog/tags')) fail(`the language link led to ${page.url()} in "${lang}"`);
 
         if (vp[0] < 768) {
           await tabUntil(f => f.cls === 'nav-toggle-button', '"Menu"');
@@ -347,7 +347,7 @@ async function keyboard(browser, engine, failures) {
         await page.screenshot({ path: path.join(dir, `${label}-after-nav.png`) });
 
         if (loggedIn) {
-          await page.goto(`${BASE}/controller?action=tags`);
+          await page.goto(`${BASE}/tags`);
           if (vp[0] < 768) {
             await tabUntil(x => x.cls === 'nav-toggle-button', '"Menu"');
             await page.keyboard.press('Enter');
@@ -389,7 +389,7 @@ async function menus(browser, engine, failures) {
         await page.mouse.click(box.x + 4, box.y + box.height / 2);
       };
       try {
-        await page.goto(`${BASE}/controller?action=tags`);
+        await page.goto(`${BASE}/tags`);
         const scripts = await page.evaluate(() => [...document.scripts].map(x => x.getAttribute('src') + (x.defer ? ' defer' : '')));
         ok(`scripts: ${scripts.join(', ')}`);
 
@@ -456,7 +456,7 @@ async function menus(browser, engine, failures) {
         await Promise.all([page.waitForNavigation(), page.click('.language-link[href*="language=ru"]')]);
         const lang = await page.getAttribute('html', 'lang');
         ok(`the Russian link -> ${page.url().split('/blog')[1]}, <html lang="${lang}">`);
-        if (lang !== 'ru' || !page.url().includes('action=tags')) fail(`the Russian link led to ${page.url()} in "${lang}"`);
+        if (lang !== 'ru' || !page.url().endsWith('/blog/tags')) fail(`the Russian link led to ${page.url()} in "${lang}"`);
       } catch (e) {
         fail(e.message.split('\n')[0]);
       }

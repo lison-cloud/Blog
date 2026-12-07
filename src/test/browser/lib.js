@@ -135,8 +135,8 @@ const SEED_POSTS = [
 ];
 
 async function findSlug(page, title) {
-  const res = await page.request.get(`${BASE}/controller?action=search&q=${encodeURIComponent(title)}`);
-  const m = (await res.text()).match(/action=postDetail&amp;postSlug=([\w%-]+)/);
+  const res = await page.request.get(`${BASE}/search?q=${encodeURIComponent(title)}`);
+  const m = (await res.text()).match(/href="[^"]*\/post\/([\w%.~-]+)"/);
   return m ? decodeURIComponent(m[1]) : null;
 }
 
@@ -154,7 +154,9 @@ async function seed(browser) {
       await page.fill('textarea[name=content]', post.content);
       await page.fill('input[name=tag]', post.tag);
       await submit(page, 'form.post-write [type=submit]');
-      slug = new URL(page.url()).searchParams.get('postSlug');
+      // a saved post is shown at its readable address, /post/<slug>
+      const shown = new URL(page.url()).pathname.match(/\/post\/([^/]+)$/);
+      slug = shown ? decodeURIComponent(shown[1]) : null;
       if (!slug) throw new Error(`seed: "${post.title}" was not saved (${page.url()})`);
       if (slugs.length === 0) {
         await page.fill('#comment-content',
