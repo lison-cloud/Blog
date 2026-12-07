@@ -126,6 +126,8 @@ public class BlogMetadata
                 .nullable("p_updatedAt", PostEntity::getUpdatedAt, PostEntity::setUpdatedAt, Timestamp.class)
                 .nullable("p_publishedAt", PostEntity::getPublishedAt, PostEntity::setPublishedAt, Timestamp.class)
                 .column(P_PINNED, PostEntity::isPinned, PostEntity::setPinned, Boolean.class)
+                // INT UNSIGNED, read as an Integer: a TEXT of at most 65,535 bytes holds far fewer words
+                .column("p_wordCount", PostEntity::getWordCount, PostEntity::setWordCount, Integer.class)
                 .build();
     }
 

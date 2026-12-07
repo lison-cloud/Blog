@@ -27,6 +27,7 @@ import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
+import by.bsuir.blog.service.util.ReadingTime;
 
 /**
  * {@link PostRepositoryImpl} on MySQL. The seed has four published posts, one per author:
@@ -70,6 +71,30 @@ class PostRepositoryImplIT {
         post.setCreatedAt(Timestamp.valueOf(createdAt));
         post.setPublishedAt(publishedAt == null ? null : Timestamp.valueOf(publishedAt));
         return post;
+    }
+
+    /** create.sql stores the word counts that PostService.save would have computed */
+    @Test
+    void testTheSeedsWordCountsAreThoseOfTheTexts() throws Exception {
+        List<PostEntity> seeded = new ArrayList<>();
+        for (long id = 1; id <= 4; id++) {
+            seeded.add(this.posts.find(id).get());
+        }
+        for (PostEntity post : seeded) {
+            assertTrue(post.getWordCount() > 0, post.getSlug());
+            assertEquals(ReadingTime.words(post.getContent()), post.getWordCount(), post.getSlug());
+        }
+    }
+
+    /** A list row carries the stored count, though its content is cut */
+    @Test
+    void testListRowsCarryTheWordCount() throws Exception {
+        PostEntity post = post("counted", true, "2026-01-01 10:00:00", "2026-01-01 10:00:00");
+        post.setWordCount(1234);
+        this.posts.add(post);
+        PostRow row = this.posts.getPage(PostFilter.published(NOW).withAuthor("writer"), 0, 1).get(0);
+        assertEquals("counted", row.getSlug());
+        assertEquals(1234, row.getWordCount());
     }
 
     @Test

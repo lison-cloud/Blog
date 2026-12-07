@@ -16,6 +16,7 @@
                     <c:otherwise><format:date value="${post.createdAt}" /></c:otherwise>
                 </c:choose>
             </span>
+            <span class="post-reading-time"><fmt:message key="${blog:plural('blog.readingtime', post.readingMinutes, pageLang)}"><fmt:param value="${post.readingMinutes}" /></fmt:message></span>
             <c:if test="${not post.published}">
                 <span class="post-draft"><fmt:message key="blog.draft" /></span>
             </c:if>

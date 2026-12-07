@@ -1070,4 +1070,46 @@ class PostServiceImplTest {
         assertTrue(sidebar.getMonths().isEmpty());
     }
 
+    /** A text of this many words */
+    private static String words(int count) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            text.append(i % 20 == 19 ? "word\n\n" : "word ");
+        }
+        return text.toString();
+    }
+
+    @Test
+    void testSaveAndUpdateStoreTheWordCountOfTheText() throws Exception {
+        Post post = new Post();
+        post.setUserLogin("anna");
+        post.setTitle("Counted");
+        post.setContent("# Heading\n\nA *short* [text](https://example.com/a/b) - with `code`.");
+        post.setCategory(this.java);
+        post.setPublished(true);
+        this.service.save(post);
+        // Heading, A, short, text, with, code; not the address, the markup or the lone dash
+        assertEquals(6, this.posts.find(post.getId()).get().getWordCount());
+
+        Post edited = edited(post.getSlug());
+        edited.setContent(words(450));
+        this.service.update(edited);
+        assertEquals(450, this.posts.find(post.getId()).get().getWordCount());
+    }
+
+    @Test
+    void testPostsCarryTheirReadingTimeFromTheStoredCountNotTheCutBody() throws Exception {
+        PostEntity longPost = post("long", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        // the list reads only the first 2000 characters, about 400 of these words
+        longPost.setContent(words(1000));
+        longPost.setWordCount(1000);
+        PostEntity shortPost = post("short", this.anna, this.java, "2026-01-01 11:00:00", "2026-01-02 11:00:00");
+        shortPost.setWordCount(3);
+
+        List<Post> listed = items(this.service.getLatestPost(1));
+        assertEquals(1, listed.get(0).getReadingMinutes(), "at least a minute");
+        assertEquals(5, listed.get(1).getReadingMinutes(), "1000 words at 200 a minute");
+        assertEquals(5, this.service.getBySlug("long").get().getReadingMinutes());
+    }
+
 }

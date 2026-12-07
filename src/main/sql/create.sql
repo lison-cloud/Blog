@@ -89,6 +89,9 @@ CREATE TABLE post (
     p_publishedAt DATETIME NULL DEFAULT NULL,
     -- pinned by an admin: the feed lists the pinned posts the public sees before all others
     p_pinned BOOLEAN NOT NULL DEFAULT 0,
+    -- the number of words of p_content's text without its Markdown, written with every save; the
+    -- reading time of the cards and the post page comes from it (service.util.ReadingTime)
+    p_wordCount INT UNSIGNED NOT NULL DEFAULT 0,
     FOREIGN KEY (p_u_id) REFERENCES user (u_id) 
     ON DELETE NO ACTION
     ON UPDATE NO ACTION,
@@ -197,6 +200,13 @@ VALUES (5, 3, 'Японский дизайн — больше, чем миним
  1, '596679', '2021-12-29 11:43:00','2022-1-1 11:43:00' );
  
  
+
+-- the word counts of the posts' texts, as PostService.save would have stored them
+-- (service.util.ReadingTime.words; PostRepositoryImplIT checks them)
+UPDATE post SET p_wordCount = 163 WHERE p_id = 1;
+UPDATE post SET p_wordCount = 42 WHERE p_id = 2;
+UPDATE post SET p_wordCount = 76 WHERE p_id = 3;
+UPDATE post SET p_wordCount = 71 WHERE p_id = 4;
 
 -- comment table: user 6 is Andrey2008, user 2 is writer
 INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)

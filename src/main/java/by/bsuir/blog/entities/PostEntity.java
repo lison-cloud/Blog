@@ -17,6 +17,8 @@ public class PostEntity
     private boolean published;
     /** Pinned by an admin to the top of the feed (while the post is visible) */
     private boolean pinned;
+    /** The words of the content's text (service.util.ReadingTime), stored so that lists need not read the whole body */
+    private int wordCount;
     private Timestamp publishedAt;
     private Timestamp createdAt;
     private Timestamp updatedAt;
@@ -74,6 +76,14 @@ public class PostEntity
 
     public void setPinned(boolean pinned) {
         this.pinned = pinned;
+    }
+
+    public int getWordCount() {
+        return wordCount;
+    }
+
+    public void setWordCount(int wordCount) {
+        this.wordCount = wordCount;
     }
 
     public Timestamp getPublishedAt() {

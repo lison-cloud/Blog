@@ -44,6 +44,7 @@ import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.service.util.ReadingTime;
 import by.bsuir.blog.service.util.SlugUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
 
@@ -260,6 +261,7 @@ public class PostServiceImpl
                 entity.setTitle(post.getTitle());
                 entity.setSlug(post.getSlug());
                 entity.setContent(post.getContent());
+                entity.setWordCount(ReadingTime.words(post.getContent()));
                 entity.setCategoryId(post.getCategory().getId());
                 if (!post.isPublished()) {
                     entity.setPublishedAt(null);
@@ -395,6 +397,7 @@ public class PostServiceImpl
         post.setTitle(entity.getTitle());
         post.setSlug(entity.getSlug());
         post.setContent(entity.getContent());
+        post.setReadingMinutes(ReadingTime.minutes(entity.getWordCount()));
 
         post.setPublished(entity.isPublished());
         post.setScheduled(isScheduled(entity.isPublished(), entity.getPublishedAt(), now()));
@@ -422,6 +425,7 @@ public class PostServiceImpl
         entity.setTitle(post.getTitle());
         entity.setSlug(post.getSlug());
         entity.setContent(post.getContent());
+        entity.setWordCount(ReadingTime.words(post.getContent()));
 
         entity.setPublished(post.isPublished());
         entity.setPublishedAt(post.getPublishedAt());
@@ -570,6 +574,8 @@ public class PostServiceImpl
         post.setTitle(row.getTitle());
         post.setSlug(row.getSlug());
         post.setContent(row.getContent());
+        // from the stored count: the content of a list row is cut short
+        post.setReadingMinutes(ReadingTime.minutes(row.getWordCount()));
         post.setPublished(row.isPublished());
         post.setScheduled(isScheduled(row.isPublished(), row.getPublishedAt(), now));
         post.setPinned(row.isPinned());

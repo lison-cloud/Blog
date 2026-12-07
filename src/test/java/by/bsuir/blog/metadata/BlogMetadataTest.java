@@ -59,7 +59,7 @@ class BlogMetadataTest {
 
     private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\) ENGINE",
             Pattern.DOTALL);
-    private static final Pattern COLUMN = Pattern.compile("^\\s*(\\w+) (BIGINT|VARCHAR|TEXT|BOOLEAN|DATETIME)\\b(.*)$");
+    private static final Pattern COLUMN = Pattern.compile("^\\s*(\\w+) (BIGINT|INT|VARCHAR|TEXT|BOOLEAN|DATETIME)\\b(.*)$");
 
     /** Column name to "may be NULL", per table, read from create.sql */
     private static Map<String, Map<String, Boolean>> schema() throws IOException {

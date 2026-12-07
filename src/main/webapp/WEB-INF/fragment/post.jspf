@@ -33,6 +33,8 @@
                     </c:if>
                     <%-- read for the whole page in one query (PostService); the form follows the number --%>
                     <span class="post-comment-count"><fmt:message key="${blog:plural('blog.commentcount', post.commentCount, pageLang)}"><fmt:param value="${post.commentCount}" /></fmt:message></span>
+                    <%-- from the word count stored with the post (service.util.ReadingTime), not from the cut body --%>
+                    <span class="post-reading-time"><fmt:message key="${blog:plural('blog.readingtime', post.readingMinutes, pageLang)}"><fmt:param value="${post.readingMinutes}" /></fmt:message></span>
                 </div>
                 <h2 class="post-title"><a href="<c:out value='${postUrl}' />" class="post-title-link"><c:out value="${post.title}" /></a></h2>
                 <div class="post-content-tags">
