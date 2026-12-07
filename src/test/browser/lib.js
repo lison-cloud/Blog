@@ -118,6 +118,7 @@ async function ariaSnapshot(page, dir, name, options) {
 const SEED_POSTS = [
   {
     title: 'Pneumonoultramicroscopicsilicovolcanoconiosis_unbroken_title_for_overflow1',
+    lang: 'en',
     tag: 'averyveryverylongtagnamewithoutanyspacesatallforoverflowtesting short',
     content: [
       'A paragraph with an unbroken word: Pneumonoultramicroscopicsilicovolcanoconiosisxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx and a long link https://example.org/a/very/long/path/without/any/spaces/that/goes/on/and/on/and/on.',
@@ -135,6 +136,7 @@ const SEED_POSTS = [
   },
   {
     title: 'Очень длинный заголовок поста, чтобы проверить перенос строк на телефоне',
+    lang: 'ru',
     tag: 'тест длинныйтегбезпробеловдляпроверкипереноса',
     content: 'Текст поста на русском языке.\n\n## Подзаголовок\n\n- пункт один\n- пункт два',
   },
@@ -156,6 +158,8 @@ async function seed(browser) {
     if (!slug) {
       await page.goto(`${BASE}/controller?action=writePost`);
       await page.selectOption('select[name=type]', 'publish');
+      // phase 8 part 4: the post's language (S9); the editor starts at the interface's, English here
+      await page.selectOption('select[name=postLanguage]', post.lang);
       await page.fill('input[name=title]', post.title);
       await page.fill('textarea[name=content]', post.content);
       await page.fill('input[name=tag]', post.tag);
@@ -199,6 +203,11 @@ async function seedMember(browser, slug) {
   if (!(await page.content()).includes(HELD_COMMENT)) {
     await page.fill('#comment-content', HELD_COMMENT);
     await submit(page, 'form.stacked-form [type=submit]');
+  }
+  // phase 8 part 4 (S14): the member likes and saves the first seed post, unless done on a run before
+  for (const label of ['Like post: ', 'Save for later: ']) {
+    const button = page.locator(`button[aria-label^="${label}"]`);
+    if ((await button.getAttribute('aria-pressed')) !== 'true') await submit(page, `button[aria-label^="${label}"]`);
   }
   await page.goto(`${BASE}/controller?action=writerRequest`);
   if (await page.$('#note')) {

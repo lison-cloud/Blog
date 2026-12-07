@@ -24,6 +24,11 @@
 //    become a writer, opens their pages and the admin's moderation queue and writer requests, checks
 //    that the waiting comment is shown only to its author and admins, and checks js/copy-link.js
 //    (the button shown and copying the address with JavaScript, hidden without it, the live region);
+//  - phase 8 part 4: the member likes and saves the first seed post (written in English; the second
+//    in Russian), and the checks look at the like and save buttons (aria-pressed and their names),
+//    the likes on the post and the cards, the language filter of the feed and the feed in Russian,
+//    the member's saved list and writer's (without the member's bookmarks), and press Like and Save
+//    for later twice each, checking the state, the number and the saved list after each press;
 // and fails if any request left the machine. Results, screenshots and snapshots are written to
 // OUT (default target/browser-checks/); summary.json lists every failure.
 'use strict';
@@ -44,6 +49,8 @@ function pagesFor(role, slugs) {
       authorcomments: `/author/${lib.ACCOUNTS.member[2]}/comments`,
       writerrequest: '/controller?action=writerRequest',
       settings: '/controller?action=settings',
+      // phase 8 part 4: the private list of saved posts (S14)
+      saved: '/controller?action=saved',
     };
   }
   const p = {
@@ -56,6 +63,8 @@ function pagesFor(role, slugs) {
     about: '/about',
     author: '/author/writer',
     notfound: '/post/no-such-post/x',
+    // phase 8 part 4: the feed in Russian only (S9)
+    feedru: '/?lang=ru',
   };
   if (role === 'anon') {
     p.login = '/controller?action=login';
@@ -65,6 +74,8 @@ function pagesFor(role, slugs) {
     p.editor = '/controller?action=writePost';
   }
   if (role === 'writer') {
+    // someone else's bookmarks are not in it: writer saved nothing
+    p.saved = '/controller?action=saved';
     // the seed's comment 3 is writer's (on the designer's post)
     p.commentedit = '/controller?action=editComment&commentId=3';
   }
@@ -82,7 +93,6 @@ function pagesFor(role, slugs) {
 // them (role-lang-page: patterns that must all be in it). The seed's first post and its comment are
 // writer's.
 const NAMES = {
-  'writer-en-post': [/link "Edit post: /, /link "Delete post: /, /button "Delete comment by writer, /, /link "Edit comment by writer, /],
   'writer-ru-post': [/link "Редактировать пост «/, /link "Удалить пост «/, /button "Удалить комментарий пользователя writer, /, /link "Редактировать комментарий пользователя writer, /],
   // phase 8: the share links name the service and the post; the author page has its counts and bio
   'anon-en-post': [/link "Telegram: share the post /, /link "Email: share the post /, /\d+ min read/],
@@ -103,26 +113,40 @@ const NAMES = {
   'admin-ru-admincomments': [/button "Одобрить комментарий пользователя reader, /, /button "Удалить комментарий пользователя reader, /],
   'admin-en-adminwriterrequests': [/button "Approve the request of reader"/, /textbox "Reason for declining the request of reader \(optional\)"/, /button "Decline the request of reader"/],
   'admin-ru-adminwriterrequests': [/button "Одобрить заявку пользователя reader"/, /button "Отклонить заявку пользователя reader"/],
-  'member-en-post': [/A held comment from the browser checks/, /Waiting for approval/, /button "Copy link"/, /status/],
-  'member-ru-post': [/Ожидает проверки/, /button "Скопировать ссылку"/],
   'member-en-authorcomments': [/A held comment from the browser checks/, /Waiting for approval/],
   'member-en-writerrequest': [/heading "Become a writer" \[level=1\]/, /heading "Your request" \[level=2\]/, /Waiting/],
   'member-ru-writerrequest': [/heading "Стать автором" \[level=1\]/, /Ожидает/],
   'member-en-settings': [/link "Ask to become a writer"/],
+  // phase 8 part 4: the like and save buttons (pressed: the member likes and saved the post), the
+  // likes on the post and the cards, the language filter, and the saved list
+  'member-en-post': [/A held comment from the browser checks/, /Waiting for approval/, /button "Copy link"/, /status/,
+    /button "Like post: [^"]*" \[pressed\]/, /button "Save for later: [^"]*" \[pressed\]/, /\b1 like\b/],
+  'member-ru-post': [/Ожидает проверки/, /button "Скопировать ссылку"/, /button "Нравится: пост «[^"]*" \[pressed\]/,
+    /button "Сохранить пост «[^"]*" \[pressed\]/, /1 отметка «Нравится»/],
+  'writer-en-post': [/link "Edit post: /, /link "Delete post: /, /button "Delete comment by writer, /, /link "Edit comment by writer, /,
+    /button "Like post: [^"]*"': Like$/m, /button "Save for later: [^"]*"': Save for later$/m],
+  'anon-en-feed': [/navigation "Language of the posts:"/, /link "All"/, /link "Русский"/, /\d+ likes?/],
+  'anon-ru-feed': [/navigation "Язык постов:"/, /link "Все"/, /link "English"/, /\d+ отмет(ка|ки|ок) «Нравится»/],
+  'anon-en-feedru': [/navigation "Language of the posts:"/, /Очень длинный заголовок/],
+  'member-en-saved': [/heading "Saved posts" \[level=1\]/, /Pneumonoultramicroscopicsilicovolcanoconiosis/, /\b1 like\b/],
+  'member-ru-saved': [/heading "Сохранённые посты" \[level=1\]/],
 };
 
 // Phase 8 part 3: what a page must not show its viewer: someone else's comment waiting for approval,
 // and the writer request link for writers
 const NOT_SHOWN = {
-  'anon-en-post': [/A held comment from the browser checks/],
   'anon-ru-post': [/A held comment from the browser checks/],
   'writer-en-post': [/A held comment from the browser checks/, /Waiting for approval/],
   'writer-en-settings': [/Ask to become a writer/],
+  // phase 8 part 4: no buttons for anonymous readers; nobody else's bookmarks; the filter's other language
+  'anon-en-post': [/A held comment from the browser checks/, /button "Like post/, /button "Save for later/],
+  'writer-en-saved': [/Pneumonoultramicroscopicsilicovolcanoconiosis/],
+  'anon-en-feedru': [/Pneumonoultramicroscopicsilicovolcanoconiosis/],
 };
 
 // The reading pages with the sidebar, a complementary landmark named in the page's language, whose
 // links name the current list (aria-current) and whose counts are said in words
-const WITH_SIDEBAR = ['feed', 'post', 'tags', 'category', 'archive', 'about'];
+const WITH_SIDEBAR = ['feed', 'feedru', 'post', 'tags', 'category', 'archive', 'about'];
 const SIDEBAR_NAMES = { en: /complementary "Browse the blog"/, ru: /complementary "Навигация по блогу"/ };
 const SIDEBAR_CONTENT = {
   'en-archive': [/link "December 2021"/, /text: 1 post/],
@@ -570,6 +594,50 @@ async function copyLink(browser, engine, slugs, failures) {
   return log;
 }
 
+// Phase 8 part 4 (S14): the member presses Like and Save for later on the second seed post and
+// presses them again; each press is a POST that comes back to the post's buttons (#reactions) with
+// aria-pressed and the number of likes changed, and the saved list gains the post and loses it again
+async function reactions(browser, engine, slugs, failures) {
+  const log = [];
+  const ctx = await lib.newContext(browser, [360, 740]);
+  const page = await ctx.newPage();
+  const fail = msg => { failures.push(`${engine} reactions: ${msg}`); log.push(`FAIL ${msg}`); };
+  const likes = async () => Number((await page.textContent('#reactions .post-like-count')).match(/\d+/)[0]);
+  const pressed = async label => page.getAttribute(`button[aria-label^="${label}"]`, 'aria-pressed');
+  const saved = async () => {
+    await page.goto(`${BASE}/controller?action=saved`);
+    return (await page.content()).includes(lib.SEED_POSTS[1].title.slice(0, 20));
+  };
+  try {
+    await lib.login(page, 'member');
+    const postUrl = `${BASE}/post/${encodeURIComponent(slugs[1])}`;
+    await page.goto(postUrl);
+    const before = await likes();
+    for (const [label, state] of [['Like post: ', 'true'], ['Like post: ', 'false']]) {
+      await lib.submit(page, `button[aria-label^="${label}"]`);
+      if (!page.url().endsWith('#reactions')) fail(`after pressing ${label} at ${page.url()}`);
+      if ((await pressed(label)) !== state) fail(`${label} aria-pressed is not ${state}`);
+      const count = await likes();
+      if (count !== before + (state === 'true' ? 1 : 0)) fail(`${count} likes after pressing ${label} (${state})`);
+      log.push(`${label.trim()} pressed=${state}: ${count} likes`);
+      if (state === 'true') await page.screenshot({ path: path.join(lib.mkdir(engine, 'reactions'), 'liked.png') });
+    }
+    await lib.submit(page, 'button[aria-label^="Save for later: "]');
+    if ((await pressed('Save for later: ')) !== 'true') fail('Save for later is not pressed');
+    if (!(await saved())) fail('the saved post is not in the saved list');
+    await page.goto(postUrl);
+    await lib.submit(page, 'button[aria-label^="Save for later: "]');
+    if ((await pressed('Save for later: ')) !== 'false') fail('Save for later is still pressed');
+    if (await saved()) fail('the unsaved post is still in the saved list');
+    log.push('saved and unsaved: the list followed');
+  } catch (e) {
+    fail(e.message.split('\n')[0]);
+  }
+  await ctx.close();
+  fs.writeFileSync(path.join(lib.mkdir(engine, 'reactions'), 'reactions.txt'), log.join('\n') + '\n');
+  return log;
+}
+
 // Snapshots that differ between engines (the same page, the same data)
 function compareAria(engines) {
   if (engines.length < 2) return [];
@@ -602,8 +670,9 @@ async function main() {
     const keys = await keyboard(browser, engine, failures);
     const menuLog = await menus(browser, engine, failures);
     const copyLog = await copyLink(browser, engine, slugs, failures);
+    const reactionLog = await reactions(browser, engine, slugs, failures);
     await browser.close();
-    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys, menus: menuLog, copyLink: copyLog };
+    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys, menus: menuLog, copyLink: copyLog, reactions: reactionLog };
     console.log(`${engine} ${version}: ${views} page views, ${failures.length - before} failures`);
   }
   summary.external = [...lib.external];
