@@ -2,6 +2,8 @@
 
 *Written in phase 6 part 2 (2026-11-29). No screen reader could run where the phase was carried out, so this is the part of `doc/plan.md` phase 6, item 4, left to a person. What the automated checks already cover, and what they cannot, is at the end.*
 
+**Done by the owner (2026-12-13): steps 1–20 passed.** Repeat the steps a change touches.
+
 ## Setup
 
 - **NVDA** (Windows, free) with **Firefox** and with **Chrome**; **VoiceOver** (macOS: Cmd+F5; iOS: Settings → Accessibility) with **Safari**. One pairing is the minimum; NVDA + Firefox and VoiceOver + Safari cover the two engines the phase-5 checks never ran.
