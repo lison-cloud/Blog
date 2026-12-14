@@ -22,6 +22,8 @@
          works under any, e.g.
          `-Dblog.context=/journal` -->
     <blog.context>/blog</blog.context>
+    <!-- HTTP port of the Tomcat that `cargo:run` starts, e.g. `-Dblog.port=8081` when 8080 is taken -->
+    <blog.port>8080</blog.port>
     <!-- Manager of the running Tomcat that `cargo:redeploy@manager` deploys to -->
     <tomcat.manager.url>http://localhost:8080/manager/text</tomcat.manager.url>
   </properties>
@@ -208,11 +210,13 @@
           <configuration>
             <type>standalone</type>
             <properties>
-              <cargo.servlet.port>8080</cargo.servlet.port>
+              <cargo.servlet.port>${blog.port}</cargo.servlet.port>
               <!-- What Tomcat 11's catalina.sh adds and Cargo does not: without the add-opens
                    options Tomcat cannot check for memory leaks when the application stops, and
-                   Java 22+ warns about the native access of Tomcat's APR loader -->
-              <cargo.jvmargs>--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.rmi/sun.rmi.transport=ALL-UNNAMED --enable-native-access=ALL-UNNAMED</cargo.jvmargs>
+                   Java 22+ warns about the native access of Tomcat's APR loader. The PROPERTY_SOURCE
+                   option lets Tomcat fill ${...} in META-INF/context.xml from environment variables
+                   (BLOG_TRUSTED_PROXIES; Cargo passes the shell's environment on) -->
+              <cargo.jvmargs>-Dorg.apache.tomcat.util.digester.PROPERTY_SOURCE=org.apache.tomcat.util.digester.EnvironmentPropertySource --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.rmi/sun.rmi.transport=ALL-UNNAMED --enable-native-access=ALL-UNNAMED</cargo.jvmargs>
             </properties>
           </configuration>
           <deployables>

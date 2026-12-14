@@ -7,8 +7,9 @@ import jakarta.servlet.http.HttpServletRequest;
  * and guids, the canonical address and Open Graph tags of every page ({@link PageMeta}) and the
  * share links of a post ({@link ShareLinks}). They are built from the request (scheme, host, port, context path), never configured
  * or hardcoded, so they follow whatever address the reader used. Behind a reverse proxy that
- * terminates TLS, the container must be told the original scheme and host (Tomcat's
- * {@code RemoteIpValve}); the application does not read forwarding headers itself.
+ * terminates TLS, Tomcat's {@code RemoteIpValve} ({@code META-INF/context.xml}) gives the request the
+ * browser's scheme and port 443 from the trusted proxy's {@code X-Forwarded-Proto}, and the Host
+ * header is the one the browser sent; the application does not read forwarding headers itself.
  */
 public final class SiteUrl {
 
