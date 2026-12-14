@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Blog web application: a Java 17 Jakarta EE 11 servlet/JSP WAR (`by.bsuir:blog`) for Tomcat 11, built with Maven, backed by MySQL. No Spring, no Hibernate, no DI framework — the front controller, the composition root that wires everything through constructors, the ORM-like `mapper` package with its transactions, and its connection pool are all hand-written. `doc/plan.md` is the plan for finishing the app, and `doc/review.md` lists the known defects by id (A1, B8, …).
+Blog web application: a Java 17 Jakarta EE 11 servlet/JSP WAR (`by.bsuir:blog`) for Tomcat 11, built with Maven, backed by MySQL. No Spring, no Hibernate, no DI framework — the front controller, the composition root that wires everything through constructors, the ORM-like `mapper` package with its transactions, and its connection pool are all hand-written. `doc/plan.md` is the plan for finishing the app (done), `doc/cloud-plan.md` the proposed plan for running it on Google Cloud (not started), and `doc/review.md` lists the known defects by id (A1, B8, …).
 
 ## Commands
 
