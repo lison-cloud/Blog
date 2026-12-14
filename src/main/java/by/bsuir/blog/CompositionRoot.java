@@ -71,6 +71,7 @@ import by.bsuir.blog.action.impl.UserPostAction;
 import by.bsuir.blog.action.impl.UserProfileAction;
 import by.bsuir.blog.action.impl.WritePostAction;
 import by.bsuir.blog.action.impl.WriterRequestAction;
+import by.bsuir.blog.health.DatabaseReadiness;
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.EntityManager;
 import by.bsuir.blog.mapper.EntityManagerFactory;
@@ -154,8 +155,8 @@ public final class CompositionRoot {
      * @param pool
      *            the connection pool, which the caller owns and closes when the application stops
      * @return what the web layer uses: the action factory, through which the controller reaches
-     *         everything built here, the check of the session's account, the navbar's categories and
-     *         the session store
+     *         everything built here, the check of the session's account, the navbar's categories,
+     *         the session store and the database's readiness
      */
     public static Application build(ConnectionPool pool) {
         // persistence: the one entity manager of the application, the tables it maps, and the
@@ -269,8 +270,9 @@ public final class CompositionRoot {
         register(actions, "approvewriterrequest", post(ADMIN), new DecideWriterRequestAction(writerRequestService, true));
         register(actions, "declinewriterrequest", post(ADMIN), new DecideWriterRequestAction(writerRequestService, false));
 
+        // the readiness check (/health/ready) asks the pool itself, not a repository
         return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService),
-                new NavigationMenu(categoryService), sessionService);
+                new NavigationMenu(categoryService), sessionService, new DatabaseReadiness(pool));
     }
 
     /** Adds the action under the name, with its rule; a name can be registered once */

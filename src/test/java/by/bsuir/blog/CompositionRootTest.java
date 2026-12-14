@@ -5,6 +5,7 @@ import static by.bsuir.blog.security.Access.ANYONE;
 import static by.bsuir.blog.security.Access.MEMBER;
 import static by.bsuir.blog.security.Access.WRITER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -284,6 +285,11 @@ class CompositionRootTest {
 
         assertEquals(Duration.ofMinutes(30), application.getSessionService().idleTimeout());
         assertTrue(application.getSessionService().isToken(application.getSessionService().newToken()));
+    }
+
+    @Test
+    void testTheApplicationCarriesTheReadinessCheckWithoutAskingThePoolYet() {
+        assertNotNull(CompositionRoot.build(unusedPool()).getDatabaseReadiness());
     }
 
 }

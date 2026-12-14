@@ -90,6 +90,21 @@
     <url-pattern>/robots.txt</url-pattern>
   </servlet-mapping>
 
+  <!-- The health checks of Cloud Run's probes (HealthServlet): exactly these two paths, which no
+       pattern of the router covers. They pass only encodingFilter and log4jServletFilter: no
+       session, no locale, no controller, no access check. -->
+  <servlet>
+    <servlet-name>health</servlet-name>
+    <servlet-class>by.bsuir.blog.controller.HealthServlet</servlet-class>
+    <load-on-startup>3</load-on-startup>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>health</servlet-name>
+    <url-pattern>/health/live</url-pattern>
+    <url-pattern>/health/ready</url-pattern>
+  </servlet-mapping>
+
   <!-- Filters run in the order of their filter-mapping elements. encodingFilter must stay
        first: once a filter (LocaleFilter) has read a parameter, the request's character encoding
        can no longer be set. Access rules are not a filter: the controller checks each action's
