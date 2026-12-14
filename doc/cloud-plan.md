@@ -244,11 +244,13 @@ Each phase ends with a "done when" that is observed, as in `doc/plan.md`.
 
 Each item is a commit with tests, in this order.
 
-1. **Session store** (C8; part 1, started on 2026-12-14).
+1. **Session store** (C8; part 1). **Done on 2026-12-14** (7aa0dc3, 5c65af1, 36d1edf; how it works: `doc/arch.md`, "Session state").
    - A table `http_session` holds the SHA-256 of a random 32-byte cookie token (never the token itself), the session's attributes in a hand-written, typed encoding (no Java deserialization of database content), and the creation, last-access and expiry times (30 minutes idle, as now).
    - A filter wraps each request. Its `getSession` returns a session backed by the table and reads it only when the request carries the cookie, so anonymous readers still cost nothing and get no cookie.
    - It writes a changed session before a redirect can reach the browser. It rotates the id on log-in (`changeSessionId`), deletes the row on log-out, and removes expired rows without a background thread.
    - Every Tomcat instance then sees the same sessions.
+   - As built: `filter.SessionFilter` (mapped to the controller, the router and every ERROR dispatch) and the `session` package; the cookie `BLOG_SESSION`; one SELECT for a request with the cookie and none without; an UPDATE with a version check when the session changed, so two requests of one session keep each other's change; a touch of the expiry at most once a minute; up to 100 expired rows deleted whenever a session is created. A store failure fails the request like a database failure.
+   - Observed on 2026-12-14 with two Tomcat 11.0.29 containers (JRE 17) on one MySQL 8.4.13: logged in on one, the other showed the member, accepted a comment with a CSRF token either one had shown, and kept the language chosen on the first; a log-out on the second made the reader anonymous on both, with the language kept. No response carried `JSESSIONID`, and no anonymous reading page (feed, post, tags, about, RSS, sitemap, robots.txt, search, 404) sent a cookie on either. The browser checks passed against one of them.
 2. **Proxy awareness.**
    - Add `src/main/webapp/META-INF/context.xml` with `RemoteIpValve` (`X-Forwarded-Proto`, `X-Forwarded-For`, `internalProxies` for `169.254.0.0/16`, `35.191.0.0/16` and `130.211.0.0/22`).
    - The session store's cookie is `Secure` whenever the request is secure, `HttpOnly` and `SameSite=Lax`.
@@ -393,7 +395,7 @@ So the whole setup costs **about $70–85 a month**. New accounts get $300 of cr
   - one SELECT on every request that carries the cookie;
   - a write when the session changes, or when its expiry must move forward.
   
-  The integration tests count them, like the other per-page rules. Two parallel requests of one member can overwrite each other's change to the same session row; for this app's attributes that can lose at most one notice.
+  The integration tests count them, like the other per-page rules (`SessionFilterIT`). Two parallel requests of one member do not overwrite each other's change: the write checks the row's version, and the request that lost reads the newer row, replays its own changes and writes again. `LocaleFilter`'s `latest` changes on most page views of a session holder, so such a view usually costs that UPDATE too; storing it as a path (phase B part 3) does not change that, and dropping `latest` (the language links name their page anyway) would.
 - **Schema changes become a discipline.** `create.sql` is no longer edited in place for anything that has reached production, and expand-then-contract must be kept, because a rollback runs old code on the new schema.
 - **Cloud Armor's rate limits** must leave room for a writer saving drafts; start in preview mode and read the logs before enforcing.
 - **Facts to recheck when building:**
