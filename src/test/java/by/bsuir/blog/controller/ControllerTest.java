@@ -315,4 +315,63 @@ class ControllerTest {
         assertEquals(1, categories.getAllQueries, "the second request uses the cache");
     }
 
+
+    /** The answer to a GET of this old address of a reading page, given as its parameters */
+    private FakeHttpServletResponse old(String... namesAndValues) throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get();
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            request.param(namesAndValues[i], namesAndValues[i + 1]);
+        }
+        return run(request);
+    }
+
+    private static void assertMovedTo(String location, FakeHttpServletResponse response) {
+        assertEquals(HttpServletResponse.SC_MOVED_PERMANENTLY, response.status(), location);
+        assertEquals(location, response.header("Location"));
+    }
+
+    @Test
+    void testOldAddressesOfReadingPagesMovePermanentlyToTheirReadableOnes() throws Exception {
+        assertMovedTo("/blog/", old());
+        assertMovedTo("/blog/?page=2", old("action", "latestPost", "page", "2"));
+        assertMovedTo("/blog/post/%D0%BF%D1%83%D0%BB", old("action", "postDetail", "postSlug", "пул"));
+        assertMovedTo("/blog/category/develop", old("action", "relatedPost", "category", "develop"));
+        assertMovedTo("/blog/tag/Big%20Data?page=2", old("action", "relatedPost", "tag", "Big Data", "page", "2"));
+        assertMovedTo("/blog/tag/C%2B%2B", old("action", "relatedPost", "tag", "C++"));
+        assertMovedTo("/blog/author/writer", old("action", "userProfile", "userLogin", "writer"));
+        assertMovedTo("/blog/author/writer/posts", old("action", "userPost", "userLogin", "writer"));
+        assertMovedTo("/blog/author/writer/comments", old("action", "userComment", "userLogin", "writer"));
+        assertMovedTo("/blog/archive/2022/01", old("action", "archive", "year", "2022", "month", "1"));
+        assertMovedTo("/blog/tags", old("action", "tags"));
+        assertMovedTo("/blog/about", old("action", "About"));
+        assertMovedTo("/blog/search?q=java+8", old("action", "search", "q", "java 8"));
+        assertMovedTo("/blog/feed.xml", old("action", "rss"));
+        assertEquals(0, this.runs, "an old address runs no action");
+    }
+
+    @Test
+    void testTheRedirectFollowsTheContextPath() throws Exception {
+        FakeHttpServletResponse journal = run(FakeHttpServletRequest.get().param("action", "tags").contextPath("/journal"));
+        FakeHttpServletResponse root = run(FakeHttpServletRequest.get().param("action", "tags").contextPath(""));
+
+        assertMovedTo("/journal/tags", journal);
+        assertMovedTo("/tags", root);
+    }
+
+    @Test
+    void testOtherRequestsAreNotRedirected() throws Exception {
+        // a request the router forwarded is at its readable address already
+        FakeHttpServletResponse forwarded = run(FakeHttpServletRequest.get().param("action", "page")
+                .dispatcherType(jakarta.servlet.DispatcherType.FORWARD));
+        assertEquals(HttpServletResponse.SC_OK, forwarded.status());
+        FakeHttpServletResponse routedTags = run(FakeHttpServletRequest.get().param("action", "tags")
+                .dispatcherType(jakarta.servlet.DispatcherType.FORWARD));
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, routedTags.status(), "not registered here, so 404, not 301");
+        // a POST, a page without a readable address, and parameters that cannot be one
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, run(FakeHttpServletRequest.post().param("action", "tags")).status());
+        assertEquals(HttpServletResponse.SC_OK, run(FakeHttpServletRequest.get().param("action", "page")).status());
+        assertEquals(HttpServletResponse.SC_NOT_FOUND,
+                old("action", "postDetail", "postSlug", "a/b").status());
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, old("action", "relatedPost", "category", "a", "tag", "b").status());
+    }
 }

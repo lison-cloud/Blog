@@ -9,14 +9,18 @@
      --link      #0b5f66  on --surface 7.4,  on --page 6.7, on --current 6.5 (links are underlined
                           where they sit in text, so colour is not the only cue)
      --link-hover #063f44 on --surface 11.7
-     white       on --header 11.5, on --footer 13.1, on --link 7.4, on --danger 6.5
+     white       on --header 11.5, on --footer 13.1, on --link 7.4, on --danger 6.5,
+                 on --link-hover 11.7 (a pressed like or save button, S14)
      --header-muted #d8dee4 on --header 8.4;  --rss #f0a040 on --footer 6.1
      --error     #b3261e  on --surface 6.5,  on --page 5.9
      --success   #1a7f37  on --surface 5.1,  on --page 4.6
      --handle    #8a1fa6  on --surface 7.4
      --control   #6e7781  (borders of inputs) on --surface 4.6, on --page 4.1
      --focus     #0b57d0  on --surface 6.4,  on --page 5.8; --focus-dark #ffd24d on --header 8.0,
-                          on --footer 9.1; --text on --focus-dark 11.0 (the skip link) */
+                          on --footer 9.1; --text on --focus-dark 11.0 (the skip link)
+     white       on the avatars' --avatar-0 #0b5f66 7.4, --avatar-1 #8a1fa6 7.4, --avatar-2 #a1400e 6.5,
+                 --avatar-3 #0b57d0 6.4, --avatar-4 #7a4a0c 7.5, --avatar-5 #3b4a8c 8.3,
+                 --avatar-6 #9c2a5c 7.2, --avatar-7 #2d6a1f 6.6 */
 
 /* Roboto Slab, served from the application (fonts/roboto-slab: Apache License 2.0, see NOTICE.txt
    there): the two weights the stylesheets use, subset to Latin and Cyrillic. Text shows in the
@@ -58,6 +62,15 @@
     --code: #f6f8fa;
     --focus: #0b57d0;
     --focus-dark: #ffd24d;
+    /* the avatars' backgrounds (view.Avatar), each under white initials */
+    --avatar-0: #0b5f66;
+    --avatar-1: #8a1fa6;
+    --avatar-2: #a1400e;
+    --avatar-3: #0b57d0;
+    --avatar-4: #7a4a0c;
+    --avatar-5: #3b4a8c;
+    --avatar-6: #9c2a5c;
+    --avatar-7: #2d6a1f;
     --ui-font: 'Roboto Slab', Rockwell, 'DejaVu Serif', Georgia, serif;
     --text-font: Georgia, 'Times New Roman', Times, serif;
     --code-font: ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace;
@@ -437,6 +450,13 @@ main:focus {
     color: var(--rss);
 }
 
+/* the posts' licence, a line of its own under the name and the links */
+.footer-licence {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.9rem;
+}
+
 .footer-rss:hover {
     color: var(--rss);
 }
@@ -486,6 +506,55 @@ main:focus {
 .sidebar-count {
     flex-shrink: 0;
     color: var(--muted);
+}
+
+/* a year of the archive: a disclosure whose summary is the year and its count, laid out as a list item */
+.sidebar-year {
+    border-top: 1px solid var(--line);
+}
+
+.sidebar-year:first-of-type {
+    border-top: 0;
+}
+
+.sidebar-year-summary {
+    /* the containing block of the count's visually hidden words */
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 0;
+    font-family: var(--ui-font);
+    font-size: 0.95rem;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+}
+
+/* the disclosure triangle, drawn here because display: flex drops the engines' own marker; with an
+   empty alternative text (after the slash) where supported, so that it is not read as part of the name */
+.sidebar-year-summary::before {
+    content: "\25B8";
+    content: "\25B8" / "";
+    font-weight: 400;
+}
+
+.sidebar-year[open] > .sidebar-year-summary::before {
+    content: "\25BE";
+    content: "\25BE" / "";
+}
+
+.sidebar-year-summary::-webkit-details-marker {
+    display: none;
+}
+
+.sidebar-year-summary .sidebar-count {
+    margin-left: auto;
+    font-weight: 400;
+}
+
+.sidebar-year .sidebar-list {
+    padding-left: 1.1em;
 }
 
 .sidebar-more {
@@ -698,6 +767,43 @@ main:focus {
     color: var(--muted);
 }
 
+/* the language filter above a list of posts (S9): "Language of the posts: All English Русский", the
+   chosen one bold and underlined by a bar; each link a target of at least 24 px */
+.language-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 0 0 12px;
+    font-family: var(--ui-font);
+}
+
+.language-filter-label {
+    color: var(--muted);
+}
+
+.language-filter-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.language-filter-link {
+    display: inline-block;
+    padding: 2px 0;
+    border-bottom: 3px solid transparent;
+}
+
+.language-filter-link[aria-current] {
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+    border-bottom-color: var(--link);
+}
+
 /* ---------- buttons ---------- */
 
 .button {
@@ -793,6 +899,19 @@ main:focus {
 
 .link-button:hover {
     color: var(--link-hover);
+}
+
+/* "Edit" under one's own comment, before its "Delete": a link of the same size */
+.comment-manage-link {
+    display: inline-block;
+    margin-right: 16px;
+    padding: 4px 0;
+    font-size: 0.95rem;
+}
+
+/* when a comment's author last changed it, after its date */
+.comment-edited {
+    font-style: italic;
 }
 
 /* a form that is only a button */
@@ -940,11 +1059,55 @@ textarea {
 }
 
 .user-card-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 2px 16px;
     padding: 16px;
     border-bottom: 1px solid var(--line);
+}
+
+/* everything but the avatar goes in the second column, one line each */
+.user-card-info > :not(.avatar) {
+    grid-column: 2;
+}
+
+/* the avatar: initials of the login on one of eight colours chosen by the login (view.Avatar), beside
+   the name, as tall as the lines next to it */
+.avatar {
+    grid-row: 1 / span 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    font-family: var(--ui-font);
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1;
+    color: #ffffff;
+    background-color: var(--avatar-0);
+}
+
+.avatar-1 { background-color: var(--avatar-1); }
+.avatar-2 { background-color: var(--avatar-2); }
+.avatar-3 { background-color: var(--avatar-3); }
+.avatar-4 { background-color: var(--avatar-4); }
+.avatar-5 { background-color: var(--avatar-5); }
+.avatar-6 { background-color: var(--avatar-6); }
+.avatar-7 { background-color: var(--avatar-7); }
+
+/* the numbers of the member's posts and comments, on the Profile tab */
+.user-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    font-family: var(--ui-font);
+    color: var(--muted);
 }
 
 .user-card-username {
@@ -987,6 +1150,76 @@ textarea {
 /* one box per post on the "Comments" tab of a user page */
 .comment-post .post-title {
     font-size: 1.2rem;
+}
+
+/* ---------- likes and bookmarks (S14) ---------- */
+
+/* the number of likes and the member's toggle buttons under a post; a pressed one (aria-pressed) is
+   filled, white on --link (7.4:1), with a check mark before its text, so that colour is not the only cue */
+.post-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 12px 0 0;
+    font-family: var(--ui-font);
+}
+
+.reaction-button[aria-pressed="true"] {
+    color: #ffffff;
+    background-color: var(--link);
+}
+
+.reaction-button[aria-pressed="true"]::before {
+    content: "\2713\00a0";
+}
+
+.reaction-button[aria-pressed="true"]:hover {
+    background-color: var(--link-hover);
+    border-color: var(--link-hover);
+}
+
+/* ---------- sharing a post ---------- */
+
+/* plain links in a row that wraps; each is a target of at least 24 px */
+.share-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    font-family: var(--ui-font);
+}
+
+.share-link {
+    display: inline-block;
+    padding: 2px 0;
+}
+
+/* the post's address as text to select and copy; a long one wraps instead of widening the page */
+.permalink {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.permalink-url {
+    overflow-wrap: anywhere;
+}
+
+/* the "Copy link" button (hidden until js/copy-link.js shows it; .button would otherwise override
+   the attribute) and the live region that says whether the copy worked, which stays displayed even
+   when empty so that screen readers know it before it speaks */
+.copy-link-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 12px;
+}
+
+.copy-link[hidden] {
+    display: none;
 }
 
 /* ---------- related posts under a post ---------- */
@@ -1081,6 +1314,46 @@ textarea {
 
 .admin-table .button {
     white-space: nowrap;
+}
+
+/* the moderation queue: a card per waiting comment, its post as the heading, its buttons under it */
+.admin-intro,
+.page-intro {
+    margin: 0 0 12px;
+    color: var(--muted);
+}
+
+.queue-post {
+    margin: 0 0 6px;
+    font-size: 1.1rem;
+    overflow-wrap: anywhere;
+}
+
+.queue-item .comment-text {
+    overflow-wrap: anywhere;
+}
+
+/* a writer request's note in the admin's table: wide enough to read, broken where it must */
+.request-note {
+    min-width: 14rem;
+    max-width: 28rem;
+    overflow-wrap: anywhere;
+}
+
+.request-note p {
+    margin: 0 0 6px;
+}
+
+.writer-request-label {
+    margin: 12px 0 4px;
+    font-size: 1rem;
+}
+
+.queue-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
 }
 
 .temporary-password {

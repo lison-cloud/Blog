@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -27,6 +28,7 @@ import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
+import by.bsuir.blog.service.util.ReadingTime;
 
 /**
  * {@link PostRepositoryImpl} on MySQL. The seed has four published posts, one per author:
@@ -70,6 +72,81 @@ class PostRepositoryImplIT {
         post.setCreatedAt(Timestamp.valueOf(createdAt));
         post.setPublishedAt(publishedAt == null ? null : Timestamp.valueOf(publishedAt));
         return post;
+    }
+
+    /** create.sql stores the word counts that PostService.save would have computed */
+    @Test
+    void testTheSeedsWordCountsAreThoseOfTheTexts() throws Exception {
+        List<PostEntity> seeded = new ArrayList<>();
+        for (long id = 1; id <= 4; id++) {
+            seeded.add(this.posts.find(id).get());
+        }
+        for (PostEntity post : seeded) {
+            assertTrue(post.getWordCount() > 0, post.getSlug());
+            assertEquals(ReadingTime.words(post.getContent()), post.getWordCount(), post.getSlug());
+        }
+    }
+
+    /** create.sql gives each seeded post the language it is written in (S9) */
+    @Test
+    void testTheSeedsLanguagesAreThoseOfTheTexts() throws Exception {
+        List<String> languages = new ArrayList<>();
+        for (long id = 1; id <= 4; id++) {
+            languages.add(this.posts.find(id).get().getLanguage());
+        }
+        assertEquals(Arrays.asList("ru", "en", "en", "ru"), languages);
+    }
+
+    /** A post's language is stored and read back, by find and in a list row */
+    @Test
+    void testTheLanguageIsStoredAndReadInListRows() throws Exception {
+        PostEntity post = post("russian", true, "2026-01-01 10:00:00", "2026-01-01 10:00:00");
+        post.setLanguage("ru");
+        long id = this.posts.add(post);
+        assertEquals("ru", this.posts.find(id).get().getLanguage());
+        assertEquals("ru", this.posts.getPage(PostFilter.published(NOW).withAuthor("writer"), 0, 1).get(0).getLanguage());
+    }
+
+    /** The language filter is a parameter of the count and the page alike (S9) */
+    @Test
+    void testTheLanguageFilterLimitsTheCountAndThePage() throws Exception {
+        assertEquals(2, this.posts.count(PostFilter.published(NOW).withLanguage("ru")));
+        assertEquals(2, this.posts.count(PostFilter.published(NOW).withLanguage("en")));
+        assertEquals(Arrays.asList(4L, 1L), ids(this.posts.getPage(PostFilter.published(NOW).withLanguage("ru"), 0, 10)));
+        assertEquals(Arrays.asList(3L), ids(this.posts.getPage(PostFilter.published(NOW).withLanguage("en").withCategory("admin"), 0, 10)));
+        assertEquals(1, this.posts.count(PostFilter.published(NOW).withLanguage("ru").withText("Японский")));
+    }
+
+    /** A member's saved posts: theirs only, newest saved first, counted and paged alike (S14) */
+    @Test
+    void testTheSavedPostsOfAMemberNewestSavedFirst() throws Exception {
+        ReactionRepositoryImpl reactions = new ReactionRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        reactions.addBookmark(2, 6, Timestamp.valueOf("2026-12-01 10:00:00"));
+        reactions.addBookmark(4, 6, Timestamp.valueOf("2026-12-03 10:00:00"));
+        reactions.addBookmark(1, 6, Timestamp.valueOf("2026-12-02 10:00:00"));
+        reactions.addBookmark(3, 2, Timestamp.valueOf("2026-12-02 10:00:00"));
+        PostFilter saved = PostFilter.published(NOW).withOwner(6).savedBy(6);
+
+        assertEquals(3, this.posts.count(saved));
+        assertEquals(Arrays.asList(4L, 1L, 2L), ids(this.posts.getPage(saved, 0, 10)));
+        assertEquals(Arrays.asList(1L), ids(this.posts.getPage(saved, 1, 1)));
+        assertEquals(Arrays.asList(4L, 1L), ids(this.posts.getPage(saved.withLanguage("ru"), 0, 10)));
+        assertEquals(Arrays.asList(3L), ids(this.posts.getPage(PostFilter.published(NOW).withOwner(2).savedBy(2), 0, 10)));
+        // a post taken back to a draft is left out of another member's list
+        this.db.execute("UPDATE blog.post SET p_published = 0, p_publishedAt = NULL WHERE p_id = 4");
+        assertEquals(Arrays.asList(1L, 2L), ids(this.posts.getPage(saved, 0, 10)));
+        assertEquals(2, this.posts.count(saved));
+    }
+
+    /** A list row carries the stored count, though its content is cut */
+    @Test
+    void testListRowsCarryTheWordCount() throws Exception {
+        PostEntity post = post("counted", true, "2026-01-01 10:00:00", "2026-01-01 10:00:00");
+        post.setWordCount(1234);
+        this.posts.add(post);
+        PostRow row = this.posts.getPage(PostFilter.published(NOW).withAuthor("writer"), 0, 1).get(0);
+        assertEquals("counted", row.getSlug());
+        assertEquals(1234, row.getWordCount());
     }
 
     @Test
@@ -372,6 +449,34 @@ class PostRepositoryImplIT {
 
         assertFalse(this.posts.find(id).isPresent());
         assertEquals(4, this.posts.getAll().size());
+    }
+
+    @Test
+    void testTheSitemapPostsAreTheVisibleOnesByTheirLastChange() throws Exception {
+        this.posts.add(post("draft", false, "2026-11-01 10:00:00", null));
+        this.posts.add(post("scheduled", true, "2026-11-01 10:00:00", "2027-06-01 10:00:00"));
+        // edited after publication: changed last at its update
+        PostEntity edited = this.posts.find(1).get();
+        edited.setUpdatedAt(Timestamp.valueOf("2026-11-20 10:00:00"));
+        this.posts.update(edited);
+        // edited before publication: changed last at its publication
+        PostEntity early = post("early-edit", true, "2026-10-01 10:00:00", "2026-10-10 10:00:00");
+        early.setUpdatedAt(Timestamp.valueOf("2026-10-05 10:00:00"));
+        this.posts.add(early);
+        this.db.statements();
+
+        List<SitemapPost> sitemap = this.posts.getSitemapPosts(NOW, 100);
+
+        assertEquals(1, this.db.statements());
+        assertEquals(Arrays.asList(this.posts.find(1).get().getSlug(), "early-edit", this.posts.find(4).get().getSlug(),
+                this.posts.find(3).get().getSlug(), this.posts.find(2).get().getSlug()),
+                sitemap.stream().map(SitemapPost::getSlug).collect(Collectors.toList()));
+        assertEquals(Timestamp.valueOf("2026-11-20 10:00:00"), sitemap.get(0).getLastModified());
+        assertEquals(Timestamp.valueOf("2026-10-10 10:00:00"), sitemap.get(1).getLastModified());
+        assertEquals(Timestamp.valueOf("2022-01-01 11:43:00"), sitemap.get(2).getLastModified());
+        // the limit, and the scheduled post at its date
+        assertEquals(2, this.posts.getSitemapPosts(NOW, 2).size());
+        assertEquals("scheduled", this.posts.getSitemapPosts(Timestamp.valueOf("2027-06-01 10:00:00"), 1).get(0).getSlug());
     }
 
 }

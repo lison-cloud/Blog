@@ -1,13 +1,12 @@
 package by.bsuir.blog.view;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.List;
 
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.routing.Routes;
 
 /**
  * The RSS 2.0 document of a list of posts. Every text is escaped for XML, and characters that XML
@@ -29,25 +28,32 @@ public final class RssFeed {
     /**
      * @param base
      *            the application's absolute address without a trailing slash ({@link SiteUrl#base})
+     * @param feedPath
+     *            the feed's own path inside the application ({@code Routes.feed(language)}), for its
+     *            {@code atom:link rel="self"}
      * @param title
      *            the channel's title
      * @param description
      *            the channel's description
      * @param language
      *            the channel's language, e.g. {@code en}
+     * @param copyright
+     *            the channel's copyright notice: the licence of posts and comments
      * @param posts
      *            the posts, newest first; each needs a title, slug, content and publication date
      */
-    public static String of(String base, String title, String description, String language, List<Post> posts) {
+    public static String of(String base, String feedPath, String title, String description, String language,
+            String copyright, List<Post> posts) {
         StringBuilder xml = new StringBuilder(2048);
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\">\n");
         xml.append("<channel>\n");
         element(xml, "title", title);
-        element(xml, "link", base + "/controller");
+        element(xml, "link", base + Routes.HOME);
         element(xml, "description", description);
         element(xml, "language", language);
-        xml.append("<atom:link href=\"").append(escape(base + "/controller?action=rss"))
+        element(xml, "copyright", copyright);
+        xml.append("<atom:link href=\"").append(escape(base + feedPath))
                 .append("\" rel=\"self\" type=\"application/rss+xml\"/>\n");
         if (!posts.isEmpty() && posts.get(0).getPublishedAt() != null) {
             element(xml, "lastBuildDate", date(posts.get(0).getPublishedAt()));
@@ -73,13 +79,9 @@ public final class RssFeed {
         return xml.toString();
     }
 
-    /** The absolute address of a post's page */
+    /** The absolute address of a post's page, its readable one */
     static String postUrl(String base, String slug) {
-        try {
-            return base + "/controller?action=postDetail&postSlug=" + URLEncoder.encode(slug, "UTF-8");
-        } catch (UnsupportedEncodingException e) {
-            throw new IllegalStateException("UTF-8 is always supported", e);
-        }
+        return base + Routes.post(slug);
     }
 
     /** The date as RFC 822 wants it, in UTC */

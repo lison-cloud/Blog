@@ -40,7 +40,7 @@ class AnonymousReadingTest {
     private Map<Action, String[]> readingPages() {
         Map<Action, String[]> pages = new LinkedHashMap<>();
         pages.put(new DefaultAction(this.blog.postService, this.blog.sidebar), new String[] {});
-        pages.put(new PostDetailAction(this.blog.postService, this.blog.sidebar), new String[] { Action.SLUG_PARAM, "pools" });
+        pages.put(new PostDetailAction(this.blog.postService, this.blog.reactionService, this.blog.sidebar), new String[] { Action.SLUG_PARAM, "pools" });
         RelatedPostAction related = new RelatedPostAction(this.blog.postService, this.blog.categoryService,
                 new TagServiceImpl(this.blog.tags, new FakeTransactions()), this.blog.sidebar);
         pages.put(related, new String[] { "category", "java" });
@@ -50,6 +50,8 @@ class AnonymousReadingTest {
         pages.put(new TagIndexAction(this.blog.postService, this.blog.sidebar), new String[] {});
         pages.put(new RssAction(this.blog.postService), new String[] {});
         pages.put(new AboutAction(AboutText.fromClassPath(), this.blog.sidebar), new String[] {});
+        pages.put(new UserProfileAction(this.blog.userService(), this.blog.postService),
+                new String[] { Action.USER_LOGIN, "anna" });
         pages.put(new UserPostAction(this.blog.postService, this.blog.userService()),
                 new String[] { Action.USER_LOGIN, "anna" });
         pages.put(new UserCommentAction(this.blog.postService, this.blog.userService()),
@@ -60,14 +62,19 @@ class AnonymousReadingTest {
     @Test
     void testAReadingPageOpensNoSession() throws Exception {
         NavigationMenu menu = new NavigationMenu(this.blog.categoryService);
+        // also a list filtered by the posts' language (S9), which is a query parameter, not a session's
+        for (String filter : new String[] { null, "ru" })
         for (Map.Entry<Action, String[]> page : readingPages().entrySet()) {
             FakeHttpServletRequest request = FakeHttpServletRequest.get();
             String[] params = page.getValue();
             for (int i = 0; i < params.length; i += 2) {
                 request.param(params[i], params[i + 1]);
             }
+            if (filter != null) {
+                request.param(Action.LANGUAGE_FILTER, filter);
+            }
             FakeHttpServletResponse response = new FakeHttpServletResponse();
-            String name = page.getKey().getClass().getSimpleName();
+            String name = page.getKey().getClass().getSimpleName() + (filter == null ? "" : " lang=" + filter);
 
             // what the controller does, in its order, and what base.jspf reads
             menu.addTo(request.proxy());

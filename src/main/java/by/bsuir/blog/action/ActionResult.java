@@ -2,11 +2,14 @@ package by.bsuir.blog.action;
 
 import java.util.Objects;
 
+import by.bsuir.blog.routing.Routes;
+
 /**
  * What the controller does after an action has run: forward to a view, redirect the browser to a
  * page of this application, or nothing, because the action has written the whole response itself.
  * <p>
- * A redirect names a path inside the application ({@code /controller?action=settings}); the
+ * A redirect names a path inside the application ({@code /post/hello}, built by {@code Routes}, or
+ * {@code /controller?action=settings}); the
  * controller puts the request's context path in front of it, so the application works under any
  * context path. Immutable; two results are equal when they do the same thing.
  */
@@ -22,8 +25,8 @@ public final class ActionResult {
         WRITTEN
     }
 
-    /** The home page, the newest posts: the controller without an action */
-    public static final String HOME = "/controller";
+    /** The home page, the feed: the context root ({@code Routes.HOME}) */
+    public static final String HOME = Routes.HOME;
 
     private static final ActionResult WRITTEN = new ActionResult(Kind.WRITTEN, null);
 

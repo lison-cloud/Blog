@@ -136,4 +136,265 @@
         </function-signature>
     </function>
 
+    <function>
+        <description>
+            A post's description for the meta and Open Graph tags: the plain text of its Markdown
+            on one line, cut to 200 characters with "..." if it was cut (view.PageMeta); empty for
+            a post without text. Not escaped: print it with c:out.
+        </description>
+        <name>metaDescription</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String description(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The absolute address of the page being shown (scheme, host, port, context path, path
+            and query), or null for a page not asked for by GET or an error page. Print with c:out.
+        </description>
+        <name>canonicalUrl</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String canonical(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The absolute address of a path inside the application (/post/hello, /controller?...),
+            built from the request (view.SiteUrl). Print with c:out.
+        </description>
+        <name>absoluteUrl</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String absolute(jakarta.servlet.http.HttpServletRequest,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A date as ISO 8601 in UTC to the second (2021-12-29T19:11:00Z), as Open Graph writes
+            them; empty for null.
+        </description>
+        <name>isoTime</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String isoTime(java.util.Date)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The Open Graph locale of the page's language: ru_RU for ru, else en_US.
+        </description>
+        <name>ogLocale</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String ogLocale(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The lang attribute of a post's title or text (view.PostLanguage): ' lang="ru"' when the
+            post's language (en or ru) is not the page's, else the empty string. Print it directly
+            inside the start tag: class="post-title"${blog:langAttribute(post.language, pageLang)}.
+        </description>
+        <name>langAttribute</name>
+        <function-class>by.bsuir.blog.view.PostLanguage</function-class>
+        <function-signature>
+            java.lang.String langAttribute(java.lang.String,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The address of the list being shown with the language filter set to en or ru, or
+            cleared for anything else (view.PostLanguage): its other parameters kept, its page
+            number left out. Print it with c:out.
+        </description>
+        <name>languageFilterUrl</name>
+        <function-class>by.bsuir.blog.view.PostLanguage</function-class>
+        <function-signature>
+            java.lang.String filterUrl(jakarta.servlet.http.HttpServletRequest,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The share links of a page (view.ShareLinks): a list of links, each with the message key
+            of the service's name (nameKey) and its address (url, print it with c:out), for the
+            page's absolute address and title.
+        </description>
+        <name>shareLinks</name>
+        <function-class>by.bsuir.blog.view.ShareLinks</function-class>
+        <function-signature>
+            java.util.List of(java.lang.String,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The initials of a member's avatar, one or two capitals made from the login
+            (view.Avatar). Print with c:out.
+        </description>
+        <name>avatarInitials</name>
+        <function-class>by.bsuir.blog.view.Avatar</function-class>
+        <function-signature>
+            java.lang.String initials(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The number (0 to 7) of the colour of a member's avatar, from the login: the class
+            avatar-N of main.css.
+        </description>
+        <name>avatarColour</name>
+        <function-class>by.bsuir.blog.view.Avatar</function-class>
+        <function-signature>
+            int colour(java.lang.String)
+        </function-signature>
+    </function>
+
+    <!-- The addresses of the reading pages (routing.Routes): each gives the path inside the
+         application, readable (/post/hello, /tag/Big%20Data) or, for a value that cannot be a path
+         segment, the controller's address of the same page. Print it with c:url, which puts the
+         context path in front: <c:url value='${blog:postPath(post.slug)}' />. A view never builds a
+         link to a reading page with action= (ViewStructureTest). -->
+
+    <function>
+        <description>
+            The home page, the feed: /.
+        </description>
+        <name>homePath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String home()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The tag index: /tags.
+        </description>
+        <name>tagIndexPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String tagIndex()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The about page: /about.
+        </description>
+        <name>aboutPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String about()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The search page, which the navbar's form sends q to: /search.
+        </description>
+        <name>searchPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String search()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The RSS feed: /feed.xml.
+        </description>
+        <name>feedPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String feed()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The post with this slug: /post/{slug}. Its one address, which its canonical link, Open Graph tags and share links give too.
+        </description>
+        <name>postPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String post(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The posts in the category with this slug: /category/{slug}.
+        </description>
+        <name>categoryPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String category(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The posts with the tag with this title: /tag/{title}, its slashes kept as separators.
+        </description>
+        <name>tagPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String tag(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's profile: /author/{login}.
+        </description>
+        <name>authorPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String author(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's posts: /author/{login}/posts.
+        </description>
+        <name>authorPostsPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String authorPosts(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's comments: /author/{login}/comments.
+        </description>
+        <name>authorCommentsPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String authorComments(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The archive of a month (year, month from 1 to 12): /archive/{yyyy}/{mm}.
+        </description>
+        <name>archivePath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String archive(int,int)
+        </function-signature>
+    </function>
+
 </taglib>

@@ -12,7 +12,7 @@ import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.view.Notice;
 
-/** Sets the logged-in member's name and surname (POST, from the settings page) */
+/** Sets the logged-in member's name, surname and bio (POST, from the settings page) */
 public class UpdateProfileAction
         implements Action {
 
@@ -26,7 +26,7 @@ public class UpdateProfileAction
     public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         try {
             this.userService.updateProfile(SessionUser.current(request).getId(), request.getParameter(NAME_PARAM),
-                    request.getParameter(SURNAME_PARAM));
+                    request.getParameter(SURNAME_PARAM), request.getParameter(BIO_PARAM));
         } catch (ValidationException e) {
             return SettingsAction.failure(this.userService, request, response, "profile", "blog.profileinvalid");
         } catch (UserServiceException e) {

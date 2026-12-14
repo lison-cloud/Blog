@@ -1,8 +1,5 @@
 package by.bsuir.blog.action.impl;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -18,9 +15,11 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.view.ViewSession;
 
 /**
  * What the actions around the post editor ({@code postWrite.jsp}) share: reading the form, showing
@@ -41,8 +40,9 @@ final class PostEditor {
     static final String BAD_DATE = "blog.baddate";
 
     /**
-     * The post as the form describes it: title (without surrounding spaces), content, published
-     * flag, publication date ({@link #publishedAt}; null if the field is empty or cannot be read),
+     * The post as the form describes it: title (without surrounding spaces), content, language (the
+     * interface language if the form has none; the service refuses a value that is not a post's
+     * language), published flag, publication date ({@link #publishedAt}; null if the field is empty or cannot be read),
      * tags (separated by whitespace) and the category named by its slug, null if there is no such
      * category. Id, slug and author are left to the caller, which checks {@link #hasBadDate} first.
      */
@@ -53,6 +53,8 @@ final class PostEditor {
         Post post = new Post();
         post.setTitle(title == null ? null : title.trim());
         post.setContent(request.getParameter(Action.POST_BODY));
+        String language = request.getParameter(Action.POST_LANGUAGE);
+        post.setLanguage(language == null || language.isEmpty() ? ViewSession.language(request) : language);
         post.setPublished(PUBLISH.equals(request.getParameter(Action.POST_TYPE)));
         post.setPublishedAt(publishedAt(request.getParameter(Action.POST_PUBLISHED_AT)).orElse(null));
         List<String> tagList = new ArrayList<>();
@@ -130,19 +132,9 @@ final class PostEditor {
      */
     static ActionResult afterSave(Post post, String authorLogin) {
         if (post.isPublished()) {
-            return ActionResult.redirect(
-                    "/controller?action=postDetail&" + Action.SLUG_PARAM + "=" + encode(post.getSlug()));
+            return ActionResult.redirect(Routes.post(post.getSlug()));
         }
-        return ActionResult.redirect("/controller?action=userPost&" + Action.USER_LOGIN + "=" + encode(authorLogin));
-    }
-
-    /** A query-string value; a login may hold any character */
-    static String encode(String value) {
-        try {
-            return URLEncoder.encode(value, StandardCharsets.UTF_8.name());
-        } catch (UnsupportedEncodingException e) {
-            throw new IllegalStateException(e);
-        }
+        return ActionResult.redirect(Routes.authorPosts(authorLogin));
     }
 
 }

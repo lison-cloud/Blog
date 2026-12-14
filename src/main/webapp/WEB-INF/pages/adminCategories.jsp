@@ -26,12 +26,9 @@
                     <fmt:message key="blog.a11y.renamecategory" var="renameLabel"><fmt:param value="${category.titleIn(pageLang)}" /></fmt:message>
                     <fmt:message key="blog.a11y.deletecategory" var="deleteLabel"><fmt:param value="${category.titleIn(pageLang)}" /></fmt:message>
                     <tr>
-                        <td><a href="<c:url value=''>
-                                <c:param name='action' value='relatedPost' />
-                                <c:param name='category' value='${category.slug}' />
-                                </c:url>"><format:category category="${category}" /></a></td>
+                        <td><a href="<c:url value='${blog:categoryPath(category.slug)}' />"><format:category category="${category}" /></a></td>
                         <td>
-                            <form action="<c:url value=''><c:param name='action' value='renameCategory' /></c:url>" method="post">
+                            <form action="<c:url value='/controller'><c:param name='action' value='renameCategory' /></c:url>" method="post">
                                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                 <input type="hidden" name="id" value="<c:out value='${category.id}' />">
                                 <%-- both titles in one form, so either can change --%>
@@ -42,7 +39,7 @@
                         </td>
                         <td><c:out value="${category.slug}" /></td>
                         <td>
-                            <form action="<c:url value=''><c:param name='action' value='deleteCategory' /></c:url>" method="post">
+                            <form action="<c:url value='/controller'><c:param name='action' value='deleteCategory' /></c:url>" method="post">
                                 <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                 <input type="hidden" name="id" value="<c:out value='${category.id}' />">
                                 <button type="submit" class="button button-small" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key='blog.delete' /></button>
@@ -54,7 +51,7 @@
         </table>
         </div>
         <h2 class="section-title"><fmt:message key="blog.admin.newcategory" /></h2>
-        <form class="inline-fields" action="<c:url value=''><c:param name='action' value='createCategory' /></c:url>" method="post">
+        <form class="inline-fields" action="<c:url value='/controller'><c:param name='action' value='createCategory' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <label for="newCategoryEn"><fmt:message key="blog.admin.titleen" /> <span class="required-mark" aria-hidden="true">(<fmt:message key="blog.required" />)</span></label>
             <input type="text" id="newCategoryEn" name="titleEn" maxlength="75" required lang="en">

@@ -12,6 +12,7 @@ import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.view.SidebarContent;
 
 /**
@@ -33,8 +34,8 @@ public class DefaultAction
     public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         Optional<Page<Post>> page;
         try {
-            page = this.postService.getFeed(Action.pageParameter(request));
-        } catch (PostServiceException e) {
+            page = this.postService.getFeed(Action.languageParameter(request), Action.pageParameter(request));
+        } catch (ValidationException | PostServiceException e) {
             throw new ActionException("Can't get posts", e);
         }
         if (!page.isPresent()) {

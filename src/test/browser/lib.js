@@ -14,7 +14,13 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-
 const ACCOUNTS = {
   writer: ['writer@example.com', 'writer-dev'],
   admin: ['noadmin@yandex.com', 'admin-dev'],
+  // a member the checks sign up on their first run (role user), whose comment waits for approval
+  // and who has a waiting request to become a writer (phase 8 part 3)
+  member: ['reader@example.com', 'reader-dev', 'reader'],
 };
+
+// The member's comment on the first seed post, which only they and admins see until it is approved
+const HELD_COMMENT = 'A held comment from the browser checks';
 
 // The test post's image is answered by the browser itself, so nothing leaves the machine; every
 // other request to a host other than the blog's is recorded as external
@@ -112,6 +118,7 @@ async function ariaSnapshot(page, dir, name, options) {
 const SEED_POSTS = [
   {
     title: 'Pneumonoultramicroscopicsilicovolcanoconiosis_unbroken_title_for_overflow1',
+    lang: 'en',
     tag: 'averyveryverylongtagnamewithoutanyspacesatallforoverflowtesting short',
     content: [
       'A paragraph with an unbroken word: Pneumonoultramicroscopicsilicovolcanoconiosisxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx and a long link https://example.org/a/very/long/path/without/any/spaces/that/goes/on/and/on/and/on.',
@@ -129,14 +136,15 @@ const SEED_POSTS = [
   },
   {
     title: 'Очень длинный заголовок поста, чтобы проверить перенос строк на телефоне',
+    lang: 'ru',
     tag: 'тест длинныйтегбезпробеловдляпроверкипереноса',
     content: 'Текст поста на русском языке.\n\n## Подзаголовок\n\n- пункт один\n- пункт два',
   },
 ];
 
 async function findSlug(page, title) {
-  const res = await page.request.get(`${BASE}/controller?action=search&q=${encodeURIComponent(title)}`);
-  const m = (await res.text()).match(/action=postDetail&amp;postSlug=([\w%-]+)/);
+  const res = await page.request.get(`${BASE}/search?q=${encodeURIComponent(title)}`);
+  const m = (await res.text()).match(/href="[^"]*\/post\/([\w%.~-]+)"/);
   return m ? decodeURIComponent(m[1]) : null;
 }
 
@@ -150,11 +158,15 @@ async function seed(browser) {
     if (!slug) {
       await page.goto(`${BASE}/controller?action=writePost`);
       await page.selectOption('select[name=type]', 'publish');
+      // phase 8 part 4: the post's language (S9); the editor starts at the interface's, English here
+      await page.selectOption('select[name=postLanguage]', post.lang);
       await page.fill('input[name=title]', post.title);
       await page.fill('textarea[name=content]', post.content);
       await page.fill('input[name=tag]', post.tag);
       await submit(page, 'form.post-write [type=submit]');
-      slug = new URL(page.url()).searchParams.get('postSlug');
+      // a saved post is shown at its readable address, /post/<slug>
+      const shown = new URL(page.url()).pathname.match(/\/post\/([^/]+)$/);
+      slug = shown ? decodeURIComponent(shown[1]) : null;
       if (!slug) throw new Error(`seed: "${post.title}" was not saved (${page.url()})`);
       if (slugs.length === 0) {
         await page.fill('#comment-content',
@@ -165,10 +177,47 @@ async function seed(browser) {
     slugs.push(slug);
   }
   await ctx.close();
+  await seedMember(browser, slugs[0]);
   return slugs;
+}
+
+// Signs `member` up if the log-in fails, leaves the held comment under the post unless it is there
+// (as waiting, or approved by hand meanwhile), and a request to become a writer unless one waits
+async function seedMember(browser, slug) {
+  const ctx = await newContext(browser, [1280, 800]);
+  const page = await ctx.newPage();
+  const [email, password, login] = ACCOUNTS.member;
+  await page.goto(`${BASE}/controller?action=login`);
+  await page.fill('#email', email);
+  await page.fill('#passwd', password);
+  await submit(page, 'form [type=submit]');
+  if (await page.$('#passwd')) {
+    await page.goto(`${BASE}/controller?action=signUp`);
+    await page.fill('#email', email);
+    await page.fill('#login', login);
+    await page.fill('#passwd', password);
+    await page.fill('#passwordRepeat', password);
+    await submit(page, 'form [type=submit]');
+  }
+  await page.goto(`${BASE}/post/${encodeURIComponent(slug)}`);
+  if (!(await page.content()).includes(HELD_COMMENT)) {
+    await page.fill('#comment-content', HELD_COMMENT);
+    await submit(page, 'form.stacked-form [type=submit]');
+  }
+  // phase 8 part 4 (S14): the member likes and saves the first seed post, unless done on a run before
+  for (const label of ['Like post: ', 'Save for later: ']) {
+    const button = page.locator(`button[aria-label^="${label}"]`);
+    if ((await button.getAttribute('aria-pressed')) !== 'true') await submit(page, `button[aria-label^="${label}"]`);
+  }
+  await page.goto(`${BASE}/controller?action=writerRequest`);
+  if (await page.$('#note')) {
+    await page.fill('#note', 'I would like to write about accessibility testing in three browser engines.');
+    await submit(page, 'form.stacked-form [type=submit]');
+  }
+  await ctx.close();
 }
 
 module.exports = {
   BASE, OUT, ACCOUNTS, external, mkdir, newContext, submit, login, axe, overflow, ariaSnapshot, seed,
-  SEED_POSTS,
+  SEED_POSTS, HELD_COMMENT,
 };

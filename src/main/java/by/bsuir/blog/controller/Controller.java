@@ -3,6 +3,7 @@ package by.bsuir.blog.controller;
 import java.io.IOException;
 import java.util.Optional;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +17,7 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessRule;
 import by.bsuir.blog.security.AccountCheck;
@@ -76,7 +78,8 @@ public class Controller
     }
 
     /**
-     * Brings the session's account up to date ({@link AccountCheck}: a changed role or login is
+     * Answers an old address of a reading page with a permanent redirect to its readable one
+     * ({@link #readableAddress}). Otherwise brings the session's account up to date ({@link AccountCheck}: a changed role or login is
      * copied, a changed password or a deleted account ends the session), then finds the action, checks
      * its access rule ({@link AccessControl}) against the updated session and only then runs it: an
      * unknown action is 404, a method it does not accept 405, a POST without the session's CSRF token
@@ -87,6 +90,13 @@ public class Controller
      */
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Optional<String> readable = readableAddress(request);
+        if (readable.isPresent()) {
+            // an old address of a reading page, from a bookmark, a link or a search engine
+            response.setStatus(HttpServletResponse.SC_MOVED_PERMANENTLY);
+            response.setHeader("Location", request.getContextPath() + readable.get());
+            return;
+        }
         try {
             if (this.navigationMenu != null) {
                 this.navigationMenu.addTo(request);
@@ -150,6 +160,21 @@ public class Controller
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
         }
+    }
+
+    /**
+     * The readable address ({@link Routes#readable}) of a reading page asked for by GET at its old
+     * {@code /controller?action=...} address, which is then answered with a permanent redirect to it;
+     * empty for every other request: a request the router forwarded (already at its readable
+     * address), a POST, a page without a readable address (a form, the settings, the admin area) or
+     * one whose parameters cannot be written as one (a slug with a slash), which the action handles as
+     * before
+     */
+    static Optional<String> readableAddress(HttpServletRequest request) {
+        if (request.getDispatcherType() != DispatcherType.REQUEST || !AccessRule.GET.equals(request.getMethod())) {
+            return Optional.empty();
+        }
+        return Routes.readable(request::getParameter);
     }
 
     /** The URL of this GET request, to come back to after logging in; it is on this server by construction */

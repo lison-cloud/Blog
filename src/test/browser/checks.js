@@ -15,9 +15,20 @@
 //  - checks that js/menu.js closes the menus (a click outside, Escape with the focus back on the
 //    summary, one menu opening closes the other) and that with JavaScript off they open and close
 //    as plain <details>;
-//  - checks the accessible names of the repeated controls (review B13) in the ARIA snapshots;
+//  - checks the accessible names of the repeated controls (review B13) in the ARIA snapshots, and
+//    those of phase 8: the share links, the reading time, the author page's counts and bio, the
+//    comment edit form, and the archive's years (the newest open, the shown month's year open);
 //  - checks that the reading pages (feed, post, tags, category, archive, about) and only they have the
 //    sidebar, a named complementary landmark after the content on a phone and beside it on a desktop;
+//  - phase 8 part 3: signs up a member (`reader`) whose comment waits for approval and who asks to
+//    become a writer, opens their pages and the admin's moderation queue and writer requests, checks
+//    that the waiting comment is shown only to its author and admins, and checks js/copy-link.js
+//    (the button shown and copying the address with JavaScript, hidden without it, the live region);
+//  - phase 8 part 4: the member likes and saves the first seed post (written in English; the second
+//    in Russian), and the checks look at the like and save buttons (aria-pressed and their names),
+//    the likes on the post and the cards, the language filter of the feed and the feed in Russian,
+//    the member's saved list and writer's (without the member's bookmarks), and press Like and Save
+//    for later twice each, checking the state, the number and the saved list after each press;
 // and fails if any request left the machine. Results, screenshots and snapshots are written to
 // OUT (default target/browser-checks/); summary.json lists every failure.
 'use strict';
@@ -31,15 +42,29 @@ const VIEWPORTS = [[360, 740], [1280, 800]];
 const ENGINES = ['chromium', 'firefox', 'webkit'];
 
 function pagesFor(role, slugs) {
+  if (role === 'member') {
+    // phase 8 part 3: a member whose comment waits for approval, and their writer request
+    return {
+      post: `/post/${encodeURIComponent(slugs[0])}`,
+      authorcomments: `/author/${lib.ACCOUNTS.member[2]}/comments`,
+      writerrequest: '/controller?action=writerRequest',
+      settings: '/controller?action=settings',
+      // phase 8 part 4: the private list of saved posts (S14)
+      saved: '/controller?action=saved',
+    };
+  }
   const p = {
-    feed: '/controller',
-    post: `/controller?action=postDetail&postSlug=${slugs[0]}`,
-    tags: '/controller?action=tags',
-    category: '/controller?action=relatedPost&category=develop',
-    search: '/controller?action=search&q=a',
-    archive: '/controller?action=archive&year=2021&month=12',
-    about: '/controller?action=about',
-    notfound: '/controller?action=nosuchaction',
+    feed: '/',
+    post: `/post/${encodeURIComponent(slugs[0])}`,
+    tags: '/tags',
+    category: '/category/develop',
+    search: '/search?q=a',
+    archive: '/archive/2021/12',
+    about: '/about',
+    author: '/author/writer',
+    notfound: '/post/no-such-post/x',
+    // phase 8 part 4: the feed in Russian only (S9)
+    feedru: '/?lang=ru',
   };
   if (role === 'anon') {
     p.login = '/controller?action=login';
@@ -48,10 +73,18 @@ function pagesFor(role, slugs) {
     p.settings = '/controller?action=settings';
     p.editor = '/controller?action=writePost';
   }
+  if (role === 'writer') {
+    // someone else's bookmarks are not in it: writer saved nothing
+    p.saved = '/controller?action=saved';
+    // the seed's comment 3 is writer's (on the designer's post)
+    p.commentedit = '/controller?action=editComment&commentId=3';
+  }
   if (role === 'admin') {
     p.adminusers = '/controller?action=adminUsers';
     p.admincategories = '/controller?action=adminCategories';
     p.admintags = '/controller?action=adminTags';
+    p.admincomments = '/controller?action=adminComments';
+    p.adminwriterrequests = '/controller?action=adminWriterRequests';
   }
   return p;
 }
@@ -60,20 +93,60 @@ function pagesFor(role, slugs) {
 // them (role-lang-page: patterns that must all be in it). The seed's first post and its comment are
 // writer's.
 const NAMES = {
-  'writer-en-post': [/link "Edit post: /, /link "Delete post: /, /button "Delete comment by writer, /],
-  'writer-ru-post': [/link "Редактировать пост «/, /link "Удалить пост «/, /button "Удалить комментарий пользователя writer, /],
-  'admin-en-post': [/link "Delete post: /, /button "Delete comment by writer, /, /button "Pin post to the top of the feed: /],
+  'writer-ru-post': [/link "Редактировать пост «/, /link "Удалить пост «/, /button "Удалить комментарий пользователя writer, /, /link "Редактировать комментарий пользователя writer, /],
+  // phase 8: the share links name the service and the post; the author page has its counts and bio
+  'anon-en-post': [/link "Telegram: share the post /, /link "Email: share the post /, /\d+ min read/],
+  'anon-ru-post': [/link "Telegram: поделиться постом «/, /link "ВКонтакте: поделиться постом «/, /\d+ минут[аы]? чтения/],
+  'anon-en-author': [/list "Posts and comments"/, /listitem: \d+ posts?$/m, /I write about Java/],
+  'anon-ru-author': [/list "Посты и комментарии"/, /listitem: \d+ пост/],
+  'writer-en-commentedit': [/heading "Edit comment" \[level=1\]/, /textbox "Your comment/, /button "Save"/],
+  'admin-en-post': [/A held comment from the browser checks/, /Waiting for approval/, /link "Delete post: /, /button "Delete comment by writer, /, /button "Pin post to the top of the feed: /],
   'admin-ru-post': [/button "Закрепить в начале ленты пост «/],
   'admin-en-adminusers': [/combobox "Role of writer"/, /button "Change role of writer"/, /button "Reset password of writer"/, /button "Delete user writer"/],
   'admin-ru-adminusers': [/combobox "Роль пользователя writer"/, /button "Удалить пользователя writer"/],
   'admin-en-admincategories': [/textbox "English title of develop"/, /textbox "Russian title of develop"/, /button "Rename category Development"/, /button "Delete category Development"/],
   'admin-ru-admincategories': [/button "Переименовать категорию «Разработка»"/, /button "Удалить категорию «Разработка»"/],
   'admin-en-admintags': [/textbox "Title of tag Java"/, /button "Rename tag Java"/, /button "Delete tag Java"/],
+  // phase 8 part 3: the moderation queue and the writer requests name the member; the copy button
+  // is hidden in the markup, so the snapshot (taken with JavaScript on) shows it, named
+  'admin-en-admincomments': [/heading "Waiting comments" \[level=1\]/, /button "Approve comment by reader, /, /button "Delete comment by reader, /, /heading "On the post /],
+  'admin-ru-admincomments': [/button "Одобрить комментарий пользователя reader, /, /button "Удалить комментарий пользователя reader, /],
+  'admin-en-adminwriterrequests': [/button "Approve the request of reader"/, /textbox "Reason for declining the request of reader \(optional\)"/, /button "Decline the request of reader"/],
+  'admin-ru-adminwriterrequests': [/button "Одобрить заявку пользователя reader"/, /button "Отклонить заявку пользователя reader"/],
+  'member-en-authorcomments': [/A held comment from the browser checks/, /Waiting for approval/],
+  'member-en-writerrequest': [/heading "Become a writer" \[level=1\]/, /heading "Your request" \[level=2\]/, /Waiting/],
+  'member-ru-writerrequest': [/heading "Стать автором" \[level=1\]/, /Ожидает/],
+  'member-en-settings': [/link "Ask to become a writer"/],
+  // phase 8 part 4: the like and save buttons (pressed: the member likes and saved the post), the
+  // likes on the post and the cards, the language filter, and the saved list
+  'member-en-post': [/A held comment from the browser checks/, /Waiting for approval/, /button "Copy link"/, /status/,
+    /button "Like post: [^"]*" \[pressed\]/, /button "Save for later: [^"]*" \[pressed\]/, /\b1 like\b/],
+  'member-ru-post': [/Ожидает проверки/, /button "Скопировать ссылку"/, /button "Нравится: пост «[^"]*" \[pressed\]/,
+    /button "Сохранить пост «[^"]*" \[pressed\]/, /1 отметка «Нравится»/],
+  'writer-en-post': [/link "Edit post: /, /link "Delete post: /, /button "Delete comment by writer, /, /link "Edit comment by writer, /,
+    /button "Like post: [^"]*"': Like$/m, /button "Save for later: [^"]*"': Save for later$/m],
+  'anon-en-feed': [/navigation "Language of the posts:"/, /link "All"/, /link "Русский"/, /\d+ likes?/],
+  'anon-ru-feed': [/navigation "Язык постов:"/, /link "Все"/, /link "English"/, /\d+ отмет(ка|ки|ок) «Нравится»/],
+  'anon-en-feedru': [/navigation "Language of the posts:"/, /Очень длинный заголовок/],
+  'member-en-saved': [/heading "Saved posts" \[level=1\]/, /Pneumonoultramicroscopicsilicovolcanoconiosis/, /\b1 like\b/],
+  'member-ru-saved': [/heading "Сохранённые посты" \[level=1\]/],
+};
+
+// Phase 8 part 3: what a page must not show its viewer: someone else's comment waiting for approval,
+// and the writer request link for writers
+const NOT_SHOWN = {
+  'anon-ru-post': [/A held comment from the browser checks/],
+  'writer-en-post': [/A held comment from the browser checks/, /Waiting for approval/],
+  'writer-en-settings': [/Ask to become a writer/],
+  // phase 8 part 4: no buttons for anonymous readers; nobody else's bookmarks; the filter's other language
+  'anon-en-post': [/A held comment from the browser checks/, /button "Like post/, /button "Save for later/],
+  'writer-en-saved': [/Pneumonoultramicroscopicsilicovolcanoconiosis/],
+  'anon-en-feedru': [/Pneumonoultramicroscopicsilicovolcanoconiosis/],
 };
 
 // The reading pages with the sidebar, a complementary landmark named in the page's language, whose
 // links name the current list (aria-current) and whose counts are said in words
-const WITH_SIDEBAR = ['feed', 'post', 'tags', 'category', 'archive', 'about'];
+const WITH_SIDEBAR = ['feed', 'feedru', 'post', 'tags', 'category', 'archive', 'about'];
 const SIDEBAR_NAMES = { en: /complementary "Browse the blog"/, ru: /complementary "Навигация по блогу"/ };
 const SIDEBAR_CONTENT = {
   'en-archive': [/link "December 2021"/, /text: 1 post/],
@@ -88,7 +161,7 @@ async function pages(browser, engine, slugs, failures) {
   const shots = lib.mkdir(engine, 'pages');
   const aria = lib.mkdir(engine, 'aria');
   let views = 0;
-  for (const role of ['anon', 'writer', 'admin']) {
+  for (const role of ['anon', 'writer', 'admin', 'member']) {
     for (const lang of ['en', 'ru']) {
       for (const vp of VIEWPORTS) {
         const ctx = await lib.newContext(browser, vp);
@@ -110,6 +183,9 @@ async function pages(browser, engine, slugs, failures) {
             for (const expected of NAMES[`${role}-${lang}-${name}`] || []) {
               if (!expected.test(yaml)) failures.push(`${engine} ${view}: no control named ${expected}`);
             }
+            for (const hidden of NOT_SHOWN[`${role}-${lang}-${name}`] || []) {
+              if (hidden.test(yaml)) failures.push(`${engine} ${view}: shows ${hidden}`);
+            }
             const hasSidebar = SIDEBAR_NAMES[lang].test(yaml);
             if (hasSidebar !== WITH_SIDEBAR.includes(name)) {
               failures.push(`${engine} ${view}: ${hasSidebar ? 'a sidebar where none belongs' : 'no sidebar'}`);
@@ -127,6 +203,15 @@ async function pages(browser, engine, slugs, failures) {
               const beside = box.asideLeft >= box.mainRight - 1;
               const after = box.asideTop >= box.mainBottom - 1;
               if (vp[0] < 768 ? !after : !beside) failures.push(`${engine} ${view}: sidebar not ${vp[0] < 768 ? 'after' : 'beside'} the content`);
+              // phase 8: the archive's months are grouped by year, the newest year open, and on an
+              // archive page the year of the month shown too
+              const years = await page.evaluate(() => [...document.querySelectorAll('aside details.sidebar-year')].map(d => ({
+                open: d.open, current: !!d.querySelector('[aria-current]'),
+              })));
+              if (years.length < 2) failures.push(`${engine} ${view}: ${years.length} archive years`);
+              else if (!years[0].open) failures.push(`${engine} ${view}: the newest archive year is closed`);
+              if (years.some(y => y.current && !y.open)) failures.push(`${engine} ${view}: the current month's year is closed`);
+              if (name === 'archive' && !years.some(y => y.current)) failures.push(`${engine} ${view}: no archive month marked current`);
             }
             // axe on a reloaded page: in Playwright 1.65.1's Firefox, axe.run() and an ARIA snapshot
             // in one document crash the page when it has an element named by aria-labelledby (as a
@@ -167,7 +252,12 @@ function refusedForms(slugs) {
       await lib.submit(page, 'form [type=submit]');
     } },
     { name: 'comment-empty', form: 'comment', fields: ['comment-content'], as: 'writer', async submit(page) {
-      await page.goto(`${BASE}/controller?action=postDetail&postSlug=${slugs[0]}`);
+      await page.goto(`${BASE}/post/${encodeURIComponent(slugs[0])}`);
+      await page.fill('#comment-content', '   ');
+      await lib.submit(page, 'form.stacked-form [type=submit]');
+    } },
+    { name: 'comment-edit-empty', form: 'comment', fields: ['comment-content'], as: 'writer', async submit(page) {
+      await page.goto(`${BASE}/controller?action=editComment&commentId=3`);
       await page.fill('#comment-content', '   ');
       await lib.submit(page, 'form.stacked-form [type=submit]');
     } },
@@ -278,7 +368,7 @@ async function keyboard(browser, engine, failures) {
       }
       try {
         if (loggedIn) await lib.login(page, 'writer');
-        await page.goto(`${BASE}/controller?action=tags`);
+        await page.goto(`${BASE}/tags`);
         const first = await tab();
         if (first.cls !== 'skip-link') fail(`the first Tab reached ${first.name}, not the skip link`);
         await page.screenshot({ path: path.join(dir, `${label}-skiplink.png`) });
@@ -287,7 +377,7 @@ async function keyboard(browser, engine, failures) {
         log.push(`${label}: Enter on the skip link -> focus ${afterSkip.name} #${afterSkip.id}`);
         if (afterSkip.id !== 'main') fail(`Enter on the skip link left the focus on ${afterSkip.name}`);
 
-        await page.goto(`${BASE}/controller?action=tags`);
+        await page.goto(`${BASE}/tags`);
         await tabUntil(f => f.cls === 'language-toggle', 'the language menu');
         await page.keyboard.press('Enter');
         if (!await page.evaluate(() => document.querySelector('.language-menu').open)) fail('Enter did not open the language menu');
@@ -299,7 +389,7 @@ async function keyboard(browser, engine, failures) {
         await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
         const lang = await page.getAttribute('html', 'lang');
         log.push(`${label}: Enter on ${href} -> ${page.url().split('/blog')[1]}, <html lang="${lang}">`);
-        if (lang !== 'ru' || !page.url().includes('action=tags')) fail(`the language link led to ${page.url()} in "${lang}"`);
+        if (lang !== 'ru' || !page.url().endsWith('/blog/tags')) fail(`the language link led to ${page.url()} in "${lang}"`);
 
         if (vp[0] < 768) {
           await tabUntil(f => f.cls === 'nav-toggle-button', '"Menu"');
@@ -320,7 +410,7 @@ async function keyboard(browser, engine, failures) {
         await page.screenshot({ path: path.join(dir, `${label}-after-nav.png`) });
 
         if (loggedIn) {
-          await page.goto(`${BASE}/controller?action=tags`);
+          await page.goto(`${BASE}/tags`);
           if (vp[0] < 768) {
             await tabUntil(x => x.cls === 'nav-toggle-button', '"Menu"');
             await page.keyboard.press('Enter');
@@ -362,7 +452,7 @@ async function menus(browser, engine, failures) {
         await page.mouse.click(box.x + 4, box.y + box.height / 2);
       };
       try {
-        await page.goto(`${BASE}/controller?action=tags`);
+        await page.goto(`${BASE}/tags`);
         const scripts = await page.evaluate(() => [...document.scripts].map(x => x.getAttribute('src') + (x.defer ? ' defer' : '')));
         ok(`scripts: ${scripts.join(', ')}`);
 
@@ -429,7 +519,7 @@ async function menus(browser, engine, failures) {
         await Promise.all([page.waitForNavigation(), page.click('.language-link[href*="language=ru"]')]);
         const lang = await page.getAttribute('html', 'lang');
         ok(`the Russian link -> ${page.url().split('/blog')[1]}, <html lang="${lang}">`);
-        if (lang !== 'ru' || !page.url().includes('action=tags')) fail(`the Russian link led to ${page.url()} in "${lang}"`);
+        if (lang !== 'ru' || !page.url().endsWith('/blog/tags')) fail(`the Russian link led to ${page.url()} in "${lang}"`);
       } catch (e) {
         fail(e.message.split('\n')[0]);
       }
@@ -437,6 +527,114 @@ async function menus(browser, engine, failures) {
     }
   }
   fs.writeFileSync(path.join(lib.mkdir(engine, 'menus'), 'menus.txt'), log.join('\n') + '\n');
+  return log;
+}
+
+// js/copy-link.js (phase 8 part 3): with JavaScript on, the post's "Copy link" button is shown and
+// copies the post's absolute address (navigator.clipboard.writeText, replaced by a recorder so that
+// every engine can be checked without clipboard permissions), and the live region says so, also when
+// the copy is refused; with JavaScript off the button stays hidden and the address remains. In
+// Chromium the real clipboard is read back too.
+async function copyLink(browser, engine, slugs, failures) {
+  const log = [];
+  const postPath = `/post/${encodeURIComponent(slugs[0])}`;
+  const address = BASE + postPath;
+  const cases = [
+    { label: 'en-js-on', js: true, lang: 'en', stub: 'resolve', expect: 'Link copied.' },
+    { label: 'ru-js-on', js: true, lang: 'ru', stub: 'resolve', expect: 'Ссылка скопирована.' },
+    { label: 'en-refused', js: true, lang: 'en', stub: 'reject', expect: 'The link could not be copied: select the address above and copy it.' },
+    { label: 'en-js-off', js: false, lang: 'en' },
+  ];
+  if (engine === 'chromium') cases.push({ label: 'en-real-clipboard', js: true, lang: 'en', real: true, expect: 'Link copied.' });
+  for (const c of cases) {
+    const fail = msg => { failures.push(`${engine} copy link ${c.label}: ${msg}`); log.push(`${c.label}: FAIL ${msg}`); };
+    const options = { javaScriptEnabled: c.js };
+    if (c.real) options.permissions = ['clipboard-read', 'clipboard-write'];
+    const ctx = await lib.newContext(browser, [360, 740], options);
+    if (c.stub) {
+      await ctx.addInitScript(mode => {
+        window.__copied = [];
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: text => { window.__copied.push(text); return mode === 'resolve' ? Promise.resolve() : Promise.reject(new Error('denied')); } },
+        });
+      }, c.stub);
+    }
+    const page = await ctx.newPage();
+    try {
+      await page.goto(`${BASE}/controller?language=${c.lang}`);
+      await page.goto(BASE + postPath);
+      const visible = await page.isVisible('button.copy-link');
+      const permalink = await page.getAttribute('.permalink-url', 'href');
+      if (permalink !== address) fail(`the address shown is ${permalink}`);
+      if (!c.js) {
+        log.push(`${c.label}: button ${visible ? 'visible' : 'hidden'}, address ${permalink}`);
+        if (visible) fail('the button is shown without JavaScript');
+      } else {
+        if (!visible) fail('the button is not shown');
+        await page.click('button.copy-link');
+        await page.waitForFunction(() => document.getElementById('copy-status').textContent !== '', null, { timeout: 5000 });
+        const said = (await page.textContent('#copy-status')).trim();
+        const role = await page.getAttribute('#copy-status', 'role');
+        let copied;
+        if (c.real) copied = await page.evaluate(() => navigator.clipboard.readText());
+        else copied = (await page.evaluate(() => window.__copied))[0];
+        log.push(`${c.label}: copied ${copied}; the ${role} region says "${said}"`);
+        if (said !== c.expect) fail(`the live region says "${said}"`);
+        if (role !== 'status') fail(`the region's role is ${role}`);
+        if (copied !== address) fail(`copied ${copied}, not ${address}`);
+        await page.screenshot({ path: path.join(lib.mkdir(engine, 'copy-link'), `${c.label}.png`) });
+      }
+    } catch (e) {
+      fail(e.message.split('\n')[0]);
+    }
+    await ctx.close();
+  }
+  fs.writeFileSync(path.join(lib.mkdir(engine, 'copy-link'), 'copy-link.txt'), log.join('\n') + '\n');
+  return log;
+}
+
+// Phase 8 part 4 (S14): the member presses Like and Save for later on the second seed post and
+// presses them again; each press is a POST that comes back to the post's buttons (#reactions) with
+// aria-pressed and the number of likes changed, and the saved list gains the post and loses it again
+async function reactions(browser, engine, slugs, failures) {
+  const log = [];
+  const ctx = await lib.newContext(browser, [360, 740]);
+  const page = await ctx.newPage();
+  const fail = msg => { failures.push(`${engine} reactions: ${msg}`); log.push(`FAIL ${msg}`); };
+  const likes = async () => Number((await page.textContent('#reactions .post-like-count')).match(/\d+/)[0]);
+  const pressed = async label => page.getAttribute(`button[aria-label^="${label}"]`, 'aria-pressed');
+  const saved = async () => {
+    await page.goto(`${BASE}/controller?action=saved`);
+    return (await page.content()).includes(lib.SEED_POSTS[1].title.slice(0, 20));
+  };
+  try {
+    await lib.login(page, 'member');
+    const postUrl = `${BASE}/post/${encodeURIComponent(slugs[1])}`;
+    await page.goto(postUrl);
+    const before = await likes();
+    for (const [label, state] of [['Like post: ', 'true'], ['Like post: ', 'false']]) {
+      await lib.submit(page, `button[aria-label^="${label}"]`);
+      if (!page.url().endsWith('#reactions')) fail(`after pressing ${label} at ${page.url()}`);
+      if ((await pressed(label)) !== state) fail(`${label} aria-pressed is not ${state}`);
+      const count = await likes();
+      if (count !== before + (state === 'true' ? 1 : 0)) fail(`${count} likes after pressing ${label} (${state})`);
+      log.push(`${label.trim()} pressed=${state}: ${count} likes`);
+      if (state === 'true') await page.screenshot({ path: path.join(lib.mkdir(engine, 'reactions'), 'liked.png') });
+    }
+    await lib.submit(page, 'button[aria-label^="Save for later: "]');
+    if ((await pressed('Save for later: ')) !== 'true') fail('Save for later is not pressed');
+    if (!(await saved())) fail('the saved post is not in the saved list');
+    await page.goto(postUrl);
+    await lib.submit(page, 'button[aria-label^="Save for later: "]');
+    if ((await pressed('Save for later: ')) !== 'false') fail('Save for later is still pressed');
+    if (await saved()) fail('the unsaved post is still in the saved list');
+    log.push('saved and unsaved: the list followed');
+  } catch (e) {
+    fail(e.message.split('\n')[0]);
+  }
+  await ctx.close();
+  fs.writeFileSync(path.join(lib.mkdir(engine, 'reactions'), 'reactions.txt'), log.join('\n') + '\n');
   return log;
 }
 
@@ -471,8 +669,10 @@ async function main() {
     const formResults = await forms(browser, engine, slugs, failures);
     const keys = await keyboard(browser, engine, failures);
     const menuLog = await menus(browser, engine, failures);
+    const copyLog = await copyLink(browser, engine, slugs, failures);
+    const reactionLog = await reactions(browser, engine, slugs, failures);
     await browser.close();
-    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys, menus: menuLog };
+    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys, menus: menuLog, copyLink: copyLog, reactions: reactionLog };
     console.log(`${engine} ${version}: ${views} page views, ${failures.length - before} failures`);
   }
   summary.external = [...lib.external];

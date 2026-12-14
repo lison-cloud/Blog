@@ -15,13 +15,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.dto.Sitemap;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.CommentCountRow;
+import by.bsuir.blog.entities.LikeCountRow;
 import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -31,6 +34,7 @@ import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
+import by.bsuir.blog.repository.ReactionRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserRepository;
@@ -44,6 +48,7 @@ import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.service.util.ReadingTime;
 import by.bsuir.blog.service.util.SlugUtil;
 import by.bsuir.blog.service.util.ValidationUtil;
 
@@ -61,6 +66,8 @@ public class PostServiceImpl
     private final CategoryRepository categoryRepository;
     private final TagRepository tagRepository;
     private final PostCommentRepository postCommentRepository;
+    /** The likes (S14): counted for the cards of a list page, deleted with their post */
+    private final ReactionRepository reactionRepository;
 
     private final PostCommentService postCommentService;
     private final Transactions transactions;
@@ -79,13 +86,14 @@ public class PostServiceImpl
      */
     public PostServiceImpl(PostRepository postRepository, UserRepository userRepository,
             CategoryRepository categoryRepository, TagRepository tagRepository,
-            PostCommentRepository postCommentRepository, PostCommentService postCommentService,
-            Transactions transactions, Clock clock) {
+            PostCommentRepository postCommentRepository, ReactionRepository reactionRepository,
+            PostCommentService postCommentService, Transactions transactions, Clock clock) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
         this.tagRepository = tagRepository;
         this.postCommentRepository = postCommentRepository;
+        this.reactionRepository = reactionRepository;
         this.postCommentService = postCommentService;
         this.transactions = transactions;
         this.clock = clock;
@@ -142,9 +150,27 @@ public class PostServiceImpl
         comment.setId(entity.getId());
         comment.setText(entity.getText());
         comment.setPublishedAt(entity.getPublishedAt());
+        comment.setUpdatedAt(entity.getUpdatedAt());
+        comment.setPostId(entity.getPostId());
         comment.setUserId(entity.getUserId());
         comment.setUserLogin(entity.getUserLogin());
+        comment.setApproved(entity.isApproved());
         return comment;
+    }
+
+    @Override
+    public AuthorCounts getAuthorCounts(long authorId, long viewerId, boolean viewerIsAdmin)
+            throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(authorId);
+        Timestamp now = now();
+        PostFilter posts = authorId == viewerId ? PostFilter.any() : PostFilter.published(now);
+        PostFilter commented = viewerIsAdmin ? PostFilter.any() : PostFilter.published(now).withOwner(viewerId);
+        try {
+            // waiting comments only for their author and admins, as the Comments tab shows them
+            return this.postRepository.countByAuthor(authorId, posts, commented, viewerIsAdmin || authorId == viewerId);
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
     }
 
     @Override
@@ -168,6 +194,18 @@ public class PostServiceImpl
             tags.sort(MOST_USED);
             return new Sidebar(this.categoryRepository.getWithPostCounts(now),
                     tags.subList(0, Math.min(SIDEBAR_TAGS, tags.size())), this.postRepository.getMonthCounts(now));
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
+
+    @Override
+    public Sitemap getSitemap() throws PostServiceException {
+        Timestamp now = now();
+        try {
+            return new Sitemap(this.postRepository.getSitemapPosts(now, SITEMAP_POSTS),
+                    this.categoryRepository.getWithPostCounts(now), this.tagRepository.getWithPostCounts(now),
+                    this.postRepository.getMonthCounts(now));
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
@@ -229,7 +267,7 @@ public class PostServiceImpl
 
     /**
      * Changes the stored post with the id of {@code post}: its title, slug, content, category,
-     * published flag and tags (the links are replaced; missing tags are created). The author and the
+     * language, published flag and tags (the links are replaced; missing tags are created). The author and the
      * creation date are kept. {@code updatedAt} becomes now. A published post gets the publication
      * date {@code post} carries (a later one schedules it); without one, publishing a draft dates it
      * now and a published post keeps its date. Taking a post back to draft clears the date, as drafts
@@ -260,7 +298,9 @@ public class PostServiceImpl
                 entity.setTitle(post.getTitle());
                 entity.setSlug(post.getSlug());
                 entity.setContent(post.getContent());
+                entity.setWordCount(ReadingTime.words(post.getContent()));
                 entity.setCategoryId(post.getCategory().getId());
+                entity.setLanguage(post.getLanguage());
                 if (!post.isPublished()) {
                     entity.setPublishedAt(null);
                 } else if (post.getPublishedAt() != null) {
@@ -297,7 +337,8 @@ public class PostServiceImpl
      * "-3", ... appended while another post has it; {@code post} gets the id and the slug.
      *
      * @throws TitleTakenException if another post has the title
-     * @throws ValidationException if the title is blank or over 75 characters, a tag is invalid, or
+     * @throws ValidationException if the title is blank or over 75 characters, the language is not
+     *             one of {@code Post.LANGUAGES}, a tag is invalid, or
      *             another post took the title or the slug between the check and the insert
      */
     @Override
@@ -346,6 +387,7 @@ public class PostServiceImpl
         ValidationUtil.isPresented(post);
         ValidationUtil.isValidPostTitle(post.getTitle());
         ValidationUtil.isPresented(post.getCategory());
+        ValidationUtil.isValidPostLanguage(post.getLanguage());
     }
 
     /**
@@ -369,16 +411,17 @@ public class PostServiceImpl
     }
 
     /**
-     * Deletes the post with its comments and its tag links (the tags themselves stay), in one
-     * transaction. Deleting a post that does not exist does nothing.
+     * Deletes the post with its comments, its likes, its bookmarks and its tag links (the tags themselves stay), in
+     * one transaction. Deleting a post that does not exist does nothing.
      */
     @Override
     public void delete(long postId) throws ValidationException, PostServiceException {
         ValidationUtil.isZeroOrLess(postId);
         try {
             this.transactions.inTransaction(() -> {
-                // post_comment and post_tag refer to the post, so they go first
+                // post_comment, post_like, bookmark and post_tag refer to the post, so they go first
                 this.postCommentRepository.removeByPostId(postId);
+                this.reactionRepository.removeByPostId(postId);
                 this.tagRepository.removePostTagByPostId(postId);
                 this.postRepository.removeById(postId);
                 return null;
@@ -395,6 +438,8 @@ public class PostServiceImpl
         post.setTitle(entity.getTitle());
         post.setSlug(entity.getSlug());
         post.setContent(entity.getContent());
+        post.setReadingMinutes(ReadingTime.minutes(entity.getWordCount()));
+        post.setLanguage(entity.getLanguage());
 
         post.setPublished(entity.isPublished());
         post.setScheduled(isScheduled(entity.isPublished(), entity.getPublishedAt(), now()));
@@ -422,6 +467,8 @@ public class PostServiceImpl
         entity.setTitle(post.getTitle());
         entity.setSlug(post.getSlug());
         entity.setContent(post.getContent());
+        entity.setWordCount(ReadingTime.words(post.getContent()));
+        entity.setLanguage(post.getLanguage());
 
         entity.setPublished(post.isPublished());
         entity.setPublishedAt(post.getPublishedAt());
@@ -442,13 +489,27 @@ public class PostServiceImpl
     }
 
     @Override
-    public Optional<Page<Post>> getLatestPost(int page) throws PostServiceException {
-        return this.page(PostFilter.published(now()), page);
+    public Optional<Page<Post>> getLatestPost(String language, int page) throws ValidationException, PostServiceException {
+        return this.page(inLanguage(PostFilter.published(now()), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> getFeed(int page) throws PostServiceException {
-        return this.page(PostFilter.published(now()).pinnedFirst(), page);
+    public Optional<Page<Post>> getFeed(String language, int page) throws ValidationException, PostServiceException {
+        return this.page(inLanguage(PostFilter.published(now()).pinnedFirst(), language), page);
+    }
+
+    /**
+     * The filter limited to the posts in {@code language}, or as it is for null (every language)
+     *
+     * @throws ValidationException
+     *             if the language is neither null nor a post's language
+     */
+    private static PostFilter inLanguage(PostFilter filter, String language) throws ValidationException {
+        if (language == null) {
+            return filter;
+        }
+        ValidationUtil.isValidPostLanguage(language);
+        return filter.withLanguage(language);
     }
 
     /** Load, modify, save: only the pinned column is written, so an edit at the same time keeps its changes */
@@ -469,20 +530,21 @@ public class PostServiceImpl
     }
 
     @Override
-    public Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException {
+    public Optional<Page<Post>> getTagPost(String tag, String language, int page)
+            throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(tag);
-        return this.page(PostFilter.published(now()).withTag(tag), page);
+        return this.page(inLanguage(PostFilter.published(now()).withTag(tag), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> getCategoryPost(String categorySlug, int page)
+    public Optional<Page<Post>> getCategoryPost(String categorySlug, String language, int page)
             throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(categorySlug);
-        return this.page(PostFilter.published(now()).withCategory(categorySlug), page);
+        return this.page(inLanguage(PostFilter.published(now()).withCategory(categorySlug), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> getMonthPost(int year, int month, int page)
+    public Optional<Page<Post>> getMonthPost(int year, int month, String language, int page)
             throws ValidationException, PostServiceException {
         if (year < MIN_YEAR || year > MAX_YEAR || month < 1 || month > 12) {
             throw new ValidationException("no such month: " + year + "-" + month);
@@ -493,24 +555,32 @@ public class PostServiceImpl
         // no upper bound after December 9999: DATETIME ends there, and MySQL would refuse the year 10000
         Timestamp before = next.getYear() > MAX_YEAR ? null
                 : Timestamp.from(next.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
-        return this.page(PostFilter.published(now()).publishedBetween(from, before), page);
+        return this.page(inLanguage(PostFilter.published(now()).publishedBetween(from, before), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> getUserPost(String login, int page) throws ValidationException, PostServiceException {
-        ValidationUtil.isValidLogin(login);
-        return this.page(PostFilter.any().withAuthor(login), page);
-    }
-
-    @Override
-    public Optional<Page<Post>> getPublishedUserPost(String login, int page)
+    public Optional<Page<Post>> getUserPost(String login, String language, int page)
             throws ValidationException, PostServiceException {
         ValidationUtil.isValidLogin(login);
-        return this.page(PostFilter.published(now()).withAuthor(login), page);
+        return this.page(inLanguage(PostFilter.any().withAuthor(login), language), page);
     }
 
     @Override
-    public Optional<Page<Post>> search(String text, long viewerId, int page)
+    public Optional<Page<Post>> getPublishedUserPost(String login, String language, int page)
+            throws ValidationException, PostServiceException {
+        ValidationUtil.isValidLogin(login);
+        return this.page(inLanguage(PostFilter.published(now()).withAuthor(login), language), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> getSavedPost(long userId, String language, int page)
+            throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(userId);
+        return this.page(inLanguage(PostFilter.published(now()).withOwner(userId).savedBy(userId), language), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> search(String text, long viewerId, String language, int page)
             throws ValidationException, PostServiceException {
         if (text == null || text.trim().isEmpty()) {
             throw new ValidationException("the search text is empty");
@@ -519,13 +589,13 @@ public class PostServiceImpl
         if (trimmed.length() > MAX_SEARCH_LENGTH) {
             trimmed = trimmed.substring(0, MAX_SEARCH_LENGTH);
         }
-        return this.page(PostFilter.published(now()).withOwner(viewerId).withText(trimmed), page);
+        return this.page(inLanguage(PostFilter.published(now()).withOwner(viewerId).withText(trimmed), language), page);
     }
 
     /**
-     * Page {@code number} of the posts that pass the filter, in four queries whatever the page size
-     * (review G1): the count, the posts with their authors and categories, the tags of those posts
-     * and their numbers of comments. A page that does not exist costs only the count, an empty one
+     * Page {@code number} of the posts that pass the filter, in five queries whatever the page size
+     * (review G1): the count, the posts with their authors and categories, the tags of those posts,
+     * their numbers of comments and their numbers of likes. A page that does not exist costs only the count, an empty one
      * only the count and the posts.
      */
     private Optional<Page<Post>> page(PostFilter filter, int number) throws PostServiceException {
@@ -551,10 +621,15 @@ public class PostServiceImpl
             for (CommentCountRow count : this.postCommentRepository.countByPostIds(ids)) {
                 commentCounts.put(count.getPostId(), count.getTotal());
             }
+            Map<Long, Long> likeCounts = new HashMap<>();
+            for (LikeCountRow count : this.reactionRepository.countLikesByPostIds(ids)) {
+                likeCounts.put(count.getPostId(), count.getTotal());
+            }
             List<Post> posts = new ArrayList<>();
             for (PostRow row : rows) {
                 Post post = convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>()), now);
                 post.setCommentCount(commentCounts.getOrDefault(row.getId(), 0L));
+                post.setLikeCount(likeCounts.getOrDefault(row.getId(), 0L));
                 posts.add(post);
             }
             return Optional.of(new Page<>(posts, number, total));
@@ -570,6 +645,9 @@ public class PostServiceImpl
         post.setTitle(row.getTitle());
         post.setSlug(row.getSlug());
         post.setContent(row.getContent());
+        // from the stored count: the content of a list row is cut short
+        post.setReadingMinutes(ReadingTime.minutes(row.getWordCount()));
+        post.setLanguage(row.getLanguage());
         post.setPublished(row.isPublished());
         post.setScheduled(isScheduled(row.isPublished(), row.getPublishedAt(), now));
         post.setPinned(row.isPinned());

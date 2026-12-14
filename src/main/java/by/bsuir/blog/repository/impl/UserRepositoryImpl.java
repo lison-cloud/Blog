@@ -49,6 +49,17 @@ public class UserRepositoryImpl
         }
 
         @Override
+        public Optional<UserEntity> findForUpdate(long id) throws UserRepositoryException {
+                try {
+                        return Optional.ofNullable(this.entityManager.<UserEntity>createQuery(
+                                        "SELECT " + QueryUtils.cols(this.table) + " FROM user WHERE u_id = ? FOR UPDATE;", id,
+                                        this.table).getSingleResult());
+                } catch (MapperException e) {
+                        throw new UserRepositoryException(e);
+                }
+        }
+
+        @Override
         public long count() throws UserRepositoryException {
                 try {
                         CountRow count = this.entityManager.<CountRow>createQuery("SELECT COUNT(*) AS total FROM user;",

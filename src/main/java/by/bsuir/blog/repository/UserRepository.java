@@ -25,6 +25,12 @@ public interface UserRepository
      */
     long countByRoleForUpdate(long roleId) throws UserRepositoryException;
 
+    /**
+     * The user with this id, locking their row until the end of the transaction (SELECT ... FOR
+     * UPDATE): what serialises the requests of one member to become a writer; empty if there is none
+     */
+    Optional<UserEntity> findForUpdate(long id) throws UserRepositoryException;
+
     /** How many users there are */
     long count() throws UserRepositoryException;
 

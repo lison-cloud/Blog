@@ -10,6 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -243,7 +245,8 @@ class ViewStructureTest {
     /** An escaped variable, as an aria-label made from the item prints it */
     private static final Pattern ESCAPED_VARIABLE = Pattern.compile("<c:out value='\\$\\{([^}]+)\\}' />");
     private static final Pattern MESSAGE = Pattern.compile("<fmt:message\\b[^<>]*/>");
-    private static final Pattern URL = Pattern.compile("<c:url\\b[^>]*>(.*?)</c:url>", Pattern.DOTALL);
+    /** A c:url, either empty ({@code <c:url value='...' />}) or with its c:param children */
+    private static final Pattern URL = Pattern.compile("<c:url\\b[^>]*?/>|<c:url\\b[^>]*>(.*?)</c:url>", Pattern.DOTALL);
     private static final Pattern ACTION_PARAM = Pattern.compile("<c:param name='action' value='([a-zA-Z]+)' />");
     /** A button, a select or a text field, up to the end of its start tag */
     private static final Pattern ROW_CONTROL = Pattern.compile(
@@ -263,7 +266,7 @@ class ViewStructureTest {
         String text = ESCAPED_VARIABLE.matcher(view).replaceAll("@{$1}");
         text = MESSAGE.matcher(text).replaceAll("MESSAGE");
         text = URL.matcher(text).replaceAll(url -> {
-            Matcher action = ACTION_PARAM.matcher(url.group(1));
+            Matcher action = ACTION_PARAM.matcher(url.group(1) == null ? "" : url.group(1));
             return "URL:" + (action.find() ? action.group(1) : "");
         });
         return EMPTY_ACTION.matcher(text).replaceAll("x");
@@ -344,6 +347,98 @@ class ViewStructureTest {
         assertEquals(new ArrayList<String>(), unescaped);
     }
 
+    private static final Pattern META_VALUE = Pattern.compile("\\b(content|href)=\"((?:<[^>]*>|[^\"<])*)\"");
+
+    /**
+     * Every page's head describes it (fragment/meta.jspf, from head.jspf, which every page includes):
+     * a description, the canonical address and the Open Graph tags, every value from the model
+     * printed through c:out, which escapes it
+     */
+    @Test
+    void testEveryHeadHasTheDescriptionCanonicalAddressAndOpenGraphTagsEscaped() throws IOException {
+        Path fragments = WEBAPP.resolve(Paths.get("WEB-INF", "fragment"));
+        assertTrue(read(fragments.resolve("head.jspf")).contains("<%@ include file=\"/WEB-INF/fragment/meta.jspf\" %>"));
+        String meta = JSP_COMMENT.matcher(read(fragments.resolve("meta.jspf"))).replaceAll("");
+        for (String tag : new String[] { "<meta name=\"description\"", "<link rel=\"canonical\"",
+                "<meta property=\"og:url\"", "<meta property=\"og:type\"", "<meta property=\"og:title\"",
+                "<meta property=\"og:description\"", "<meta property=\"og:site_name\"",
+                "<meta property=\"og:locale\"", "<meta property=\"article:published_time\"" }) {
+            assertTrue(meta.contains(tag), tag);
+        }
+        List<String> unescaped = new ArrayList<>();
+        Matcher value = META_VALUE.matcher(meta);
+        while (value.find()) {
+            if (!ESCAPED_VARIABLE.matcher(value.group(2)).matches()) {
+                unescaped.add(value.group());
+            }
+        }
+        assertEquals(new ArrayList<String>(), unescaped);
+    }
+
+    /**
+     * The licence of posts and comments (CC BY 4.0, owner's decisions of 2026-12-07) is named in every
+     * page's footer, next to the editor's button that publishes and under the text box of both comment
+     * forms, as a plain link from the bundles (nothing loaded from another server), which the controls
+     * point to with aria-describedby
+     */
+    @Test
+    void testTheFooterTheEditorAndTheCommentFormsNameTheLicence() throws IOException {
+        String layout = read(WEBAPP.resolve(Paths.get("WEB-INF", "tags", "template", "base.tag")));
+        assertTrue(layout.contains("<fmt:message key=\"blog.licence.url\" var=\"licenceUrl\" />"));
+        assertTrue(layout.contains("rel=\"license\""));
+        String editor = read(PAGES.resolve("postWrite.jsp"));
+        assertTrue(editor.contains("id=\"licence-note\""));
+        assertTrue(editor.contains("<select id=\"type\" name=\"type\" aria-describedby=\"licence-note\">"));
+        assertTrue(editor.contains("rel=\"license\""));
+        // comments are under the same licence (owner, 2026-12-07): both comment forms say so next to
+        // the text box, which points to the note
+        for (String form : new String[] { "postDetail.jsp", "commentEdit.jsp" }) {
+            String view = read(PAGES.resolve(form));
+            assertTrue(view.contains("<p id=\"comment-licence\" class=\"form-hint licence-note\"><fmt:message key=\"blog.licence.comment\" />"), form);
+            assertTrue(view.contains("aria-describedby=\"${comment_failure ? 'comment-error ' : ''}comment-licence\""), form);
+            assertTrue(view.contains("rel=\"license\""), form);
+        }
+    }
+
+    /** The start tag of a post's title or text on a card or a post page */
+    private static final Pattern POST_TITLE_OR_TEXT = Pattern.compile("<(h1|h2|div) class=\"post-(title|content-body)[^\"]*\"[^>]*>");
+
+    /**
+     * S9: a post's title and text say the post's language where it is not the page's, on the cards
+     * and on the post page, so that screen readers switch voice and browsers hyphenate it rightly
+     */
+    @Test
+    void testPostTitlesAndTextsCarryThePostsLanguage() throws IOException {
+        int found = 0;
+        for (Path file : new Path[] { WEBAPP.resolve(Paths.get("WEB-INF", "fragment", "post.jspf")), PAGES.resolve("postDetail.jsp") }) {
+            Matcher tag = POST_TITLE_OR_TEXT.matcher(read(file));
+            while (tag.find()) {
+                found++;
+                assertTrue(tag.group().contains("${blog:langAttribute(post.language, pageLang)}"), file + ": " + tag.group());
+            }
+        }
+        assertEquals(4, found);
+        assertTrue(read(PAGES.resolve("postDetail.jsp")).contains("metaLocale=\"${post.language}\""));
+    }
+
+    /** S9: every page that lists posts with their pages offers the language filter above them */
+    @Test
+    void testEveryPostListOffersTheLanguageFilter() throws IOException {
+        List<String> lists = new ArrayList<>();
+        for (Path file : views()) {
+            String view = read(file);
+            if (view.contains("/WEB-INF/fragment/post.jspf\"") && view.contains("/WEB-INF/fragment/pagination.jspf\"")) {
+                lists.add(file.getFileName().toString());
+                assertTrue(view.contains("<%@ include file=\"/WEB-INF/fragment/languageFilter.jspf\" %>"), file.toString());
+            }
+        }
+        assertTrue(lists.containsAll(Arrays.asList("main.jsp", "search.jsp", "userPost.jsp", "saved.jsp")), lists.toString());
+        // trimDirectiveWhitespaces drops a space between two expressions: each attribute brings its own
+        String filter = read(WEBAPP.resolve(Paths.get("WEB-INF", "fragment", "languageFilter.jspf")));
+        assertFalse(filter.contains("} ${"), "an attribute run into the one before it");
+        assertEquals(3, filter.split("aria-current=\\\"page\\\"", -1).length - 1);
+    }
+
     /**
      * Every JSP is compiled with session="false" (the prelude sessionless.jspf), so that an anonymous
      * reader's page opens no session; the views read the session only through base.jspf, whose
@@ -368,28 +463,38 @@ class ViewStructureTest {
 
     private static final Pattern SCRIPT = Pattern.compile("<script\\b((?:<[^>]*>|[^<>])*)>(.*?)</script>", Pattern.DOTALL);
     /** A local script's address: a c:url of a file under /js/ */
-    private static final Pattern LOCAL_SCRIPT = Pattern.compile("src=\"<c:url value='/js/[a-zA-Z0-9-]+\\.js' />\"");
+    private static final Pattern LOCAL_SCRIPT = Pattern.compile("src=\"<c:url value='/js/([a-zA-Z0-9-]+\\.js)' />\"");
     private static final Pattern EVENT_HANDLER_ATTRIBUTE = Pattern.compile("<[a-zA-Z][^>]*\\son[a-z]+\\s*=", Pattern.CASE_INSENSITIVE);
 
     /**
-     * The only JavaScript is an optional enhancement in a local file: every script element loads a
-     * file under /js/ with defer and has no body, and no element has an on... attribute (an inline
-     * handler), so the pages work as they are without scripts and a Content-Security-Policy without
+     * The scripts the owner allowed (decision 8, updated on 2026-12-07), each with the one view that
+     * loads it: js/menu.js closes the menus on every page, js/copy-link.js shows and runs the post's
+     * "Copy link" button
+     */
+    private static final List<String> SCRIPTS = Arrays.asList("head.jspf: menu.js", "postDetail.jsp: copy-link.js");
+
+    /**
+     * JavaScript is a small set of optional enhancements, each in a local file: every script element
+     * loads one of the listed files under /js/ with defer and has no body, from the view listed for
+     * it, every file under /js/ is listed, and no element has an on... attribute (an inline handler),
+     * so the pages work as they are without scripts and a Content-Security-Policy without
      * 'unsafe-inline' would fit them
      */
     @Test
-    void testScriptsAreLocalDeferredAndExternal() throws IOException {
+    void testScriptsAreListedLocalDeferredAndExternal() throws IOException {
         List<String> wrong = new ArrayList<>();
-        int scripts = 0;
+        List<String> loaded = new ArrayList<>();
         for (Path file : views()) {
             String view = JSP_COMMENT.matcher(read(file)).replaceAll("");
             Matcher script = SCRIPT.matcher(view);
             while (script.find()) {
-                scripts++;
                 String attributes = script.group(1);
-                if (!LOCAL_SCRIPT.matcher(attributes).find() || !attributes.matches("(?s).*\\sdefer[\\s>]?.*")
+                Matcher local = LOCAL_SCRIPT.matcher(attributes);
+                if (!local.find() || !attributes.matches("(?s).*\\sdefer[\\s>]?.*")
                         || !script.group(2).trim().isEmpty()) {
                     wrong.add(file.getFileName() + ": " + script.group().replaceAll("\\s+", " "));
+                } else {
+                    loaded.add(file.getFileName() + ": " + local.group(1));
                 }
             }
             if (count(Pattern.compile("<script\\b"), view) != count(SCRIPT, view)) {
@@ -401,7 +506,36 @@ class ViewStructureTest {
             }
         }
         assertEquals(new ArrayList<String>(), wrong);
-        assertEquals(1, scripts, "the one script, js/menu.js, is loaded by head.jspf");
+        Collections.sort(loaded);
+        assertEquals(SCRIPTS, loaded, "only the listed scripts, each from its view");
+        try (Stream<Path> files = Files.list(WEBAPP.resolve("js"))) {
+            assertEquals(Arrays.asList("copy-link.js", "menu.js"),
+                    files.map(f -> f.getFileName().toString()).sorted().collect(Collectors.toList()),
+                    "every script under /js/ is listed");
+        }
+    }
+
+    /**
+     * The "Copy link" button exists only for the script: hidden in the markup (a reader without
+     * JavaScript sees the address to select instead), a plain button outside any form, and its
+     * outcome is said in a polite live region (role="status") that the button names
+     */
+    @Test
+    void testTheCopyLinkButtonIsHiddenUntilTheScriptShowsIt() throws IOException {
+        String post = read(PAGES.resolve("postDetail.jsp"));
+        Matcher button = Pattern.compile("<button type=\"button\" class=\"[^\"]*\\bcopy-link\\b[^\"]*\"((?:<[^>]*>|[^<>])*)>").matcher(post);
+        assertTrue(button.find());
+        String attributes = button.group(1);
+        assertTrue(attributes.matches("(?s)\\s+hidden\\s.*"), attributes);
+        assertTrue(attributes.contains("data-url=\"<c:out value='${postAddress}' />\""), attributes);
+        assertTrue(attributes.contains("data-status=\"copy-status\""), attributes);
+        assertTrue(attributes.contains("data-copied=\"<c:out value='${copiedText}' />\""), attributes);
+        assertTrue(attributes.contains("data-failed=\"<c:out value='${copyFailedText}' />\""), attributes);
+        assertTrue(post.contains("<span id=\"copy-status\" class=\"copy-status\" role=\"status\"></span>"));
+        // the address stays as a link to select
+        assertTrue(post.contains("class=\"permalink-url\""));
+        String css = read(WEBAPP.resolve(Paths.get("css", "main.css")));
+        assertTrue(css.contains(".copy-link[hidden] {\n    display: none;\n}"), "the button class must not show it");
     }
 
     @Test
@@ -409,6 +543,7 @@ class ViewStructureTest {
         assertTrue(SCRIPT.matcher("<script>alert(1)</script>").find());
         assertFalse(LOCAL_SCRIPT.matcher(" src=\"https://cdn.example/x.js\" defer").find());
         assertTrue(LOCAL_SCRIPT.matcher(" src=\"<c:url value='/js/menu.js' />\" defer").find());
+        assertTrue(LOCAL_SCRIPT.matcher(" src=\"<c:url value='/js/copy-link.js' />\" defer").find());
         assertTrue(EVENT_HANDLER_ATTRIBUTE.matcher("<button onclick=\"go()\">").find());
         assertTrue(EVENT_HANDLER_ATTRIBUTE.matcher("<body\n  onLoad='x()'>").find());
         assertFalse(EVENT_HANDLER_ATTRIBUTE.matcher("<a href=\"x\" class=\"one\">").find());
@@ -434,5 +569,74 @@ class ViewStructureTest {
         assertEquals(new ArrayList<String>(), remote);
         assertTrue(Files.isRegularFile(WEBAPP.resolve(Paths.get("fonts", "roboto-slab", "LICENSE.txt"))),
                 "the font's licence goes with it");
+    }
+
+    /** The actions of the reading pages, which have readable addresses (routing.Routes) */
+    private static final Pattern READING_ACTION = Pattern.compile(
+            "(?i)(latestPost|postDetail|relatedPost|userProfile|userPost|userComment|archive|tags|about|search|rss|sitemap|robots)");
+    /** The value of a c:url: a literal or an EL expression */
+    private static final Pattern URL_VALUE = Pattern.compile("<c:url\\b[^>]*?\\bvalue=(['\"])(.*?)\\1");
+    /** What a c:url may name: the controller, a file of the application, or a path from the routes helper */
+    private static final Pattern ALLOWED_URL_VALUE = Pattern.compile(
+            "/controller|/(css|js|fonts)/[a-zA-Z0-9/._-]+|\\$\\{blog:[a-zA-Z]+Path\\([^}]*\\)\\}");
+    /** An action named by a c:param, a hidden field or a literal query string */
+    private static final Pattern NAMED_ACTION = Pattern.compile(
+            "<c:param name='action' value='([^']*)'|name=\"action\" value=\"([^\"]*)\"|[?&]action=([a-zA-Z]+)");
+
+    /**
+     * The links of a view to reading pages that do not come from the routes helper: a c:url whose
+     * value is neither the controller, a file of the application nor a {@code blog:...Path} function
+     * (a relative '' or a hand-written path such as '/' or '/post/...'), and an action of a reading
+     * page named by hand with action= (a c:param, a hidden field or a query string)
+     */
+    static List<String> handBuiltReadingLinks(String view) {
+        List<String> found = new ArrayList<>();
+        Matcher url = URL_VALUE.matcher(view);
+        while (url.find()) {
+            if (!ALLOWED_URL_VALUE.matcher(url.group(2)).matches()) {
+                found.add("c:url value=" + url.group(2));
+            }
+        }
+        Matcher action = NAMED_ACTION.matcher(view);
+        while (action.find()) {
+            String name = action.group(1) != null ? action.group(1) : action.group(2) != null ? action.group(2) : action.group(3);
+            if (READING_ACTION.matcher(name).matches()) {
+                found.add("action=" + name);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * S13: every link to a reading page (a post, a category, a tag, an author, an archive month, the
+     * tag index, the about page, the search, the feed, the home page) is built by the routes helper,
+     * {@code <c:url value='${blog:postPath(post.slug)}' />}, so it has the page's readable address and
+     * the scheme stays in one place (routing.Routes); forms, the editor, the settings and the admin
+     * area keep their /controller addresses
+     */
+    @Test
+    void testLinksToReadingPagesComeFromTheRoutesHelper() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Path view : views()) {
+            for (String link : handBuiltReadingLinks(JSP_COMMENT.matcher(read(view)).replaceAll(""))) {
+                found.add(view.getFileName() + ": " + link);
+            }
+        }
+        assertEquals(new ArrayList<String>(), found);
+    }
+
+    @Test
+    void testTheReadingLinkCheckFindsHandBuiltLinks() {
+        assertEquals(1, handBuiltReadingLinks("<a href=\"<c:url value='/controller'><c:param name='action' value='postDetail' />"
+                + "<c:param name='postSlug' value='${post.slug}' /></c:url>\">").size());
+        assertEquals(1, handBuiltReadingLinks("<a href=\"<c:url value='' />\">").size());
+        assertEquals(1, handBuiltReadingLinks("<a href=\"<c:url value='/' />\">").size());
+        assertEquals(1, handBuiltReadingLinks("<a href=\"<c:url value='/post/${post.slug}' />\">").size());
+        assertEquals(1, handBuiltReadingLinks("<input type=\"hidden\" name=\"action\" value=\"search\">").size());
+        assertEquals(1, handBuiltReadingLinks("<a href=\"controller?action=tags\">").size());
+        assertEquals(1, handBuiltReadingLinks("<c:url var=\"u\" value='/controller'><c:param name='action' value='relatedPost' /></c:url>").size());
+        assertEquals(0, handBuiltReadingLinks("<a href=\"<c:url value='${blog:postPath(post.slug)}' />\">"
+                + "<c:url value='/controller'><c:param name='action' value='settings' /></c:url>"
+                + "<c:url value='/css/main.css' /><c:url value='${blog:archivePath(m.year, m.month)}' />").size());
     }
 }

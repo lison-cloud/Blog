@@ -130,10 +130,24 @@ class AccessControlTest {
     }
 
     @Test
+    void testReadableAddressesAreSafeTargetsAndBecomePathsInsideTheApplication() {
+        for (String path : new String[] { "/", "/?page=2", "/post/597959", "/post/%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82",
+                "/category/develop?page=2", "/tag/Big%20Data", "/tag/C%2B%2B", "/tag/C++", "/tag/CI/CD",
+                "/tag/100%25", "/author/writer", "/author/writer/posts?page=2", "/author/%D0%90%D0%BD%D1%8F/comments",
+                "/archive/2022/01", "/tags", "/about", "/search?q=java+8&page=2" }) {
+            assertEquals(path, AccessControl.safeTarget(under("/blog"), "/blog" + path).orElse(null), path);
+            assertEquals(path, AccessControl.safeTarget(under("/journal"), "/journal" + path).orElse(null), path);
+            assertEquals(path, AccessControl.safeTarget(under(""), path).orElse(null), path);
+        }
+    }
+
+    @Test
     void testExternalAndOddTargetsAreRefused() {
         for (String target : new String[] { null, "", "https://evil.example/", "http://localhost:8080/blog/controller",
                 "//evil.example/blog/controller", "/\\evil.example", "\\\\evil.example", "javascript:alert(1)",
-                "/blog", "/blog/", "/blog/css/main.css", "/other/controller", "/blog/controllerX",
+                "/blog", "/blog/css/main.css", "/blog/js/menu.js", "/blog/post", "/blog/post/a/b",
+                "/blog/post/a%2Fb", "/blog/post/%2E%2E", "/blog/tag/a/../../evil", "/blog/post/a?x=<b>",
+                "/blog/post/a\r\nSet-Cookie:x=y", "/blog//post/a", "/blog/post//a", "/blog/unknown", "/other/controller", "/blog/controllerX",
                 "/blog/controller/../../evil", "/blog/controller?a=1//evil.example", "/blog/controller?a=1\r\nSet-Cookie:x=y",
                 "/blog/controller?a=<script>", "/blog/controller?a=1 b", "blog/controller?action=login",
                 " /blog/controller", "/blogx/controller", "/blog//controller" }) {
@@ -147,6 +161,9 @@ class AccessControlTest {
         assertFalse(AccessControl.safeTarget(under("/blog"), "/journal/controller?action=x").isPresent());
         assertFalse(AccessControl.safeTarget(under(""), "//evil.example/controller").isPresent());
         assertFalse(AccessControl.safeTarget(under(""), "/blog/controller").isPresent());
+        assertFalse(AccessControl.safeTarget(under("/journal"), "/blog/post/a").isPresent());
+        assertFalse(AccessControl.safeTarget(under(""), "//evil.example/post/a").isPresent());
+        assertFalse(AccessControl.safeTarget(under("/blog"), "/blogger/post/a").isPresent());
     }
 
     @Test
@@ -159,6 +176,9 @@ class AccessControlTest {
 
         AccessControl.rememberTarget(request.proxy(), "/blog/controller?action=postDetail&postSlug=a");
         assertEquals("/controller?action=postDetail&postSlug=a", session.attribute(AccessControl.TARGET_ATTRIBUTE));
+
+        AccessControl.rememberTarget(request.proxy(), "/blog/post/a");
+        assertEquals("/post/a", session.attribute(AccessControl.TARGET_ATTRIBUTE));
     }
 
     @Test
@@ -172,6 +192,11 @@ class AccessControlTest {
         session.with(AccessControl.TARGET_ATTRIBUTE, "//evil.example/");
         assertFalse(AccessControl.takeTarget(session.proxy()).isPresent());
         session.with(AccessControl.TARGET_ATTRIBUTE, "https://evil.example/controller");
+        assertFalse(AccessControl.takeTarget(session.proxy()).isPresent());
+
+        session.with(AccessControl.TARGET_ATTRIBUTE, "/tag/C%2B%2B?page=2");
+        assertEquals("/tag/C%2B%2B?page=2", AccessControl.takeTarget(session.proxy()).orElse(null));
+        session.with(AccessControl.TARGET_ATTRIBUTE, "/post/a%2F..%2F..%2Fevil");
         assertFalse(AccessControl.takeTarget(session.proxy()).isPresent());
     }
 

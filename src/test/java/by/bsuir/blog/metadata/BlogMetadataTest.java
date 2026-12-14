@@ -24,18 +24,24 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.Reactions;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.UserInfo;
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.UserRole;
 import by.bsuir.blog.dto.UserSummary;
+import by.bsuir.blog.dto.WriterRequest;
 import by.bsuir.blog.entities.AccountRow;
 import by.bsuir.blog.entities.CountRow;
+import by.bsuir.blog.entities.LikeCountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
+import by.bsuir.blog.entities.QueuedCommentRow;
 import by.bsuir.blog.entities.UserEntity;
+import by.bsuir.blog.entities.WriterRequestEntity;
 import by.bsuir.blog.mapper.Field;
 import by.bsuir.blog.mapper.Table;
 
@@ -49,17 +55,19 @@ class BlogMetadataTest {
     private static final Path CREATE_SQL = Paths.get("src/main/sql/create.sql");
 
     private static final List<Class<?>> PERSISTED_CLASSES = Arrays.asList(UserEntity.class, PostEntity.class,
-            PostCommentEntity.class, UserRole.class, UserInfo.class, Tag.class, Category.class);
+            PostCommentEntity.class, UserRole.class, UserInfo.class, Tag.class, Category.class,
+            WriterRequestEntity.class);
 
     private static final List<Class<?>> PROJECTION_CLASSES = Arrays.asList(PostRow.class, PostTagRow.class,
-            CountRow.class, AccountRow.class, TagCount.class, UserSummary.class);
+            QueuedCommentRow.class, WriterRequest.class,
+            CountRow.class, LikeCountRow.class, Reactions.class, AccountRow.class, TagCount.class, UserSummary.class, AuthorCounts.class);
 
     /** Result columns of the projections that are computed in the query, not read from a table */
-    private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments");
+    private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments", "likes", "liked", "saved");
 
     private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\) ENGINE",
             Pattern.DOTALL);
-    private static final Pattern COLUMN = Pattern.compile("^\\s*(\\w+) (BIGINT|VARCHAR|TEXT|BOOLEAN|DATETIME)\\b(.*)$");
+    private static final Pattern COLUMN = Pattern.compile("^\\s*(\\w+) (BIGINT|INT|VARCHAR|CHAR|TEXT|BOOLEAN|DATETIME)\\b(.*)$");
 
     /** Column name to "may be NULL", per table, read from create.sql */
     private static Map<String, Map<String, Boolean>> schema() throws IOException {
@@ -145,9 +153,12 @@ class BlogMetadataTest {
     void testTheSchemaWasRead() throws IOException {
         // guards the two tests above against a regular expression that silently matches nothing
         Map<String, Map<String, Boolean>> schema = schema();
-        assertEquals(8, schema.size());
+        assertEquals(11, schema.size());
         assertTrue(schema.get("user").get("u_ui_id"));
         assertEquals(Boolean.FALSE, schema.get("post").get("p_published"));
+        assertTrue(schema.get("writer_request").get("wr_reason"));
+        assertEquals(Boolean.FALSE, schema.get("post_comment").get("pc_approved"));
+        assertEquals(Boolean.FALSE, schema.get("post").get("p_lang"));
     }
 
 }

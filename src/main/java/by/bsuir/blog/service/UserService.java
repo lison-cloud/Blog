@@ -50,15 +50,17 @@ public interface UserService {
     void changePassword(User user, String newPasswd) throws ValidationException, UserServiceException;
 
     /**
-     * Sets the name and surname of the user's profile (creating their user_info row if they have
-     * none); a blank value is stored as none. Nothing else changes.
+     * Sets the name, surname and bio of the user's profile (creating their user_info row if they have
+     * none); a blank value is stored as none, and the bio's line breaks are stored as {@code \n}.
+     * Nothing else changes.
      *
      * @throws ValidationException
-     *             if a value is longer than 50 characters or contains a control character
+     *             if the name or surname is longer than 50 characters or contains a control character,
+     *             or the bio is longer than 500 or contains a control character but a line break
      * @throws UserServiceException
      *             also if there is no user with the id
      */
-    void updateProfile(long userId, String name, String surname) throws ValidationException, UserServiceException;
+    void updateProfile(long userId, String name, String surname, String bio) throws ValidationException, UserServiceException;
 
     /**
      * Changes the user's email and login, after checking their current password. Nothing else

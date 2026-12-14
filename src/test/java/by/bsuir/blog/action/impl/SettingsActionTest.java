@@ -107,6 +107,19 @@ class SettingsActionTest {
     }
 
     @Test
+    void testTheProfileFormSavesTheBioAndRefusesATooLongOne() throws Exception {
+        assertEquals(SettingsAction.PAGE, run(new UpdateProfileAction(this.userService),
+                post("name", "Anna", "surname", "", "bio", "I write about pools.\r\nAnd queues.")));
+        assertEquals("I write about pools.\nAnd queues.", this.infos.find(this.anna.getUserInfoId()).get().getBio());
+
+        FakeHttpServletRequest request = post("name", "Anna", "surname", "", "bio",
+                new String(new char[501]).replace('\0', 'x'));
+        assertEquals(SettingsAction.VIEW, run(new UpdateProfileAction(this.userService), request));
+        assertEquals("blog.profileinvalid", request.attribute("failure_message"));
+        assertEquals("I write about pools.\nAnd queues.", this.infos.find(this.anna.getUserInfoId()).get().getBio());
+    }
+
+    @Test
     void testTheAccountFormNeedsTheCurrentPassword() throws Exception {
         FakeHttpServletRequest request = post("email", "anna.k@example.com", "login", "annak", "password", "wrong");
 

@@ -61,6 +61,32 @@
     <url-pattern>/controller</url-pattern>
   </servlet-mapping>
 
+  <!-- The readable addresses of the reading pages (routing.Routes, whose URL_PATTERNS must list the
+       same patterns; RoutesTest checks it): the router finds the page a path stands for and forwards
+       the request to the controller with its action and parameters. The empty pattern is the
+       context root, the home page. -->
+  <servlet>
+    <servlet-name>router</servlet-name>
+    <servlet-class>by.bsuir.blog.controller.Router</servlet-class>
+    <load-on-startup>2</load-on-startup>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>router</servlet-name>
+    <url-pattern></url-pattern>
+    <url-pattern>/post/*</url-pattern>
+    <url-pattern>/category/*</url-pattern>
+    <url-pattern>/tag/*</url-pattern>
+    <url-pattern>/author/*</url-pattern>
+    <url-pattern>/archive/*</url-pattern>
+    <url-pattern>/tags</url-pattern>
+    <url-pattern>/about</url-pattern>
+    <url-pattern>/search</url-pattern>
+    <url-pattern>/feed.xml</url-pattern>
+    <url-pattern>/sitemap.xml</url-pattern>
+    <url-pattern>/robots.txt</url-pattern>
+  </servlet-mapping>
+
   <!-- Filters run in the order of their filter-mapping elements. encodingFilter must stay
        first: once a filter (LocaleFilter) has read a parameter, the request's character encoding
        can no longer be set. Access rules are not a filter: the controller checks each action's
@@ -96,9 +122,12 @@
     <filter-class>by.bsuir.blog.filter.LocaleFilter</filter-class>
   </filter>
 
+  <!-- the controller's own requests and those of the readable addresses, before the router forwards
+       them to the controller (a forward passes no filter mapped for REQUEST only) -->
   <filter-mapping>
     <filter-name>localeFilter</filter-name>
     <url-pattern>/controller</url-pattern>
+    <servlet-name>router</servlet-name>
   </filter-mapping>
 
   <!-- the controller answers 403 to a logged-in user whose role does not allow an action -->

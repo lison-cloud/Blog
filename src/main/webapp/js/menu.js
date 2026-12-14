@@ -2,10 +2,10 @@
 // usually close: a click or tap outside an open menu closes it, Escape closes it and puts the focus
 // back on its <summary>, and opening one closes the other.
 //
-// A progressive enhancement and the blog's only script: without it (JavaScript off, the file
-// missing) the <details> still open and close with a click, a tap, Enter or Space, as they did
-// before it. Any future script must likewise be local, external, loaded with defer and optional
-// (no inline script, no on... attributes; ViewStructureTest checks the views).
+// A progressive enhancement, loaded by every page: without it (JavaScript off, the file missing)
+// the <details> still open and close with a click, a tap, Enter or Space, as they did before it.
+// Every script (this one and js/copy-link.js) is local, external, loaded with defer and optional
+// (no inline script, no on... attributes; ViewStructureTest checks the views and the list).
 (function () {
   'use strict';
 

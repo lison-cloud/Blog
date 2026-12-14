@@ -52,6 +52,7 @@ public class RelatedPostAction
         String tagTitle = (String) request.getParameter(TAG_TITLE);
 
         int number = Action.pageParameter(request);
+        String language = Action.languageParameter(request);
         Optional<Page<Post>> page;
         try {
             if (categoryTitle == null || categoryTitle.length() == 0) {
@@ -60,13 +61,13 @@ public class RelatedPostAction
                     return Action.notFound(response);
                 // the page's heading and title
                 request.setAttribute(LIST_TAG, tag.get().getTitle());
-                page = this.postService.getTagPost(tagTitle, number);
+                page = this.postService.getTagPost(tagTitle, language, number);
             } else if (tagTitle == null || tagTitle.length() == 0) {
                 Optional<Category> category = this.categoryService.getBySlug(categoryTitle);
                 if (!category.isPresent())
                     return Action.notFound(response);
                 request.setAttribute(LIST_CATEGORY, category.get());
-                page = this.postService.getCategoryPost(categoryTitle, number);
+                page = this.postService.getCategoryPost(categoryTitle, language, number);
             } else {
                 return Action.notFound(response);
             }

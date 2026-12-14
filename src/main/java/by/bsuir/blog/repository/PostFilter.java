@@ -16,8 +16,10 @@ public final class PostFilter {
     private String categorySlug;
     private String tagTitle;
     private String text;
+    private String language;
     private long relatedTo;
     private boolean pinnedFirst;
+    private long savedBy;
     private Timestamp publishedFrom;
     private Timestamp publishedBefore;
 
@@ -33,8 +35,10 @@ public final class PostFilter {
         copy.categorySlug = this.categorySlug;
         copy.tagTitle = this.tagTitle;
         copy.text = this.text;
+        copy.language = this.language;
         copy.relatedTo = this.relatedTo;
         copy.pinnedFirst = this.pinnedFirst;
+        copy.savedBy = this.savedBy;
         copy.publishedFrom = this.publishedFrom;
         copy.publishedBefore = this.publishedBefore;
         return copy;
@@ -96,6 +100,13 @@ public final class PostFilter {
         return filter;
     }
 
+    /** Only the posts written in this language ({@code en} or {@code ru}, S9); null for any language */
+    public PostFilter withLanguage(String language) {
+        PostFilter filter = copy();
+        filter.language = language;
+        return filter;
+    }
+
     /**
      * Only the posts related to the post with this id: in its category or sharing at least one of its
      * tags, the post itself left out
@@ -129,6 +140,21 @@ public final class PostFilter {
         return filter;
     }
 
+    /**
+     * Only the posts the user with this id saved for later (S14), in the order they were saved, the
+     * newest first (instead of the publication date)
+     */
+    public PostFilter savedBy(long userId) {
+        PostFilter filter = copy();
+        filter.savedBy = userId;
+        return filter;
+    }
+
+    /** The user whose saved posts are listed; 0 for any post */
+    public long getSavedBy() {
+        return savedBy;
+    }
+
     /** The time at which the posts must be visible to the public; null for posts in any state */
     public Timestamp getLiveAt() {
         return liveAt;
@@ -157,6 +183,11 @@ public final class PostFilter {
     /** Null for any text */
     public String getText() {
         return text;
+    }
+
+    /** Null for any language */
+    public String getLanguage() {
+        return language;
     }
 
     /** The first publication date of the posts; null for any */

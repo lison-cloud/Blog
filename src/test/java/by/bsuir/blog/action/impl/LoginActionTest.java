@@ -110,18 +110,18 @@ class LoginActionTest {
     void testLogInFromAPostsLinkGoesBackToThePost() throws Exception {
         FakeHttpSession session = new FakeHttpSession();
         this.action.execute(FakeHttpServletRequest.get().session(session)
-                .param(Action.TARGET_PARAM, "/blog/controller?action=postDetail&postSlug=pools").proxy(),
-                this.response.proxy());
+                .param(Action.TARGET_PARAM, "/blog/post/pools").proxy(), this.response.proxy());
 
         ActionResult view = this.action.execute(logIn(session, "secret").proxy(), this.response.proxy());
 
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), view);
+        assertEquals(ActionResult.redirect("/post/pools"), view);
     }
 
     @Test
     void testExternalTargetIsIgnoredAndTheLogInGoesHome() throws Exception {
         FakeHttpSession session = new FakeHttpSession();
-        for (String target : new String[] { "https://evil.example/", "//evil.example/", "/blog/../evil" }) {
+        for (String target : new String[] { "https://evil.example/", "//evil.example/", "/blog/../evil",
+                "/blog/post/../../evil", "/blog/post/a%2F..%2F..%2Fevil" }) {
             this.action.execute(FakeHttpServletRequest.get().session(session).param(Action.TARGET_PARAM, target)
                     .proxy(), this.response.proxy());
             assertNull(session.attribute(AccessControl.TARGET_ATTRIBUTE), target);

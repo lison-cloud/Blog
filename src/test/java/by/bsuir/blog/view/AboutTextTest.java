@@ -37,10 +37,15 @@ class AboutTextTest {
             String html = Markdown.html(this.texts.in(language));
 
             assertFalse(html.contains("<h1"), language);
-            assertEquals(5, html.split("<h2>", -1).length - 1, language);
+            assertEquals(6, html.split("<h2>", -1).length - 1, language);
             assertTrue(html.contains("href=\"controller?action=signUp\""), language);
-            assertTrue(html.contains("href=\"controller?action=userProfile&amp;userLogin=admin\""), language);
+            // relative to /about, which sits right under the context path
+            assertTrue(html.contains("href=\"author/admin\""), language);
+            assertTrue(html.contains("href=\"feed.xml\""), language);
             assertFalse(html.contains("<script"), language);
+            // the licence of posts and comments (CC BY 4.0) and the code's (MIT)
+            assertTrue(html.contains("href=\"https://creativecommons.org/licenses/by/4.0/deed." + language + "\""), language);
+            assertTrue(html.contains("MIT"), language);
         }
     }
 

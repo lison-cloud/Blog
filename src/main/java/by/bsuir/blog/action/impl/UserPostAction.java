@@ -40,6 +40,7 @@ public class UserPostAction
         Optional<User> user;
         Optional<Page<Post>> page;
         int number = Action.pageParameter(request);
+        String language = Action.languageParameter(request);
 
         try {
             user = this.userService.getByLogin(userLogin);
@@ -48,9 +49,9 @@ public class UserPostAction
 
             // the author sees their drafts too
             if (user.get().getLogin().equals(login))
-                page = this.postService.getUserPost(login, number);
+                page = this.postService.getUserPost(login, language, number);
             else
-                page = this.postService.getPublishedUserPost(userLogin, number);
+                page = this.postService.getPublishedUserPost(userLogin, language, number);
         } catch (ValidationException e) {
             return Action.notFound(response);
         } catch (UserServiceException | PostServiceException e) {

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Post;
 
 public interface Action {
 
@@ -17,6 +18,8 @@ public interface Action {
     /** The name and surname fields of the settings page */
     String NAME_PARAM = "name";
     String SURNAME_PARAM = "surname";
+    /** The member's bio, a few lines of plain text (the settings' profile form) */
+    String BIO_PARAM = "bio";
     String CATEGORY_SLUG = "category";
     String TAG_TITLE = "tag";
     String COMMENT_CONTENT = "comment-content";
@@ -25,6 +28,8 @@ public interface Action {
     String POST_CATEGORY = "category";
     String POST_TYPE = "type";
     String POST_TAG = "tag";
+    /** The language a post is written in, the editor's select: en or ru (not "language", LocaleFilter's) */
+    String POST_LANGUAGE = "postLanguage";
     /** The editor's publication date and time, in UTC, as an HTML datetime-local field sends it */
     String POST_PUBLISHED_AT = "publishedAt";
     String SLUG_PARAM = "postSlug";
@@ -47,6 +52,11 @@ public interface Action {
     String SEARCH_TEXT = "q";
     /** The number of the page of a post list, from 1 ({@link #pageParameter}) */
     String PAGE_PARAM = "page";
+    /**
+     * The language filter of the reading lists and the RSS feed (S9): {@code en} or {@code ru} lists
+     * only the posts written in it ({@link #languageParameter})
+     */
+    String LANGUAGE_FILTER = "lang";
     /** The archive's year and month (1 to 12) */
     String YEAR_PARAM = "year";
     String MONTH_PARAM = "month";
@@ -86,6 +96,15 @@ public interface Action {
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    /**
+     * The language in {@link #LANGUAGE_FILTER} if it is a post's language ({@code en} or {@code ru}),
+     * else null: every language, also for a value that is none (the filter's own links never make one)
+     */
+    static String languageParameter(HttpServletRequest request) {
+        String value = request.getParameter(LANGUAGE_FILTER);
+        return Post.isLanguage(value) ? value : null;
     }
 
     /**

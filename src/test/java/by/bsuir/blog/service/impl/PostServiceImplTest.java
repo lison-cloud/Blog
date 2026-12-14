@@ -18,11 +18,14 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.dto.Sitemap;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
@@ -30,6 +33,7 @@ import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.FakeCategoryRepository;
 import by.bsuir.blog.repository.FakePostCommentRepository;
 import by.bsuir.blog.repository.FakePostRepository;
+import by.bsuir.blog.repository.FakeReactionRepository;
 import by.bsuir.blog.repository.FakeTagRepository;
 import by.bsuir.blog.repository.FakeTransactions;
 import by.bsuir.blog.repository.FakeUserRepository;
@@ -50,10 +54,12 @@ class PostServiceImplTest {
     private final FakePostRepository posts = new FakePostRepository(this.users, this.categories, this.tags,
             this.comments);
 
+    private final FakeReactionRepository reactions = new FakeReactionRepository(this.posts);
+
     private final FakeTransactions transactions = new FakeTransactions();
 
     private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
-            this.comments, new PostCommentServiceImpl(this.comments), this.transactions, CLOCK);
+            this.comments, this.reactions, new PostCommentServiceImpl(this.comments), this.transactions, CLOCK);
 
     private final UserEntity anna = user("anna");
     private final UserEntity boris = user("boris");
@@ -103,7 +109,15 @@ class PostServiceImplTest {
         comment.setUserId(author.getId());
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
+        comment.setApproved(true);
         return this.comments.insert(comment);
+    }
+
+    /** A stored comment that waits for an admin's approval */
+    private PostCommentEntity waitingComment(PostEntity post, UserEntity author, String text) {
+        PostCommentEntity comment = comment(post, author, text);
+        comment.setApproved(false);
+        return comment;
     }
 
     /** The posts of a page that must exist */
@@ -123,6 +137,127 @@ class PostServiceImplTest {
         post("middle", this.anna, this.life, "2026-02-01 10:00:00", "2026-02-02 10:00:00", "jdbc");
         post("anna-draft", this.anna, this.java, "2026-04-01 10:00:00", null, "java");
         post("boris-draft", this.boris, this.life, "2026-01-15 10:00:00", null, "jdbc");
+    }
+
+    @Test
+    void testSaveStoresTheLanguageAndRefusesAnyOtherThanEnglishOrRussian() throws Exception {
+        Post post = new Post();
+        post.setUserLogin("anna");
+        post.setTitle("Пулы соединений");
+        post.setCategory(this.java);
+        post.setLanguage("ru");
+        this.service.save(post);
+        assertEquals("ru", this.posts.find(post.getId()).get().getLanguage());
+
+        for (String language : Arrays.asList(null, "", "de", "RU", "eng")) {
+            Post other = new Post();
+            other.setUserLogin("anna");
+            other.setTitle("Other " + language);
+            other.setCategory(this.java);
+            other.setLanguage(language);
+            assertThrows(ValidationException.class, () -> this.service.save(other), String.valueOf(language));
+        }
+        assertEquals(1, this.posts.rows().size());
+    }
+
+    @Test
+    void testTheLanguageReachesTheListsAndThePostPage() throws Exception {
+        PostEntity russian = post("russian", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        russian.setLanguage("ru");
+        post("english", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-03 10:00:00");
+
+        assertEquals(Arrays.asList("en", "ru"), items(this.service.getLatestPost(1)).stream().map(Post::getLanguage)
+                .collect(Collectors.toList()));
+        assertEquals("ru", this.service.getBySlug("russian").get().getLanguage());
+    }
+
+    @Test
+    void testUpdateChangesTheLanguage() throws Exception {
+        PostEntity stored = post("pools", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        Post post = this.service.getBySlug("pools").get();
+        post.setLanguage("ru");
+
+        this.service.update(post);
+
+        assertEquals("ru", this.posts.find(stored.getId()).get().getLanguage());
+        post.setLanguage("fr");
+        assertThrows(ValidationException.class, () -> this.service.update(post));
+        assertEquals("ru", this.posts.find(stored.getId()).get().getLanguage());
+    }
+
+    /** seedFeed, with "newest" and "anna-draft" written in Russian */
+    private void seedLanguages() throws Exception {
+        seedFeed();
+        this.posts.getBySlug("newest").get().setLanguage("ru");
+        this.posts.getBySlug("anna-draft").get().setLanguage("ru");
+    }
+
+    @Test
+    void testEveryListCanBeLimitedToOneLanguage() throws Exception {
+        seedLanguages();
+
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getLatestPost("ru", 1))));
+        assertEquals(Arrays.asList("middle", "old"), slugs(items(this.service.getLatestPost("en", 1))));
+        assertEquals(Arrays.asList("newest", "middle", "old"), slugs(items(this.service.getLatestPost(null, 1))));
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getFeed("ru", 1))));
+        assertEquals(Arrays.asList("old"), slugs(items(this.service.getCategoryPost("java", "en", 1))));
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getTagPost("jdbc", "ru", 1))));
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.getMonthPost(2026, 3, "ru", 1))));
+        assertTrue(items(this.service.getMonthPost(2026, 3, "en", 1)).isEmpty(), "a month with no English post");
+        assertEquals(Arrays.asList("newest"), slugs(items(this.service.search("Content", 0, "ru", 1))));
+        // the author's own list, drafts included, in one language
+        assertEquals(Arrays.asList("anna-draft"), slugs(items(this.service.getUserPost("anna", "ru", 1))));
+        assertEquals(Arrays.asList("middle", "old"), slugs(items(this.service.getPublishedUserPost("anna", "en", 1))));
+        // the count follows the filter, so the pages do too
+        assertEquals(1, this.service.getLatestPost("ru", 1).get().getTotal());
+        assertFalse(this.service.getLatestPost("ru", 2).isPresent());
+    }
+
+    @Test
+    void testAListRefusesALanguageThatIsNone() throws Exception {
+        seedLanguages();
+
+        for (String language : Arrays.asList("", "de", "RU")) {
+            assertThrows(ValidationException.class, () -> this.service.getLatestPost(language, 1), language);
+            assertThrows(ValidationException.class, () -> this.service.getCategoryPost("java", language, 1), language);
+            assertThrows(ValidationException.class, () -> this.service.search("Content", 0, language, 1), language);
+        }
+    }
+
+    @Test
+    void testTheCardsCarryTheirLikesReadForTheWholePageInOneQuery() throws Exception {
+        seedFeed();
+        long newest = this.posts.getBySlug("newest").get().getId();
+        long old = this.posts.getBySlug("old").get().getId();
+        this.reactions.addLike(newest, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+        this.reactions.addLike(newest, this.boris.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+        this.reactions.addLike(old, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+
+        List<Post> page = items(this.service.getLatestPost(1));
+
+        assertEquals(Arrays.asList(2L, 0L, 1L), page.stream().map(Post::getLikeCount).collect(Collectors.toList()));
+        assertEquals(1, this.reactions.countQueries);
+        // a page without posts asks nothing
+        items(this.service.getCategoryPost("no-such-category", 1));
+        assertEquals(1, this.reactions.countQueries);
+    }
+
+    @Test
+    void testDeletingAPostDeletesItsLikesAndBookmarksInTheSameTransaction() throws Exception {
+        seedFeed();
+        long newest = this.posts.getBySlug("newest").get().getId();
+        long old = this.posts.getBySlug("old").get().getId();
+        this.reactions.addLike(newest, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+        this.reactions.addLike(old, this.anna.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+
+        this.reactions.addBookmark(newest, this.boris.getId(), Timestamp.valueOf("2026-05-01 10:00:00"));
+
+        this.service.delete(newest);
+
+        assertTrue(this.reactions.bookmarks().isEmpty());
+        assertEquals(1, this.reactions.likes().size());
+        assertEquals(old, this.reactions.likes().get(0).postId);
+        assertEquals(1, this.transactions.calls());
     }
 
     @Test
@@ -683,7 +818,7 @@ class PostServiceImplTest {
     /** A service whose clock says it is this UTC time */
     private PostService serviceAt(String utc) {
         return new PostServiceImpl(this.posts, this.users, this.categories, this.tags, this.comments,
-                new PostCommentServiceImpl(this.comments), this.transactions,
+                this.reactions, new PostCommentServiceImpl(this.comments), this.transactions,
                 Clock.fixed(Instant.parse(utc), ZoneOffset.UTC));
     }
 
@@ -1062,12 +1197,149 @@ class PostServiceImplTest {
     }
 
     @Test
+    void testTheSitemapListsOnlyWhatThePublicSeesInFourQueries() throws Exception {
+        seedScheduled();
+        // an edit after publication makes the post the most recently changed
+        PostEntity middle = this.posts.getBySlug("middle").get();
+        middle.setUpdatedAt(Timestamp.from(Instant.parse("2026-04-01T08:00:00Z")));
+
+        Sitemap sitemap = this.service.getSitemap();
+
+        assertEquals(Arrays.asList("middle", "newest", "old"),
+                sitemap.getPosts().stream().map(SitemapPost::getSlug).collect(Collectors.toList()));
+        assertEquals(Timestamp.from(Instant.parse("2026-04-01T08:00:00Z")), sitemap.getPosts().get(0).getLastModified());
+        assertEquals(Arrays.asList("java", "life"),
+                sitemap.getCategories().stream().map(Category::getSlug).collect(Collectors.toList()));
+        assertEquals(Arrays.asList("java", "jdbc"),
+                sitemap.getTags().stream().map(TagCount::getTitle).collect(Collectors.toList()));
+        assertEquals(3, sitemap.getMonths().size());
+        assertEquals(1, this.posts.sitemapQueries);
+        assertEquals(1, this.posts.monthQueries);
+        assertEquals(1, this.categories.countQueries);
+
+        // at its date the scheduled post is listed
+        assertTrue(serviceAt("2026-07-01T09:00:00Z").getSitemap().getPosts().stream()
+                .anyMatch(post -> "later".equals(post.getSlug())));
+    }
+
+    @Test
+    void testAnUpdateBeforePublicationDoesNotDateThePost() throws Exception {
+        PostEntity post = post("early-edit", this.anna, this.java, "2026-01-01 10:00:00", "2026-02-01 10:00:00");
+        post.setUpdatedAt(Timestamp.valueOf("2026-01-15 10:00:00"));
+
+        assertEquals(Timestamp.valueOf("2026-02-01 10:00:00"), this.service.getSitemap().getPosts().get(0).getLastModified());
+    }
+
+    @Test
     void testAnEmptyBlogHasAnEmptySidebar() throws Exception {
         Sidebar sidebar = this.service.getSidebar();
 
         assertTrue(sidebar.getCategories().isEmpty());
         assertTrue(sidebar.getTags().isEmpty());
         assertTrue(sidebar.getMonths().isEmpty());
+    }
+
+    /** A text of this many words */
+    private static String words(int count) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            text.append(i % 20 == 19 ? "word\n\n" : "word ");
+        }
+        return text.toString();
+    }
+
+    @Test
+    void testSaveAndUpdateStoreTheWordCountOfTheText() throws Exception {
+        Post post = new Post();
+        post.setUserLogin("anna");
+        post.setTitle("Counted");
+        post.setContent("# Heading\n\nA *short* [text](https://example.com/a/b) - with `code`.");
+        post.setCategory(this.java);
+        post.setPublished(true);
+        this.service.save(post);
+        // Heading, A, short, text, with, code; not the address, the markup or the lone dash
+        assertEquals(6, this.posts.find(post.getId()).get().getWordCount());
+
+        Post edited = edited(post.getSlug());
+        edited.setContent(words(450));
+        this.service.update(edited);
+        assertEquals(450, this.posts.find(post.getId()).get().getWordCount());
+    }
+
+    @Test
+    void testPostsCarryTheirReadingTimeFromTheStoredCountNotTheCutBody() throws Exception {
+        PostEntity longPost = post("long", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        // the list reads only the first 2000 characters, about 400 of these words
+        longPost.setContent(words(1000));
+        longPost.setWordCount(1000);
+        PostEntity shortPost = post("short", this.anna, this.java, "2026-01-01 11:00:00", "2026-01-02 11:00:00");
+        shortPost.setWordCount(3);
+
+        List<Post> listed = items(this.service.getLatestPost(1));
+        assertEquals(1, listed.get(0).getReadingMinutes(), "at least a minute");
+        assertEquals(5, listed.get(1).getReadingMinutes(), "1000 words at 200 a minute");
+        assertEquals(5, this.service.getBySlug("long").get().getReadingMinutes());
+    }
+
+    /** anna: two visible posts, a draft and a scheduled post; boris: a draft; comments by boris on each */
+    private void seedAuthor() throws Exception {
+        PostEntity visible = post("visible", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-02 10:00:00");
+        post("visible2", this.anna, this.java, "2026-01-03 10:00:00", "2026-01-04 10:00:00");
+        PostEntity draft = post("draft", this.anna, this.java, "2026-02-01 10:00:00", null);
+        PostEntity scheduled = post("scheduled", this.anna, this.java, "2026-02-01 10:00:00", "2026-12-01 10:00:00");
+        PostEntity borisDraft = post("boris-draft", this.boris, this.java, "2026-02-01 10:00:00", null);
+        comment(visible, this.boris, "on a visible post");
+        comment(draft, this.boris, "on anna's draft");
+        comment(scheduled, this.boris, "on anna's scheduled post");
+        comment(borisDraft, this.boris, "on his own draft");
+    }
+
+    @Test
+    void testAuthorCountsLeaveOutDraftsAndScheduledPostsForOtherReaders() throws Exception {
+        seedAuthor();
+        AuthorCounts anonymous = this.service.getAuthorCounts(this.anna.getId(), 0, false);
+        assertEquals(2, anonymous.getPosts());
+        assertEquals(0, anonymous.getComments());
+        assertEquals(2, this.service.getAuthorCounts(this.anna.getId(), this.boris.getId(), false).getPosts());
+
+        // boris's comments: on the visible post for anyone, on his own draft for him, on all for an admin
+        assertEquals(1, this.service.getAuthorCounts(this.boris.getId(), 0, false).getComments());
+        assertEquals(3, this.service.getAuthorCounts(this.boris.getId(), this.anna.getId(), false).getComments(),
+                "anna also sees his comments on her draft and her scheduled post");
+        assertEquals(2, this.service.getAuthorCounts(this.boris.getId(), this.boris.getId(), false).getComments());
+        assertEquals(4, this.service.getAuthorCounts(this.boris.getId(), 99, true).getComments());
+    }
+
+    /**
+     * Decision 11: a comment waiting for approval is counted for its author and admins only, on the
+     * author page as on the Comments tab; cards count approved comments only
+     */
+    @Test
+    void testWaitingCommentsAreCountedOnlyForTheirAuthorAndAdmins() throws Exception {
+        seedAuthor();
+        PostEntity visible = this.posts.rows().stream().filter(p -> "visible".equals(p.getSlug())).findFirst().get();
+        waitingComment(visible, this.boris, "waiting");
+
+        assertEquals(1, this.service.getAuthorCounts(this.boris.getId(), 0, false).getComments());
+        assertEquals(1, this.service.getAuthorCounts(this.boris.getId(), 77, false).getComments(), "another member");
+        assertEquals(3, this.service.getAuthorCounts(this.boris.getId(), this.boris.getId(), false).getComments());
+        assertEquals(5, this.service.getAuthorCounts(this.boris.getId(), 99, true).getComments());
+
+        Post card = this.service.getLatestPost(1).get().getItems().stream().filter(p -> p.getId() == visible.getId())
+                .findFirst().get();
+        assertEquals(1, card.getCommentCount(), "the waiting comment is not counted on the card");
+    }
+
+    @Test
+    void testAnAuthorCountsAllTheirOwnPostsInOneQuery() throws Exception {
+        seedAuthor();
+        int before = this.posts.authorQueries;
+        AuthorCounts own = this.service.getAuthorCounts(this.anna.getId(), this.anna.getId(), false);
+        assertEquals(4, own.getPosts());
+        assertEquals(1, this.posts.authorQueries - before);
+        // an admin sees the posts as the Posts tab lists them for anyone but the author
+        assertEquals(2, this.service.getAuthorCounts(this.anna.getId(), 99, true).getPosts());
+        assertThrows(ValidationException.class, () -> this.service.getAuthorCounts(0, 0, false));
     }
 
 }

@@ -327,14 +327,17 @@ public class UserServiceImpl
     }
 
     @Override
-    public void updateProfile(long userId, String name, String surname)
+    public void updateProfile(long userId, String name, String surname, String bio)
             throws ValidationException, UserServiceException {
         ValidationUtil.isZeroOrLess(userId);
         UserInfo given = new UserInfo();
         given.setName(blankToNull(name));
         given.setSurname(blankToNull(surname));
+        // a browser sends a textarea's line breaks as CR LF; one character each, as they are counted
+        given.setBio(blankToNull(bio == null ? null : bio.replace("\r\n", "\n").replace('\r', '\n')));
         ValidationUtil.isValidName(given.getName());
         ValidationUtil.isValidName(given.getSurname());
+        ValidationUtil.isValidBio(given.getBio());
 
         UserEntity entity = this.loadEntity(userId);
         Long infoId = entity.getUserInfoId();
@@ -405,18 +408,20 @@ public class UserServiceImpl
         }
     }
 
-    /** Writes the name and surname to the user's own user_info row; the id in {@code given} is ignored */
+    /** Writes the name, surname and bio to the user's own user_info row; the id in {@code given} is ignored */
     private void saveInfo(UserEntity entity, UserInfo given) throws RepositoryException {
         Optional<UserInfo> stored = entity.getUserInfoId() == null ? Optional.empty()
                 : this.userInfoRepository.find(entity.getUserInfoId());
         if (stored.isPresent()) {
             stored.get().setName(given.getName());
             stored.get().setSurname(given.getSurname());
+            stored.get().setBio(given.getBio());
             this.userInfoRepository.update(stored.get());
         } else {
             UserInfo info = new UserInfo();
             info.setName(given.getName());
             info.setSurname(given.getSurname());
+            info.setBio(given.getBio());
             info.setRegisteredAt(new Timestamp(Instant.now().toEpochMilli()));
             entity.setUserInfoId(this.userInfoRepository.add(info));
         }

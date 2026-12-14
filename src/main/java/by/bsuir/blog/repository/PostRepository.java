@@ -4,7 +4,9 @@ import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.MonthCount;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
@@ -50,6 +52,25 @@ public interface PostRepository
      * their number, newest first, in one query
      */
     List<MonthCount> getMonthCounts(Timestamp liveAt) throws PostRepositoryException;
+
+    /**
+     * The numbers of the posts of the user with this id that pass {@code posts}, and of their comments
+     * on posts that pass {@code commentedPosts}, in one query. Only the filters' visibility is read
+     * ({@link PostFilter#published}, {@link PostFilter#withOwner} or {@link PostFilter#any}); their other
+     * conditions are ignored.
+     *
+     * @param waitingComments
+     *            whether comments that wait for approval are counted too (for their author and admins);
+     *            if not, only approved ones
+     */
+    AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts, boolean waitingComments)
+            throws PostRepositoryException;
+
+    /**
+     * The newest {@code limit} posts that the public sees at {@code liveAt}, each with its slug and the
+     * later of its publication and update dates, the most recently changed first, in one query
+     */
+    List<SitemapPost> getSitemapPosts(Timestamp liveAt, int limit) throws PostRepositoryException;
 
     /** How many posts pass the filter */
     long count(PostFilter filter) throws PostRepositoryException;

@@ -35,7 +35,7 @@ class PinPostActionTest {
 
         ActionResult result = this.pin.execute(request.proxy(), this.response.proxy());
 
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools+and+threads"), result);
+        assertEquals(ActionResult.redirect("/post/pools%20and%20threads"), result);
         assertTrue(this.blog.posts.getBySlug("pools and threads").get().isPinned());
         Notice notice = (Notice) request.session().proxy().getAttribute(Notice.ATTRIBUTE);
         assertEquals("blog.postpinned", notice.getKey());

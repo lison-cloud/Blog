@@ -80,6 +80,7 @@ This document records how things are named in the code today, so that new code c
   | `util` | Static helpers and small factories | `mapper`, `service` |
 
 - **Phase 4 part 2:** a twelfth package, `view` (`TextFormat`, helpers for the views), and `security.PostVisibility`.
+- **Phase 8 part 2:** `routing` (`Route`, `Routes`: the readable URL scheme), a plain package without `impl`, like `security` and `view`; the router servlet `Router` and its request wrapper `RoutedRequest` sit in `controller` next to `Controller`.
 - **Consistency.** Every package declaration matches its directory (checked for all 148 files). There are no annotation types; since phase 4 there are two enums, `security.Access` and `AccessControl.Verdict` (constants in UPPER_SNAKE).
 - **Deviation.** 9 of the 10 layer packages have singular names. `entities` is plural, while its sibling is `dto`.
 
@@ -229,6 +230,7 @@ Each layer is consistent within itself, but the verbs differ between layers:
 | `get<Entity>With<Relation>`, returns `List<T>` | `getPostWithUserComment` (`PostRepository.java:18`) | 1 |
 
 - **Phase 5 part 1:** `PostRepository` lost `getLatestPost`, `getByTag`, `getByCategorySlug` and `getPublishedByUserId`. The post lists use `getPage(PostFilter, offset, limit)` (a `List<PostRow>`) and `count(PostFilter)` (a `long`): one finder and one count for every list, with the conditions in a value object named after what it filters (`repository.PostFilter`, built by `published(now)` or `any()` and refined by `with<Condition>` methods: `withOwner`, `withAuthor`, `withCategory`, `withTag`, `withText`). `TagRepository` gained `getByPostIds(Collection<Long>)`, a `getBy<Column>s` for several keys at once (a list of `PostTagRow`). Rows that span tables are `<Entity>Row` classes in `entities/` (`PostRow`, `PostTagRow`, `CountRow`) mapped by `<Row>Metadata` projections (`ProjectionTable`; since phase 7 tables built by `TableBuilder` without an id, defined in `BlogMetadata` as `postRow()`, `postTagRow()`, `countRow()`).
+- **Phase 8 part 1:** `PostRepository.countByAuthor` and `PostService.getAuthorCounts` count per author (their row is the DTO `AuthorCounts`, `posts` and `comments`, named like `TagCount`); `PostCommentService.update(commentId, text)` is the CRUD verb of section 3.2. The view helpers are named after what they give: `view.PageMeta` (EL `blog:metaDescription`, `blog:canonicalUrl`, `blog:absoluteUrl`, `blog:postPath`, `blog:isoTime`, `blog:ogLocale`), `view.ShareLinks` (`blog:shareLinks`, items `ShareLinks.Link` with `nameKey` and `url`), `view.Avatar` (`blog:avatarInitials`, `blog:avatarColour`, British spelling as in the CSS comments); `service.util.ReadingTime` (`words`, `minutes`, `WORDS_PER_MINUTE`). New columns keep the prefixes: `p_wordCount`, `ui_bio`, `pc_updatedAt` (as `p_updatedAt`); properties `wordCount`, `bio`, `updatedAt`, and `Post.readingMinutes`. Request attribute `authorCounts` (`UserProfileAction.AUTHOR_COUNTS`); message keys `blog.readingtime.*`, `blog.share.*`, `blog.licence.*`, `blog.a11y.share`, `blog.a11y.editcomment`. CSS classes `avatar`, `avatar-0`…`avatar-7`, `user-stats`, `share-list`, `share-link`, `permalink`, `comment-edited`, `comment-manage-link`, `sidebar-year`, `footer-licence`, `licence-note`.
 - **Phase 7 part 3:** new `PostFilter` conditions are `relatedTo(postId)` and `publishedBetween(from, before)`, named after what they ask rather than `with<Condition>`, and `pinnedFirst()` changes only the order. `PostCommentRepository.countByPostIds` and `PostRepository.getMonthCounts` / `CategoryRepository.getWithPostCounts` (after `TagRepository.getWithPostCounts`) are counting finders: `count…` for a count per key, `get…Counts` / `getWithPostCounts` for rows with a count. Their rows are `CommentCountRow` (in `entities/`, like `CountRow`) and the DTOs `CategoryCount` (a `Category` with `posts`) and `MonthCount` (`year`, `month`, `posts`), named after `TagCount`. `PostService.getFeed` (pinned first) sits beside `getLatestPost` (date order, for RSS), `getMonthPost` beside `getTagPost` and `getCategoryPost`, and `getRelated`, `getSidebar` and `setPinned` say what they return or do. The view helpers are `view.SidebarContent` (like `NavigationMenu`: it puts the sidebar into the request), `view.Plural`, `view.MonthName` and `view.AboutText`, each with the EL function named after what it gives (`blog:plural`, `blog:monthName`).
 - **Dominant.** `get` (17 of 17). `find…` survives only as the inherited `BaseRepository.find(Object id)`.
 - **Single results.** All 8 single-result repository methods, including the inherited `find`, return `Optional`.
@@ -403,6 +405,15 @@ Each layer is consistent within itself, but the verbs differ between layers:
 | `archive` | `archive` | `ArchiveAction` | anyone, GET | `main.jsp` (phase 7 part 3) |
 | `about` | `about` | `AboutAction` | anyone, GET | `about.jsp` (phase 7 part 3) |
 | `pinPost`, `unpinPost` | lower-cased | `PinPostAction` (one class, two instances with a flag) | admin, POST | redirect to the post (phase 7 part 3) |
+| `editComment`, `updateComment` | lower-cased | `EditCommentAction`, `UpdateCommentAction` | member, GET / POST | `commentEdit.jsp` / redirect to the comment (phase 8 part 1) |
+| `adminComments` | lower-cased | `AdminCommentsAction` | admin, GET | `adminComments.jsp`, the moderation queue (phase 8 part 3) |
+| `approveComment`, `deleteWaitingComment` | lower-cased | `ApproveCommentAction`, `DeleteWaitingCommentAction` | admin, POST | redirect to `adminComments` (phase 8 part 3) |
+| `writerRequest`, `sendWriterRequest` | lower-cased | `WriterRequestAction`, `SendWriterRequestAction` | member, GET / POST | `writerRequest.jsp` / redirect to it (phase 8 part 3) |
+| `adminWriterRequests` | lower-cased | `AdminWriterRequestsAction` | admin, GET | `adminWriterRequests.jsp` (phase 8 part 3) |
+| `approveWriterRequest`, `declineWriterRequest` | lower-cased | `DecideWriterRequestAction` (one class, two instances with a flag) | admin, POST | redirect to `adminWriterRequests` (phase 8 part 3) |
+| `likePost`, `unlikePost` | lower-cased | `LikePostAction` (one class, two instances with a flag) | member, POST | redirect to the post's `#reactions` (phase 8 part 4) |
+| `savePost`, `unsavePost` | lower-cased | `SavePostAction` (one class, two instances with a flag) | member, POST | redirect to the post's `#reactions` (phase 8 part 4) |
+| `saved` | `saved` | `SavedPostsAction` | member, GET | `saved.jsp` (phase 8 part 4) |
 | `changeSettings` | — | — | — | — (never registered; phase 5 part 2 named the page `settings`) |
 
 Every action that looks something up also returns `notFound.jsp` (through `Action.notFound`, section 4.4) when it does not exist, and the actions that change a post or comment return `forbidden.jsp` (`Action.forbidden`, phase 4) when it is not the user's.
@@ -413,7 +424,12 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - `latestPost` is an alias key for `DefaultAction`, not the stem of a class.
   - Phase 5 part 2: the admin pages are `admin` + plural noun (`adminUsers`), their changes verb + noun like phase 4's (`changeRole`, `renameTag`); the tag index is the bare plural `tags` and the settings page `settings`, nouns because they only show something.
   - Phase 7 part 3: `archive` and `about` are bare nouns like `tags` (pages that only show something); `pinPost` and `unpinPost` are verb + noun, served by one class, `PinPostAction`, built twice with `pinned` true or false, rather than two near-identical classes.
+  - Phase 8 part 1: `editComment` (the form, GET) and `updateComment` (the POST) follow `editPost` and `updatePost`; the page is `commentEdit.jsp`, noun first like `postDelete.jsp` and `postWrite.jsp`.
+  - Phase 8 part 3: the admin pages follow `admin` + plural noun (`adminComments`, `adminWriterRequests`), their changes verb + noun (`approveComment`, `approveWriterRequest`, `declineWriterRequest`); `deleteWaitingComment` names what it deletes, so that it cannot be mistaken for `deleteComment` (any comment, by its author or an admin). The member's page is the bare noun `writerRequest` and its POST `sendWriterRequest`, like `sendComment`. `DecideWriterRequestAction` serves both decisions, as `PinPostAction` serves pin and unpin.
+  - Phase 8 part 4: likes and bookmarks are verb + noun pairs like `pinPost` / `unpinPost` (`likePost` / `unlikePost`, `savePost` / `unsavePost`), each pair one class built twice with a flag; what they share is the package-private `ReactedPost`. The list is the bare participle `saved`, as the navbar says ("Saved"), served by `SavedPostsAction` and `saved.jsp`. "Bookmark" names the table (`bookmark`), the repository methods (`addBookmark`) and the feature in the documents; the UI and the actions say "save", the word readers know. Likes and bookmarks together are "reactions" (`ReactionRepository`, `ReactionService`, `dto.Reactions`, the anchor `#reactions`).
   - `changeSettings` has no class. On develop it was a live navbar link; since 60910d8 it is inside a JSP comment until profile settings exist. On main the link was `changeProfileSettings`; main's unregistered `JoinAction` is gone.
+
+- **Readable addresses (phase 8 part 2).** The reading pages also have readable paths, lowercase nouns: `/post/{slug}`, `/category/{slug}`, `/tag/{title}`, `/author/{login}` with the tabs `/posts` and `/comments`, `/archive/{yyyy}/{mm}`, `/tags`, `/about`, `/search`, and the documents `/feed.xml`, `/sitemap.xml`, `/robots.txt` (named as crawlers and feed readers expect). The path nouns are singular for one item (`post`, `tag`, `author`) and plural for an index (`tags`); `author` (not `user`) names a member's public page. List pages take `page` and the search `q` in the query, as before. The scheme is in `routing.Routes`; its builders are named after the page (`post`, `category`, `tag`, `author`, `authorPosts`, `authorComments`, `archive`, `home`, `tagIndex`, `about`, `search`, `feed`, `sitemap`), and the EL functions after them with `Path` added (`blog:postPath`, `blog:tagIndexPath`, …), because they give a path inside the application, not a URL. The two new actions are `sitemap` (`SitemapAction`) and `robots` (`RobotsAction`), named after their documents.
 
 ### 4.2 Request parameters
 
@@ -438,10 +454,13 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | `publishedAt` | The editor's publication date and time in UTC (phase 5), named after the property | `postWrite.jsp` | `POST_PUBLISHED_AT`: `PostEditor.read` |
 | `passwordRepeat` | The second copy of a new password (phase 5 part 2) | `signUp.jsp`, `settings.jsp` | `PASSWD_REPEAT_PARAM`: `SignUpAction`, `ChangePasswordAction` |
 | `newPassword` | The new password on the settings page (phase 5 part 2); there `password` is the current one | `settings.jsp` | `ChangePasswordAction.NEW_PASSWD_PARAM` |
-| `name`, `surname` | Profile fields (phase 5 part 2) | `settings.jsp` | `NAME_PARAM`, `SURNAME_PARAM`: `UpdateProfileAction` |
+| `name`, `surname`, `bio` | Profile fields (phase 5 part 2; `bio` phase 8 part 1) | `settings.jsp` | `NAME_PARAM`, `SURNAME_PARAM`, `BIO_PARAM`: `UpdateProfileAction` |
 | `userId`, `role` | The user and the role of an admin action (phase 5 part 2) | `adminUsers.jsp` | `USER_ID`, `ROLE_PARAM` |
 | `id`, `title`, `into` | The category or tag of an admin action, its new title, and the tag a merge keeps (phase 5 part 2); `id` is bare because the page says what it is | `adminCategories.jsp`, `adminTags.jsp` | `ITEM_ID`, `TITLE_PARAM`, `MergeTagAction.INTO_PARAM` |
 | `year`, `month` | The archive's month (phase 7 part 3), a number each, `month` from 1 | the sidebar's archive links | `YEAR_PARAM`, `MONTH_PARAM` with `Action.idParameter`: `ArchiveAction` |
+| `note`, `reason` | A writer request's note and an admin's reason for declining it (phase 8 part 3); the request is `id`, as in the other admin rows | `writerRequest.jsp`, `adminWriterRequests.jsp` | `SendWriterRequestAction.NOTE_PARAM`, `DecideWriterRequestAction.REASON_PARAM` |
+| `lang` | The language filter of the reading lists, the saved list and the RSS feed, `en` or `ru` (phase 8 part 4); short like `q`, and the same code as `<html lang>`. Not the session attribute `lang` (the interface language) nor LocaleFilter's `language`, which switches it | `blog:languageFilterUrl` in `languageFilter.jspf`; kept by `blog:pageUrl` | `LANGUAGE_FILTER` with `Action.languageParameter` (null unless `en` or `ru`) |
+| `postLanguage` | The language a post is written in, the editor's select (phase 8 part 4); owner-prefixed, since `language` is LocaleFilter's | `postWrite.jsp` | `POST_LANGUAGE`: `PostEditor.read` |
 | `comment-content` | Comment text (develop) | `postDetail.jsp:59` | `COMMENT_CONTENT`: `SendCommentAction.java:44` |
 
 - **Rule.** Parameter names are lowerCamel. A bare field name is used when the owner is obvious (`email`, `login`, `password`). Otherwise the owner noun is prefixed (`postSlug`, `userLogin`).
@@ -479,6 +498,10 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   | `archiveYear`, `archiveMonth` | The month an archive page lists, as numbers (phase 7 part 3); `archive` + the field, as `listCategory` | `ArchiveAction.ARCHIVE_YEAR`, `ARCHIVE_MONTH` |
   | `sidebar` | The `dto.Sidebar` of a reading page (phase 7 part 3), named like the fragment that shows it | `SidebarContent.ATTRIBUTE` |
   | `aboutText` | The about page's Markdown text in the reader's language (phase 7 part 3) | `AboutAction.ABOUT_TEXT` |
+  | `comments`, `requests` | The admin's page of waiting comments (`PostComment`s with their post's title and slug) and of waiting writer requests, with `listPage` (phase 8 part 3) | `AdminCommentsAction`, `AdminWriterRequestsAction` |
+  | `writerRequest`, `mayAsk`, `writerrequest_failure`, `noteText` | The member's newest request, whether the form is shown, the refused form's flag and its typed note (phase 8 part 3) | `WriterRequestAction.show`, `SendWriterRequestAction` |
+  | `languageFilter` | The language a post list is limited to, `en` or `ru`, absent for all (phase 8 part 4), for the filter's current link | `PostList.LANGUAGE_FILTER`, by `PostList.show` |
+  | `reactions` | The post's `dto.Reactions`: its likes and whether the viewer likes and saved it (phase 8 part 4) | `PostDetailAction.REACTIONS` |
   | `failure_message` | A message key since phase 1 in the log-in and sign-up actions (4868ab0, f291ff4); English text in the two write actions (develop) | `LoginAction.java:68`, `SignUpAction.java:78`, `SendPostAction.java:80,95`, `SendCommentAction.java:55` |
 
   - Rule: a model attribute is named with the lowerCamel DTO name, singular for one object and plural for a list. JSP loop variables use the singular of the collection: `post` over `posts`, `comment` over `post.comments`, `tag` over `post.tags` (`post.jspf:6`, `postDetail.jsp:77`, `tag.jspf:7`).
@@ -512,6 +535,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - `c`, `fn`, `fmt` for the standard JSTL prefixes; since phase 6 part 1 (0582336) their URIs are the Jakarta Tags 3.0 names `jakarta.tags.core`, `jakarta.tags.functions` and `jakarta.tags.fmt`;
   - `blog` for the custom TLD (`tld/blog.tld`: `short-name` `blog`, URI `http://www.blog.com/jsp/tld/blog`);
   - `template` and `format` for the tag directories.
+- **Phase 8 part 2:** the `…Path` functions of the readable addresses (`blog:postPath` → `Routes.post`, `blog:homePath` → `Routes.home`, …) add `Path` to the method's name; `blog:postPath` moved from `PageMeta.postPath` to `Routes.post`.
 - **TLD functions** keep the name of the Java method they expose: `abbreviate` → `StringUtils.abbreviate` (`blog.tld:16-20`) and, since phase 4, `paragraphs` → `TextFormat.paragraphs`; the exception is `csrfToken` → `CsrfToken.of` (phase 4 part 1). Since phase 7 part 2 `language`, `account` and `currentPage` expose the same-named methods of `view.ViewSession`.
 - **Page variable (phase 4):** `base.jspf` sets `pageLang` (`en` or `ru`), used by `fmt:setLocale` and `<html lang>`.
 - **EL property paths** are the DTO getter names: `post.userLogin`, `post.publishedAt`, `post.category.slug`, `user.userInfo.surname`. Because of this, renaming a DTO getter also changes the JSPs.
@@ -546,7 +570,8 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 
 - The servlet and filter names are the lowerCamel class names: `controller` for `Controller` (`web.xml:49-50`), `encodingFilter` for `EncodingFilter` (`web.xml:63-64`, 75a8826), `log4jServletFilter` for Log4j's `Log4jServletFilter` (`web.xml:74-75`, ae07432) and `localeFilter` for `LocaleFilter` (`web.xml:89-90`). Develop's `AuthenticationFilter` is not declared.
 - The two listeners, Log4j's `Log4jServletContextListener` and `PersistenceListener` (`web.xml:38-46`, ae07432), have no names; `web.xml` does not name listeners.
-- The servlet's URL pattern is `/controller`, which is also the class name. The filters map to `/*`, except `localeFilter`, which maps to `/controller`.
+- The servlet's URL pattern is `/controller`, which is also the class name. The filters map to `/*`, except `localeFilter`, which maps to `/controller` and (phase 8 part 2) to the servlet `router`.
+- **Phase 8 part 2:** the servlet `router` (`Router`) maps the readable paths: `""` (the context root), `/post/*`, `/category/*`, `/tag/*`, `/author/*`, `/archive/*`, `/tags`, `/about`, `/search`, `/feed.xml`, `/sitemap.xml`, `/robots.txt`, the same list as `Routes.URL_PATTERNS`.
 - The one `context-param` added in phase 2, `isLog4jAutoInitializationDisabled` (`web.xml:33-36`), is Log4j's own name.
 - **Phase 6 part 1:** the Log4j listener and filter now come from `log4j-jakarta-web`, with the same class names, so the names above are unchanged; the commented JSTL parameter is `jakarta.servlet.jsp.jstl.fmt.localizationContext`.
 
@@ -583,7 +608,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 
 **Database.** The database is `blog` (`create.sql:24-29`), which is also the artifact id, final name and context path (section 6). Since 561d1c0 the application's MySQL account is called `blog` too (`'blog'@'%'`, `create.sql:38-39`).
 
-**Tables.** All 8 tables are lowercase, singular and snake_case: `user_role`, `user_info`, `user`, `category`, `post`, `post_comment`, `tag`, `post_tag` (`create.sql:41-120`).
+**Tables.** All 11 tables are lowercase, singular and snake_case: `user_role`, `user_info`, `user`, `category`, `post`, `post_comment`, `tag`, `post_tag` (`create.sql:41-120`), since phase 8 part 3 `writer_request` (prefix `wr_`), and since phase 8 part 4 `post_like` (prefix `pl_`; `like` alone is an SQL keyword) and `bookmark` (prefix `b_`). The two new ones are keyed by member and post like a link table, with a creation date, and have no Java class either (only the projections `LikeCountRow` and `Reactions`).
 - The link table is named `<a>_<b>` after the two tables it joins: `post_tag` (`create.sql:110`).
 - Its primary key is composite, `PRIMARY KEY (pt_p_id, pt_t_id)` (`:113`).
 - It has no Java class and no metadata.
@@ -596,18 +621,21 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
 | `user_role` | `ur_` | `post_comment` | `pc_` |
 | `user_info` | `ui_` | `post_tag` | `pt_` |
 | `category` | `c_` | `tag` | `t_` |
+| `writer_request` | `wr_` | `post_like` | `pl_` |
+| `bookmark` | `b_` | | |
 
 **Column names.**
 
 | Kind | Pattern | Examples | Count |
 |---|---|---|---|
 | Primary key | `<p>_id`, `BIGINT UNSIGNED … AUTO_INCREMENT PRIMARY KEY` | `u_id`, `pc_id` (`create.sql:54,94`) | 7 of 7 single-key tables |
-| Foreign key | `<p>_<targetPrefix>_<targetColumn>` | `u_ui_id`, `u_ur_id`, `p_u_id`, `p_c_id`, `pc_p_id`, `pt_t_id`, `pt_p_id` (`create.sql:55-56,76-77,95,111-112`) | 7 of 7 declared foreign keys |
+| Foreign key | `<p>_<targetPrefix>_<targetColumn>` | `u_ui_id`, `u_ur_id`, `p_u_id`, `p_c_id`, `pc_p_id`, `pt_t_id`, `pt_p_id` (`create.sql:55-56,76-77,95,111-112`), `wr_u_id`, `pl_p_id`, `pl_u_id`, `b_p_id`, `b_u_id` | every declared foreign key |
 | Reference by a non-id column | Same pattern, no `FOREIGN KEY` | `pc_u_login` → `user.u_login` until phase 7 part 2, now `pc_u_id` with a `FOREIGN KEY` | 0 |
 | Multi-word name | Prefix + `_` + camelCase | `ui_registeredAt`, `u_passwordHash`, `p_createdAt` | 6 of 6 |
-| Timestamp | `<p>_<pastParticiple>At`, `DATETIME` | `p_createdAt`, `p_updatedAt`, `p_publishedAt`, `pc_publishedAt`, `ui_registeredAt` | 5 of 5 |
-| Boolean | `<p>_<adjective>`, `BOOLEAN` (`TINYINT(1)` until e28a6a4, the same type), no `is_` | `p_published` (`create.sql:80`), `p_pinned` (phase 7 part 3) | 2 of 2 |
+| Timestamp | `<p>_<pastParticiple>At`, `DATETIME` | `p_createdAt`, `p_updatedAt`, `p_publishedAt`, `pc_publishedAt`, `pc_updatedAt`, `ui_registeredAt`, `wr_createdAt`, `wr_decidedAt`, `pl_createdAt`, `b_createdAt` | 10 of 10 |
+| Boolean | `<p>_<adjective>`, `BOOLEAN` (`TINYINT(1)` until e28a6a4, the same type), no `is_` | `p_published` (`create.sql:80`), `p_pinned` (phase 7 part 3), `pc_approved` (phase 8 part 3) | 3 of 3 |
 | Slug | `<p>_slug`, `VARCHAR(100)` | `p_slug`, `c_slug` (`create.sql:79,71`) | 2 |
+| Language code | `<p>_lang`, `CHAR(2)`, the code of `<html lang>` (phase 8 part 4) | `p_lang` | 1 |
 | Title | `<p>_title`; one per language `<p>_title_<lang>` (phase 7 part 2) | `p_title`, `c_title_en`, `c_title_ru`, `t_title` | 4 |
 
 - Underscores separate the prefix and the reference parts; camelCase joins the words inside one part.

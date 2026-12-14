@@ -142,6 +142,14 @@ public final class SessionUser
         return this.isAuthor(authorLogin) || this.isAdmin();
     }
 
+    /**
+     * True if this user may edit content whose author has this id: only their own; an admin may delete
+     * other people's comments but not put words in their mouths
+     */
+    public boolean mayEdit(long authorId) {
+        return this.id == authorId;
+    }
+
     /** True if this user may delete content whose author has this id: their own, or anything for an admin */
     public boolean mayDelete(long authorId) {
         return this.id == authorId || this.isAdmin();

@@ -38,6 +38,7 @@ import by.bsuir.blog.service.exception.RoleChangeRefusedException;
 import by.bsuir.blog.service.exception.UserHasContentException;
 import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.service.exception.WrongPasswordException;
+import by.bsuir.blog.service.util.ValidationUtil;
 import by.bsuir.blog.service.util.AuthenticationUtil;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
 
@@ -345,7 +346,7 @@ class UserServiceImplTest {
     void testUpdateProfileSetsNameAndSurnameAndNothingElse() throws Exception {
         String hash = this.anna.getPasswordHash();
 
-        this.service.updateProfile(this.anna.getId(), "  Анна ", "Каренина");
+        this.service.updateProfile(this.anna.getId(), "  Анна ", "Каренина", null);
 
         UserInfo info = this.userInfos.find(this.anna.getUserInfoId()).get();
         assertEquals("Анна", info.getName());
@@ -358,7 +359,7 @@ class UserServiceImplTest {
 
     @Test
     void testUpdateProfileStoresBlankValuesAsNone() throws Exception {
-        this.service.updateProfile(this.anna.getId(), " ", null);
+        this.service.updateProfile(this.anna.getId(), " ", null, null);
 
         UserInfo info = this.userInfos.find(this.anna.getUserInfoId()).get();
         assertNull(info.getName());
@@ -369,7 +370,7 @@ class UserServiceImplTest {
     void testUpdateProfileCreatesAnInfoRowForAUserWithoutOne() throws Exception {
         UserEntity boris = this.users.insert(entity("boris@example.com", "boris", "x", FakeUserRoleRepository.USER, null));
 
-        this.service.updateProfile(boris.getId(), "Boris", "Godunov");
+        this.service.updateProfile(boris.getId(), "Boris", "Godunov", null);
 
         assertNotNull(boris.getUserInfoId());
         assertEquals("Godunov", this.userInfos.find(boris.getUserInfoId()).get().getSurname());
@@ -379,10 +380,31 @@ class UserServiceImplTest {
     @Test
     void testUpdateProfileRejectsTooLongOrControlCharactersAndChangesNothing() {
         String fiftyOne = new String(new char[51]).replace('\0', 'x');
-        assertThrows(ValidationException.class, () -> this.service.updateProfile(this.anna.getId(), fiftyOne, null));
-        assertThrows(ValidationException.class, () -> this.service.updateProfile(this.anna.getId(), "An\nna", null));
-        assertThrows(ValidationException.class, () -> this.service.updateProfile(0, "Anna", null));
+        assertThrows(ValidationException.class, () -> this.service.updateProfile(this.anna.getId(), fiftyOne, null, null));
+        assertThrows(ValidationException.class, () -> this.service.updateProfile(this.anna.getId(), "An\nna", null, null));
+        assertThrows(ValidationException.class, () -> this.service.updateProfile(0, "Anna", null, null));
         assertEquals("Anna", this.userInfos.rows().get(0).getName());
+    }
+
+    @Test
+    void testUpdateProfileStoresTheBioWithLineBreaksAsNewlines() throws Exception {
+        this.service.updateProfile(this.anna.getId(), "Anna", null, "  I write about pools.\r\n\r\nAnd queues.\r\n ");
+
+        assertEquals("I write about pools.\n\nAnd queues.", this.userInfos.find(this.anna.getUserInfoId()).get().getBio());
+
+        this.service.updateProfile(this.anna.getId(), "Anna", null, " \r\n ");
+        assertNull(this.userInfos.find(this.anna.getUserInfoId()).get().getBio(), "a blank bio is none");
+    }
+
+    @Test
+    void testUpdateProfileRefusesATooLongBioOrControlCharactersInIt() throws Exception {
+        String longest = new String(new char[ValidationUtil.MAX_BIO_LENGTH]).replace('\0', 'ж');
+        this.service.updateProfile(this.anna.getId(), "Anna", null, longest);
+        assertEquals(longest, this.userInfos.find(this.anna.getUserInfoId()).get().getBio());
+
+        assertThrows(ValidationException.class, () -> this.service.updateProfile(this.anna.getId(), "Anna", null, longest + "ж"));
+        assertThrows(ValidationException.class, () -> this.service.updateProfile(this.anna.getId(), "Anna", null, "a\u0007b"));
+        assertEquals(longest, this.userInfos.find(this.anna.getUserInfoId()).get().getBio());
     }
 
     @Test

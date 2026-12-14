@@ -49,6 +49,12 @@ class ViewSessionTest {
         forwarded.setAttribute(RequestDispatcher.FORWARD_REQUEST_URI, "/blog/controller");
         forwarded.setAttribute(RequestDispatcher.FORWARD_QUERY_STRING, "action=postDetail&postSlug=pools");
         assertEquals("/blog/controller?action=postDetail&postSlug=pools", ViewSession.currentPage(forwarded));
+
+        // a readable address, which the router forwarded to the controller and the controller to its view
+        HttpServletRequest routed = FakeHttpServletRequest.get().proxy();
+        routed.setAttribute(RequestDispatcher.FORWARD_REQUEST_URI, "/blog/tag/C%2B%2B");
+        routed.setAttribute(RequestDispatcher.FORWARD_QUERY_STRING, "page=2");
+        assertEquals("/blog/tag/C%2B%2B?page=2", ViewSession.currentPage(routed));
     }
 
     @Test

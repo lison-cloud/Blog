@@ -47,6 +47,9 @@ CREATE TABLE user_info (
     ui_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
     ui_name VARCHAR(50) NULL,
     ui_surname VARCHAR(50) NULL,
+    -- a few lines the member writes about themselves in the settings, shown on their page as plain
+    -- text (blog:paragraphs); NULL for none
+    ui_bio VARCHAR(500) NULL,
     ui_registeredAt DATETIME NOT NULL
 ) ENGINE = InnoDB;
 
@@ -89,6 +92,13 @@ CREATE TABLE post (
     p_publishedAt DATETIME NULL DEFAULT NULL,
     -- pinned by an admin: the feed lists the pinned posts the public sees before all others
     p_pinned BOOLEAN NOT NULL DEFAULT 0,
+    -- the number of words of p_content's text without its Markdown, written with every save; the
+    -- reading time of the cards and the post page comes from it (service.util.ReadingTime)
+    p_wordCount INT UNSIGNED NOT NULL DEFAULT 0,
+    -- the language the post is written in (S9), 'en' or 'ru', chosen in the editor: the post page and
+    -- the cards mark its title and text with lang="..." where it differs from the page's language,
+    -- and the reading lists and the RSS feed can be filtered by it (?lang=ru)
+    p_lang CHAR(2) NOT NULL,
     FOREIGN KEY (p_u_id) REFERENCES user (u_id) 
     ON DELETE NO ACTION
     ON UPDATE NO ACTION,
@@ -104,7 +114,18 @@ CREATE TABLE post_comment (
     pc_u_id BIGINT UNSIGNED NOT NULL,
     pc_text TEXT NOT NULL,
     pc_publishedAt DATETIME NOT NULL,
-    INDEX (pc_u_id),
+    -- when its author last edited its text; NULL for a comment never edited
+    pc_updatedAt DATETIME NULL DEFAULT NULL,
+    -- whether others see it (decision 11, moderation of new members): 0 while it waits for an
+    -- admin's approval, which only a comment by a member (role user) without an approved comment
+    -- does; writers' and admins' comments, and the later ones of a member an admin has approved
+    -- once, are stored approved. A waiting comment is shown only to its author and to admins and
+    -- counted nowhere public. Editing an approved comment keeps it approved.
+    pc_approved BOOLEAN NOT NULL DEFAULT 0,
+    -- the author's comments, and whether one is approved (PostCommentRepository.hasApproved)
+    INDEX (pc_u_id, pc_approved),
+    -- the admin's queue, oldest first
+    INDEX (pc_approved, pc_publishedAt),
     FOREIGN KEY (pc_p_id) REFERENCES post (p_id) 
     ON DELETE NO ACTION
     ON UPDATE NO ACTION,
@@ -132,6 +153,69 @@ CREATE TABLE post_tag (
     ON UPDATE NO ACTION
 ) ENGINE = InnoDB;
 
+-- likes (S14): a member likes a post the public sees, once (the primary key), and may take the like
+-- back; cards and the post page show how many a post has. A post's likes are deleted with it, first
+-- and in the same transaction (PostService.delete), as its comments are; a member's go with their
+-- account (ON DELETE CASCADE): a like is not content, so it does not keep a member from being
+-- deleted, and it is never shown with its member's name.
+CREATE TABLE post_like (
+    pl_p_id BIGINT UNSIGNED NOT NULL,
+    pl_u_id BIGINT UNSIGNED NOT NULL,
+    pl_createdAt DATETIME NOT NULL,
+    PRIMARY KEY (pl_p_id, pl_u_id),
+    FOREIGN KEY (pl_p_id) REFERENCES post (p_id)
+    ON DELETE NO ACTION
+    ON UPDATE NO ACTION,
+    FOREIGN KEY (pl_u_id) REFERENCES user (u_id)
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION
+) ENGINE = InnoDB;
+
+-- bookmarks (S14): a member saves a post the public sees to read it later, once (the primary key),
+-- and may unsave it. The saved posts are a private list ("Saved"), newest saved first, of the posts
+-- the member may still see (a post that became a draft again is left out until it is published
+-- again). A post's bookmarks are deleted with it, first and in the same transaction; a member's go
+-- with their account (ON DELETE CASCADE), like their likes.
+CREATE TABLE bookmark (
+    b_u_id BIGINT UNSIGNED NOT NULL,
+    b_p_id BIGINT UNSIGNED NOT NULL,
+    b_createdAt DATETIME NOT NULL,
+    PRIMARY KEY (b_u_id, b_p_id),
+    -- the member's list, newest saved first
+    INDEX (b_u_id, b_createdAt),
+    FOREIGN KEY (b_p_id) REFERENCES post (p_id)
+    ON DELETE NO ACTION
+    ON UPDATE NO ACTION,
+    FOREIGN KEY (b_u_id) REFERENCES user (u_id)
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION
+) ENGINE = InnoDB;
+
+-- requests to become a writer (S15): a member (role user) asks with a short note, and an admin
+-- approves it (the member's role becomes writer, which their next request sees: AccountCheck) or
+-- declines it with an optional reason. A member has at most one waiting request at a time
+-- (WriterRequestService checks it under a lock of the member's user row); decided ones stay as the
+-- member's history. They go with the account (ON DELETE CASCADE): a request is not content, so it
+-- does not keep a member from being deleted.
+CREATE TABLE writer_request (
+    wr_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
+    wr_u_id BIGINT UNSIGNED NOT NULL,
+    -- why the member asks: plain text, shown to admins (blog:paragraphs)
+    wr_note VARCHAR(500) NOT NULL,
+    -- 'waiting', 'approved' or 'declined'
+    wr_status VARCHAR(10) NOT NULL,
+    -- an admin's reason for declining, shown to the member; NULL for none
+    wr_reason VARCHAR(300) NULL DEFAULT NULL,
+    wr_createdAt DATETIME NOT NULL,
+    -- when an admin approved or declined it; NULL while it waits
+    wr_decidedAt DATETIME NULL DEFAULT NULL,
+    -- the admin's list of waiting requests, oldest first
+    INDEX (wr_status, wr_createdAt),
+    FOREIGN KEY (wr_u_id) REFERENCES user (u_id)
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION
+) ENGINE = InnoDB;
+
 -- user_role table 
 INSERT INTO user_role(ur_role) VALUES ('admin');
 INSERT INTO user_role(ur_role) VALUES ('writer');
@@ -150,6 +234,10 @@ INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
 VALUES ('Yuki', 'Sato', '2021-12-01 08:00:00');
 INSERT INTO user_info(ui_name, ui_surname, ui_registeredAt)
 VALUES ('Andrey', NULL, '2014-08-01 20:00:00');
+
+-- a bio for writer (ui_id 2), as the settings page stores it: plain text, \n between lines
+UPDATE user_info SET ui_bio = 'I write about Java and the platform under the frameworks.\n\nПишу о Java и о том, что лежит под фреймворками.'
+WHERE ui_id = 2;
 
 -- user table: role 1 admin, 2 writer, 3 user; passwords are listed at the top of this file
 INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)
@@ -173,38 +261,46 @@ INSERT INTO category(c_title_en, c_title_ru, c_slug) VALUES ('Design', 'Диза
 -- post table: p_content is Markdown (view.Markdown). In the first post, WS-\\* is an escaped
 -- asterisk (MySQL reads \\ as one backslash), which would otherwise start emphasis.
 
-INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
+INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt, p_lang)
 VALUES (2, 1, 'Расширенный материал по Java 8','Не секрет, что многие Java-программисты, начиная свой путь в индустрии, уделяют большое внимание «тяжелым» технологиям — OpenJPA, Spring, JAX-RS, EJB, WS-\\*,… Это дает возможность как скорее влиться в современные корпоративные проекты, так и максимизировать скорость роста зарплаты.
 Многие из них в конце концов «спускаются» до технологий лежащих в основе указанных фреймворков — JDBC, Servlet API, NIO/NIO.2. Однако прискорбно, что зачастую не остается время на детальное изучение самого языка и возможностей платформы.Речь идет не о тонкостях или экзотике, а о том, что составляет существенную часть работы фреймворка: Servlet-контейнер использует множественные ClassLoader-ы, JPA2-провайдер использует манипулирование байткодом, абсолютное большинство библиотек используют Reflection API, всеобщее использование Generics только «усугубилось» с появлением функциональных интерфейсов (java.lang.function.*) и лямбд.
-На недопонимание изначальной платформы (ClassLoader, Reflection API) накладываются «новвоведения» Java 5 (Generics), а теперь еще и Java 8 (методы в интерфейсах, ссылки на методы, лямбды, Stream API, JSR 308: Pluggable Type Systems). Надо обратить внимание на то, что Generics + Java 8 — это не просто языковые фичи, это частично переход к функциональному стилю программирования.', 1, '228603', '2014-7-4 16:38:37','2014-7-8 16:38:37');
+На недопонимание изначальной платформы (ClassLoader, Reflection API) накладываются «новвоведения» Java 5 (Generics), а теперь еще и Java 8 (методы в интерфейсах, ссылки на методы, лямбды, Stream API, JSR 308: Pluggable Type Systems). Надо обратить внимание на то, что Generics + Java 8 — это не просто языковые фичи, это частично переход к функциональному стилю программирования.', 1, '228603', '2014-7-4 16:38:37','2014-7-8 16:38:37', 'ru');
 
-INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
+INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt, p_lang)
 VALUES (3, 1, 'The most interesting C# / .NET blogs and websites',
 'Let''s take a look at the list of information sources that can be useful for the C# / .NET developers. Our list includes blogs, repositories with source code, standards and accounts of developers who covers the deep aspects of the C# and .NET.',
- 1, '599503', '2021-1-6 14:00:00', '2021-1-7 14:00:00');
+ 1, '599503', '2021-1-6 14:00:00', '2021-1-7 14:00:00', 'en');
 
-INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
+INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt, p_lang)
 VALUES (4, 2, 'Windows and Linux (Fedora KDE): difference, configuration, dual-boot',
 'I reinstalled both Windows and Linux recently on a notebook PC, and I decided to write the summary article about my experience with both OS. I\'m also going to describe how to configure each OS via command-line and set up a dual-boot system.
 I couldn\'t place very detailed information about each aspect in this article, so if you think there\'s something important missing - please send me a message, I\'ll do my best to update the article.',
- 1, '597959', '2021-12-26 19:11:00', '2021-12-29 19:11:00');
+ 1, '597959', '2021-12-26 19:11:00', '2021-12-29 19:11:00', 'en');
  
-INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt)
+INSERT INTO post(p_u_id, p_c_id, p_title, p_content, p_published, p_slug, p_createdAt, p_publishedAt, p_lang)
 VALUES (5, 3, 'Японский дизайн — больше, чем минимализм',
 'Однородная страна, полная контрастов
 Проблема, с которой я, как дизайнер презентаций, сталкиваюсь чаще всего, — это необходимость втиснуть большой объем информации на минимальное количество слайдов (так хочет клиент) и при этом разместить информацию эстетически привлекательно.
 «Это невозможно» — думаю я, переставляя текстовые блоки, словно игрок в Тетрис. Но внезапно мне приходит мысль, что именно в этом преуспели японцы. Просто взгляните на их меню, на их журналы, брошюры или даже на улицы японских городов.',
- 1, '596679', '2021-12-29 11:43:00','2022-1-1 11:43:00' );
+ 1, '596679', '2021-12-29 11:43:00','2022-1-1 11:43:00', 'ru');
  
  
 
--- comment table: user 6 is Andrey2008, user 2 is writer
-INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
-VALUES (1, 6, 'Cool', '2014-08-4 22:00:00');
-INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
-VALUES (3, 6, 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00');
-INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
-VALUES (4, 2, 'Отличная статья, спасибо!', '2022-01-03 18:40:00');
+-- the word counts of the posts' texts, as PostService.save would have stored them
+-- (service.util.ReadingTime.words; PostRepositoryImplIT checks them)
+UPDATE post SET p_wordCount = 163 WHERE p_id = 1;
+UPDATE post SET p_wordCount = 42 WHERE p_id = 2;
+UPDATE post SET p_wordCount = 76 WHERE p_id = 3;
+UPDATE post SET p_wordCount = 71 WHERE p_id = 4;
+
+-- comment table: user 6 is Andrey2008, user 2 is writer. Every seeded comment is approved, so
+-- Andrey2008's next comments appear at once; a member who signs up waits for an admin's approval.
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt, pc_approved)
+VALUES (1, 6, 'Cool', '2014-08-4 22:00:00', 1);
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt, pc_approved)
+VALUES (3, 6, 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00', 1);
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt, pc_approved)
+VALUES (4, 2, 'Отличная статья, спасибо!', '2022-01-03 18:40:00', 1);
 
 -- tag table 
 

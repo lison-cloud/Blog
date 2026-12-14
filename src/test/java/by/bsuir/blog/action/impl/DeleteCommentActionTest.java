@@ -37,7 +37,7 @@ class DeleteCommentActionTest {
 
     @Test
     void testAuthorDeletesOwnCommentAndGoesBackToThePost() throws Exception {
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), delete(this.blog.carl, this.byCarl.getId()));
+        assertEquals(ActionResult.redirect("/post/pools"), delete(this.blog.carl, this.byCarl.getId()));
         assertFalse(exists(this.byCarl));
         assertTrue(exists(this.byBoris));
     }

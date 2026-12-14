@@ -6,6 +6,7 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -16,7 +17,9 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.MonthCount;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -48,6 +51,8 @@ public final class FakePostRepository
     private final FakeCategoryRepository categories;
     private final FakeTagRepository tags;
     private final FakePostCommentRepository comments;
+    /** The bookmarks of PostFilter.savedBy; none until a FakeReactionRepository is built with this fake */
+    private FakeReactionRepository reactions = new FakeReactionRepository();
 
     public FakePostRepository(FakeUserRepository users, FakeCategoryRepository categories, FakeTagRepository tags,
             FakePostCommentRepository comments) {
@@ -58,7 +63,12 @@ public final class FakePostRepository
         tags.usedBy(this);
         users.usedBy(this, comments);
         comments.usedBy(users);
+        comments.postsAre(this);
         categories.usedBy(this);
+    }
+
+    void reactionsAre(FakeReactionRepository reactions) {
+        this.reactions = reactions;
     }
 
     @Override
@@ -130,8 +140,17 @@ public final class FakePostRepository
     @Override
     public List<PostRow> getPage(PostFilter filter, long offset, int limit) throws PostRepositoryException {
         this.pageQueries++;
-        return matching(filter).stream().sorted(filter.isPinnedFirst() ? PINNED_FIRST : NEWEST_FIRST_THEN_ID)
-                .skip(offset).limit(limit).map(this::row).collect(Collectors.toList());
+        Comparator<PostEntity> order = filter.isPinnedFirst() ? PINNED_FIRST : NEWEST_FIRST_THEN_ID;
+        if (filter.getSavedBy() > 0) {
+            // ORDER BY b_createdAt DESC, p_id DESC
+            Map<Long, Timestamp> saved = new HashMap<>();
+            this.reactions.bookmarks().stream().filter(b -> b.userId == filter.getSavedBy())
+                    .forEach(b -> saved.put(b.postId, b.at));
+            order = Comparator.<PostEntity, Timestamp>comparing(p -> saved.get(p.getId()), Comparator.reverseOrder())
+                    .thenComparing(PostEntity::getId, Comparator.reverseOrder());
+        }
+        return matching(filter).stream().sorted(order).skip(offset).limit(limit).map(this::row)
+                .collect(Collectors.toList());
     }
 
     /** Counts the calls of {@link #getMonthCounts} */
@@ -158,6 +177,24 @@ public final class FakePostRepository
         return months;
     }
 
+    /** Counts the calls of {@link #getSitemapPosts} */
+    public int sitemapQueries;
+
+    /** As the query: the visible posts, the later of their publication and update first, at most limit */
+    @Override
+    public List<SitemapPost> getSitemapPosts(Timestamp liveAt, int limit) throws PostRepositoryException {
+        this.sitemapQueries++;
+        List<SitemapPost> posts = new ArrayList<>();
+        for (PostEntity post : where(p -> p.isPublished() && !p.getPublishedAt().after(liveAt))) {
+            Timestamp modified = post.getUpdatedAt() != null && post.getUpdatedAt().after(post.getPublishedAt())
+                    ? post.getUpdatedAt()
+                    : post.getPublishedAt();
+            posts.add(new SitemapPost(post.getSlug(), modified));
+        }
+        posts.sort(Comparator.comparing(SitemapPost::getLastModified).reversed());
+        return posts.subList(0, Math.min(limit, posts.size()));
+    }
+
     /** Counts the calls of {@link #updatePinned} */
     public int pinnedUpdates;
 
@@ -166,6 +203,34 @@ public final class FakePostRepository
     public void updatePinned(PostEntity post) throws PostRepositoryException {
         this.pinnedUpdates++;
         first(p -> p.getId() == post.getId()).ifPresent(p -> p.setPinned(post.isPinned()));
+    }
+
+    /** Counts the calls of {@link #countByAuthor} */
+    public int authorQueries;
+
+    /**
+     * As the two COUNT subqueries: the user's posts, and their comments on posts, that pass the
+     * filters' visibility; waiting comments only if asked
+     */
+    @Override
+    public AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts,
+            boolean waitingComments) throws PostRepositoryException {
+        this.authorQueries++;
+        long postCount = visible(posts).stream().filter(p -> p.getUserId() == userId).count();
+        List<Long> open = visible(commentedPosts).stream().map(PostEntity::getId).collect(Collectors.toList());
+        long commentCount = this.comments.rows().stream()
+                .filter(c -> c.getUserId() == userId && open.contains(c.getPostId()))
+                .filter(c -> waitingComments || c.isApproved()).count();
+        return new AuthorCounts(postCount, commentCount);
+    }
+
+    /** The posts that pass the filter's visibility alone, as PostRepositoryImpl.visibility */
+    private List<PostEntity> visible(PostFilter filter) {
+        if (filter.getLiveAt() == null) {
+            return where(p -> true);
+        }
+        return where(p -> (p.isPublished() && !p.getPublishedAt().after(filter.getLiveAt()))
+                || p.getUserId() == filter.getOwnerId());
     }
 
     @Override
@@ -197,6 +262,15 @@ public final class FakePostRepository
             String text = filter.getText().toLowerCase(Locale.ROOT);
             condition = condition.and(p -> p.getTitle().toLowerCase(Locale.ROOT).contains(text)
                     || (p.getContent() != null && p.getContent().toLowerCase(Locale.ROOT).contains(text)));
+        }
+        if (filter.getSavedBy() > 0) {
+            // JOIN bookmark ON b_p_id = p_id AND b_u_id = ?
+            List<Long> saved = this.reactions.bookmarks().stream().filter(b -> b.userId == filter.getSavedBy())
+                    .map(b -> b.postId).collect(Collectors.toList());
+            condition = condition.and(p -> saved.contains(p.getId()));
+        }
+        if (filter.getLanguage() != null) {
+            condition = condition.and(p -> p.getLanguage().equals(filter.getLanguage()));
         }
         if (filter.getPublishedFrom() != null) {
             condition = condition.and(p -> p.getPublishedAt() != null && !p.getPublishedAt().before(filter.getPublishedFrom()));
@@ -236,6 +310,8 @@ public final class FakePostRepository
         row.setSlug(post.getSlug());
         row.setPublished(post.isPublished());
         row.setPinned(post.isPinned());
+        row.setWordCount(post.getWordCount());
+        row.setLanguage(post.getLanguage());
         String content = post.getContent();
         row.setContent(content == null || content.length() <= LIST_CONTENT_LENGTH ? content
                 : content.substring(0, LIST_CONTENT_LENGTH));

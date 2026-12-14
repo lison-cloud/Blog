@@ -13,7 +13,7 @@
         <c:if test="${profile_failure}">
             <p id="profile-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
         </c:if>
-        <form class="stacked-form" action="<c:url value=''><c:param name='action' value='updateProfile' /></c:url>" method="post">
+        <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='updateProfile' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <div class="form-field">
                 <label for="name"><fmt:message key="blog.name.first" /></label>
@@ -25,6 +25,13 @@
                 <input type="text" id="surname" name="surname" maxlength="50" autocomplete="family-name" value="<c:out value='${profile_failure ? param.surname : user.userInfo.surname}' />"
                        ${profile_failure ? 'aria-invalid="true" aria-describedby="profile-error"' : ''}>
             </div>
+            <%-- shown on the member's page as plain text, paragraphs kept (blog:paragraphs) --%>
+            <div class="form-field">
+                <label for="bio"><fmt:message key="blog.bio" /></label>
+                <textarea id="bio" name="bio" rows="5" maxlength="500" aria-describedby="bio-hint${profile_failure ? ' profile-error' : ''}"
+                          ${profile_failure ? 'aria-invalid="true"' : ''}><c:out value="${profile_failure ? param.bio : user.userInfo.bio}" /></textarea>
+                <p id="bio-hint" class="form-hint"><fmt:message key="blog.biohint" /></p>
+            </div>
             <button type="submit" class="button button-primary"><fmt:message key="blog.save" /></button>
         </form>
         </section>
@@ -34,7 +41,7 @@
         <c:if test="${account_failure}">
             <p id="account-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
         </c:if>
-        <form class="stacked-form" action="<c:url value=''><c:param name='action' value='updateAccount' /></c:url>" method="post">
+        <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='updateAccount' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <div class="form-field">
                 <label for="email"><fmt:message key="blog.email" /> <span class="required-mark" aria-hidden="true">(<fmt:message key="blog.required" />)</span></label>
@@ -60,7 +67,7 @@
         <c:if test="${password_failure}">
             <p id="password-error" class="form-failure-content" role="alert"><fmt:message key="${failure_message}" /></p>
         </c:if>
-        <form class="stacked-form" action="<c:url value=''><c:param name='action' value='changePassword' /></c:url>" method="post">
+        <form class="stacked-form" action="<c:url value='/controller'><c:param name='action' value='changePassword' /></c:url>" method="post">
             <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
             <div class="form-field">
                 <label for="currentPassword"><fmt:message key="blog.currentpasswd" /> <span class="required-mark" aria-hidden="true">(<fmt:message key="blog.required" />)</span></label>
@@ -80,5 +87,13 @@
             <button type="submit" class="button button-primary"><fmt:message key="blog.changepasswd" /></button>
         </form>
         </section>
+
+        <%-- a member (role user) may ask to become a writer on its own page (S15) --%>
+        <c:if test="${not account.writer}">
+            <section class="card" aria-labelledby="writer-heading">
+                <h2 id="writer-heading" class="section-title"><fmt:message key="blog.writerrequest.title" /></h2>
+                <p><fmt:message key="blog.writerrequest.intro" />${' '}<a href="<c:url value='/controller'><c:param name='action' value='writerRequest' /></c:url>"><fmt:message key="blog.writerrequest.link" /></a></p>
+            </section>
+        </c:if>
     </div>
 </template:base>

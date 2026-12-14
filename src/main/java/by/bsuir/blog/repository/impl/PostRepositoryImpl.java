@@ -2,11 +2,14 @@ package by.bsuir.blog.repository.impl;
 
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.AuthorCounts;
 import by.bsuir.blog.dto.MonthCount;
+import by.bsuir.blog.dto.SitemapPost;
 import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -33,6 +36,8 @@ public class PostRepositoryImpl
         private final Table rowTable;
         private final Table countTable;
         private final Table monthTable;
+        private final Table sitemapTable;
+        private final Table authorTable;
         /** The select list of a list page: the columns of PostRow, with the content cut short */
         private final String rowColumns;
 
@@ -41,6 +46,8 @@ public class PostRepositoryImpl
                 this.rowTable = metadata.entityTable(PostRow.class);
                 this.countTable = metadata.entityTable(CountRow.class);
                 this.monthTable = metadata.entityTable(MonthCount.class);
+                this.sitemapTable = metadata.entityTable(SitemapPost.class);
+                this.authorTable = metadata.entityTable(AuthorCounts.class);
                 this.rowColumns = QueryUtils.cols(this.rowTable).replace("p_content",
                                 "LEFT(p_content, " + LIST_CONTENT_LENGTH + ") AS p_content");
         }
@@ -99,14 +106,17 @@ public class PostRepositoryImpl
         @Override
         public List<PostRow> getPage(PostFilter filter, long offset, int limit) throws PostRepositoryException {
                 List<Object> values = new ArrayList<>();
+                String from = from(filter, values);
                 String where = where(filter, values);
                 values.add(limit);
                 values.add(offset);
+                // a member's saved posts in the order they were saved; drafts have no publication date;
+                // the id keeps pages apart when dates are equal
+                String order = filter.getSavedBy() > 0 ? "b_createdAt DESC"
+                                : (filter.isPinnedFirst() ? "p_pinned DESC, " : "") + "COALESCE(p_publishedAt, p_createdAt) DESC";
                 try {
-                        return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + FROM + where
-                                        // drafts have no publication date; the id keeps pages apart when dates are equal
-                                        + " ORDER BY " + (filter.isPinnedFirst() ? "p_pinned DESC, " : "")
-                                        + "COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC"
+                        return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + from + where
+                                        + " ORDER BY " + order + ", p_id DESC"
                                         + " LIMIT ? OFFSET ?;", values, this.rowTable).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
@@ -128,6 +138,20 @@ public class PostRepositoryImpl
         }
 
         @Override
+        public List<SitemapPost> getSitemapPosts(Timestamp liveAt, int limit) throws PostRepositoryException {
+                try {
+                        // a post updated before it was published (a scheduled post) changed last at its publication
+                        return this.entityManager.<SitemapPost>createQuery("SELECT p_slug,"
+                                        + " GREATEST(p_publishedAt, COALESCE(p_updatedAt, p_publishedAt)) AS p_lastModified"
+                                        + " FROM post WHERE p_published = 1 AND p_publishedAt <= ?"
+                                        + " ORDER BY p_lastModified DESC, p_id DESC LIMIT ?;", Arrays.<Object>asList(liveAt, limit),
+                                        this.sitemapTable).getResultList();
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        @Override
         public void updatePinned(PostEntity post) throws PostRepositoryException {
                 try {
                         this.entityManager.update(this.table, post, Collections.singleton(BlogMetadata.P_PINNED));
@@ -137,12 +161,37 @@ public class PostRepositoryImpl
         }
 
         @Override
+        public AuthorCounts countByAuthor(long userId, PostFilter posts, PostFilter commentedPosts,
+                        boolean waitingComments) throws PostRepositoryException {
+                List<Object> values = new ArrayList<>();
+                values.add(userId);
+                String postCondition = visibility(posts, values);
+                values.add(userId);
+                String commentCondition = visibility(commentedPosts, values);
+                try {
+                        // two counts in one statement: pc_u_id and p_u_id have indexes (an index and a foreign key's)
+                        AuthorCounts counts = this.entityManager.<AuthorCounts>createQuery(
+                                        "SELECT (SELECT COUNT(*) FROM post WHERE p_u_id = ?"
+                                                        + (postCondition.isEmpty() ? "" : " AND " + postCondition) + ") AS posts,"
+                                                        + " (SELECT COUNT(*) FROM post_comment JOIN post ON p_id = pc_p_id WHERE pc_u_id = ?"
+                                                        + (waitingComments ? "" : " AND pc_approved = 1")
+                                                        + (commentCondition.isEmpty() ? "" : " AND " + commentCondition)
+                                                        + ") AS comments;",
+                                        values, this.authorTable).getSingleResult();
+                        return counts == null ? new AuthorCounts() : counts;
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        @Override
         public long count(PostFilter filter) throws PostRepositoryException {
                 List<Object> values = new ArrayList<>();
+                String from = from(filter, values);
                 String where = where(filter, values);
                 try {
                         CountRow count = this.entityManager.<CountRow>createQuery(
-                                        "SELECT COUNT(*) AS total" + FROM + where + ";", values, this.countTable)
+                                        "SELECT COUNT(*) AS total" + from + where + ";", values, this.countTable)
                                         .getSingleResult();
                         return count == null ? 0 : count.getTotal();
                 } catch (MapperException e) {
@@ -151,21 +200,44 @@ public class PostRepositoryImpl
         }
 
         /**
+         * The tables of the filter's list, {@link #FROM} and, for a member's saved posts, their bookmarks
+         * (one row per post: the key is the member and the post); adds the member's id to {@code values}
+         */
+        private static String from(PostFilter filter, List<Object> values) {
+                if (filter.getSavedBy() <= 0) {
+                        return FROM;
+                }
+                values.add(filter.getSavedBy());
+                return FROM + " JOIN bookmark ON b_p_id = p_id AND b_u_id = ?";
+        }
+
+        /**
+         * The condition of the filter's visibility on the columns of {@code post}, empty for posts in any
+         * state; adds the values of its parameters to {@code values}
+         */
+        private static String visibility(PostFilter filter, List<Object> values) {
+                if (filter.getLiveAt() == null) {
+                        return "";
+                }
+                // a scheduled post (published, dated later) is hidden like a draft
+                String live = "p_published = 1 AND p_publishedAt <= ?";
+                values.add(filter.getLiveAt());
+                if (filter.getOwnerId() > 0) {
+                        values.add(filter.getOwnerId());
+                        return "((" + live + ") OR p_u_id = ?)";
+                }
+                return live;
+        }
+
+        /**
          * The WHERE clause of the filter, after {@link #FROM}; adds the values of its parameters to
          * {@code values}. Every value is a parameter, never part of the SQL text.
          */
         private static String where(PostFilter filter, List<Object> values) {
                 List<String> conditions = new ArrayList<>();
-                if (filter.getLiveAt() != null) {
-                        // a scheduled post (published, dated later) is hidden like a draft
-                        String live = "p_published = 1 AND p_publishedAt <= ?";
-                        values.add(filter.getLiveAt());
-                        if (filter.getOwnerId() > 0) {
-                                conditions.add("((" + live + ") OR p_u_id = ?)");
-                                values.add(filter.getOwnerId());
-                        } else {
-                                conditions.add(live);
-                        }
+                String visible = visibility(filter, values);
+                if (!visible.isEmpty()) {
+                        conditions.add(visible);
                 }
                 if (filter.getAuthorLogin() != null) {
                         conditions.add("u_login = ?");
@@ -187,6 +259,10 @@ public class PostRepositoryImpl
                         String pattern = QueryUtils.containing(filter.getText());
                         values.add(pattern);
                         values.add(pattern);
+                }
+                if (filter.getLanguage() != null) {
+                        conditions.add("p_lang = ?");
+                        values.add(filter.getLanguage());
                 }
                 if (filter.getPublishedFrom() != null) {
                         // a range, not YEAR() and MONTH(), so that an index on p_publishedAt could serve it

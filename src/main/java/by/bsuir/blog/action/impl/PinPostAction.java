@@ -9,6 +9,7 @@ import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
@@ -52,7 +53,6 @@ public class PinPostAction
         }
         Notice.flash(request, Notice.success(this.pinned ? "blog.postpinned" : "blog.postunpinned",
                 post.get().getTitle()));
-        return ActionResult.redirect("/controller?action=postDetail&" + SLUG_PARAM + "="
-                + PostEditor.encode(post.get().getSlug()));
+        return ActionResult.redirect(Routes.post(post.get().getSlug()));
     }
 }

@@ -120,4 +120,20 @@ class ArchiveActionTest {
         assertEquals(2, sidebar.getMonths().get(1).getPosts());
     }
 
+
+    @Test
+    void testAMonthFilteredByLanguageListsOnlyItsPostsAndIsShownEvenWhenEmpty() throws Exception {
+        this.blog.posts.getBySlug("january").get().setLanguage("ru");
+        FakeHttpServletRequest russian = archive("2026", "1").param(Action.LANGUAGE_FILTER, "ru");
+        FakeHttpServletRequest empty = archive("2026", "2").param(Action.LANGUAGE_FILTER, "ru");
+
+        assertEquals(LIST, this.action.execute(russian.proxy(), new FakeHttpServletResponse().proxy()));
+        assertEquals(Arrays.asList("january"), slugs(russian));
+        assertEquals("ru", russian.attribute("languageFilter"));
+        // the filter's links never lead to an error page: a month with posts, none in Russian
+        assertEquals(LIST, this.action.execute(empty.proxy(), new FakeHttpServletResponse().proxy()));
+        assertEquals(Arrays.asList(), slugs(empty));
+        // a month without visible posts stays 404, filtered or not
+        assertNotFound(archive("2025", "12").param(Action.LANGUAGE_FILTER, "ru").param(Action.PAGE_PARAM, "2"));
+    }
 }

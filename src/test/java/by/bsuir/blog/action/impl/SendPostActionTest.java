@@ -16,6 +16,7 @@ import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.security.SessionUser;
 
 class SendPostActionTest {
 
@@ -37,7 +38,7 @@ class SendPostActionTest {
         ActionResult view = send(form("  Пулы соединений ", "life", "publish", " java  jdbc "));
 
         PostEntity stored = this.blog.posts.getBySlug("puly-soedineniy").get();
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=puly-soedineniy"), view);
+        assertEquals(ActionResult.redirect("/post/puly-soedineniy"), view);
         assertEquals("Пулы соединений", stored.getTitle());
         assertEquals(this.blog.anna.getId(), stored.getUserId());
         assertEquals(this.blog.life.getId(), stored.getCategoryId());
@@ -46,10 +47,37 @@ class SendPostActionTest {
     }
 
     @Test
+    void testThePostIsStoredInTheLanguageChosenInTheEditor() throws Exception {
+        send(form("Russian from English", "java", "publish", "").param(Action.POST_LANGUAGE, "ru"));
+
+        assertEquals("ru", this.blog.posts.getBySlug("russian-from-english").get().getLanguage());
+    }
+
+    @Test
+    void testWithoutAChoiceThePostIsInTheInterfaceLanguage() throws Exception {
+        FakeHttpServletRequest russian = form("Without choice", "java", "publish", "");
+        russian.session().with(SessionUser.LANGUAGE_ATTRIBUTE, "ru");
+        send(russian);
+        send(form("English default", "java", "publish", ""));
+
+        assertEquals("ru", this.blog.posts.getBySlug("without-choice").get().getLanguage());
+        assertEquals("en", this.blog.posts.getBySlug("english-default").get().getLanguage());
+    }
+
+    @Test
+    void testAnUnknownLanguageShowsTheEditorWithTheGeneralMessage() throws Exception {
+        FakeHttpServletRequest request = form("German", "java", "publish", "").param(Action.POST_LANGUAGE, "de");
+
+        assertEquals(ActionResult.forward("/WEB-INF/pages/postWrite.jsp"), send(request));
+        assertEquals("blog.postinvalid", request.attribute("failure_message"));
+        assertTrue(this.blog.posts.rows().isEmpty());
+    }
+
+    @Test
     void testDraftGoesToTheAuthorsOwnList() throws Exception {
         ActionResult view = send(form("Not ready", "java", "draft", ""));
 
-        assertEquals(ActionResult.redirect("/controller?action=userPost&userLogin=anna"), view);
+        assertEquals(ActionResult.redirect("/author/anna/posts"), view);
         assertFalse(this.blog.posts.getBySlug("not-ready").get().isPublished());
     }
 
@@ -90,7 +118,7 @@ class SendPostActionTest {
         ActionResult view = send(form("Queued", "java", "publish", "").param(Action.POST_PUBLISHED_AT, "2026-08-01T09:30"));
 
         PostEntity stored = this.blog.posts.getBySlug("queued").get();
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=queued"), view);
+        assertEquals(ActionResult.redirect("/post/queued"), view);
         assertEquals(java.time.Instant.parse("2026-08-01T09:30:00Z"), stored.getPublishedAt().toInstant());
         assertTrue(this.blog.postService.getBySlug("queued").get().isScheduled());
     }

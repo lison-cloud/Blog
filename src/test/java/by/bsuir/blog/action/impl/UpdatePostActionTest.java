@@ -37,7 +37,7 @@ class UpdatePostActionTest {
     void testAuthorChangesThePostInPlaceAndKeepsTheSlug() throws Exception {
         ActionResult view = send(form(this.blog.anna, this.pools.getId(), "Пулы, исправлено", "publish"));
 
-        assertEquals(ActionResult.redirect("/controller?action=postDetail&postSlug=pools"), view);
+        assertEquals(ActionResult.redirect("/post/pools"), view);
         PostEntity stored = this.blog.posts.find(this.pools.getId()).get();
         assertEquals("Пулы, исправлено", stored.getTitle());
         assertEquals("pools", stored.getSlug());
@@ -48,8 +48,17 @@ class UpdatePostActionTest {
     }
 
     @Test
+    void testTheAuthorChangesThePostsLanguage() throws Exception {
+        assertEquals("en", this.pools.getLanguage());
+
+        send(form(this.blog.anna, this.pools.getId(), "Пулы", "publish").param(Action.POST_LANGUAGE, "ru"));
+
+        assertEquals("ru", this.blog.posts.find(this.pools.getId()).get().getLanguage());
+    }
+
+    @Test
     void testBackToDraftGoesToTheAuthorsList() throws Exception {
-        assertEquals(ActionResult.redirect("/controller?action=userPost&userLogin=anna"),
+        assertEquals(ActionResult.redirect("/author/anna/posts"),
                 send(form(this.blog.anna, this.pools.getId(), "Later", "draft")));
         assertFalse(this.blog.posts.find(this.pools.getId()).get().isPublished());
     }

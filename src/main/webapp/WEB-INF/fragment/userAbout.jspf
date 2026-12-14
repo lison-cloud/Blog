@@ -1,0 +1,25 @@
+<%-- The "Profile" tab of a user page (userProfile.jsp, userHome.jsp), under the card: the numbers of
+     the member's posts and comments that the viewer may see (request attribute authorCounts, read in
+     one query: drafts and scheduled posts only for their author), and the bio the member wrote in the
+     settings, as plain text with its paragraphs (blog:paragraphs escapes it). --%>
+<section class="card user-about" aria-labelledby="about-user-heading">
+    <h2 id="about-user-heading" class="section-title"><fmt:message key="blog.aboutuser" /></h2>
+    <ul class="user-stats" aria-label="<fmt:message key='blog.userstats' />">
+        <li><fmt:message key="${blog:plural('blog.postcount', authorCounts.posts, pageLang)}"><fmt:param value="${authorCounts.posts}" /></fmt:message></li>
+        <li><fmt:message key="${blog:plural('blog.commentcount', authorCounts.comments, pageLang)}"><fmt:param value="${authorCounts.comments}" /></fmt:message></li>
+    </ul>
+    <c:choose>
+        <c:when test="${not empty user.userInfo.bio}">
+            <div class="user-bio">
+                ${blog:paragraphs(user.userInfo.bio)}
+            </div>
+        </c:when>
+        <c:otherwise>
+            <p class="empty-state"><fmt:message key="blog.nobio" /></p>
+        </c:otherwise>
+    </c:choose>
+    <%-- on their own page, a member (role user) may ask to become a writer (S15) --%>
+    <c:if test="${not empty account and account.id == user.id and not account.writer}">
+        <p><a href="<c:url value='/controller'><c:param name='action' value='writerRequest' /></c:url>"><fmt:message key="blog.writerrequest.link" /></a></p>
+    </c:if>
+</section>

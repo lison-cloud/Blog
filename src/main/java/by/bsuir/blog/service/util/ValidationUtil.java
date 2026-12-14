@@ -2,6 +2,7 @@ package by.bsuir.blog.service.util;
 
 import java.util.regex.Pattern;
 
+import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.exception.ValidationException;
 
 public class ValidationUtil {
@@ -11,6 +12,8 @@ public class ValidationUtil {
     private static final int MAX_LOGIN_LENGTH = 50;
     /** ui_name and ui_surname are VARCHAR(50) */
     private static final int MAX_NAME_LENGTH = 50;
+    /** ui_bio is VARCHAR(500) */
+    public static final int MAX_BIO_LENGTH = 500;
     /** p_title is VARCHAR(75) */
     private static final int MAX_POST_TITLE_LENGTH = 75;
 
@@ -72,11 +75,31 @@ public class ValidationUtil {
             throw new ValidationException("name contains a control character");
     }
 
+    /**
+     * A member's bio: null (none), or at most {@link #MAX_BIO_LENGTH} characters, where line breaks
+     * ({@code \n}) are the only control characters allowed; views print it with blog:paragraphs,
+     * which escapes it
+     */
+    public static void isValidBio(String bio) throws ValidationException {
+        if (bio == null)
+            return;
+        if (bio.codePointCount(0, bio.length()) > MAX_BIO_LENGTH)
+            throw new ValidationException("bio longer than " + MAX_BIO_LENGTH);
+        if (bio.codePoints().anyMatch(c -> c != '\n' && Character.isISOControl(c)))
+            throw new ValidationException("bio contains a control character");
+    }
+
     /** At least one character that is not whitespace, and at most 75 characters */
     public static void isValidPostTitle(String title) throws ValidationException {
         ValidationUtil.isNotBlank(title);
         if (title.codePointCount(0, title.length()) > MAX_POST_TITLE_LENGTH)
             throw new ValidationException("post title longer than " + MAX_POST_TITLE_LENGTH);
+    }
+
+    /** Rejects anything but the language code of a post: {@code en} or {@code ru} ({@code Post.LANGUAGES}) */
+    public static void isValidPostLanguage(String language) throws ValidationException {
+        if (!Post.isLanguage(language))
+            throw new ValidationException("not a post language: " + language);
     }
 
     /** Rejects null, the empty string and a string of whitespace only */

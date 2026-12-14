@@ -6,6 +6,8 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import by.bsuir.blog.routing.Routes;
+
 /**
  * The central check the controller makes before it runs an action: it compares the request with the
  * action's {@link AccessRule}. The order matters: a wrong method is refused before anything else, a
@@ -22,9 +24,10 @@ public final class AccessControl {
 
     /**
      * A target to come back to, as a path inside the application: the controller, with an optional
-     * query string of URL-safe and percent-encoded characters only. No scheme, host, {@code //},
-     * backslash, space or line break can get through, so a target cannot send the browser to another
-     * site, or put anything into the {@code Location} header but an address of this application.
+     * query string of URL-safe and percent-encoded characters only, or a readable address
+     * ({@link Routes#isReadableAddress}, which is as strict). No scheme, host, {@code //}, backslash,
+     * space or line break can get through, so a target cannot send the browser to another site, or
+     * put anything into the {@code Location} header but an address of this application.
      */
     private static final Pattern SAFE_TARGET = Pattern.compile("/controller(\\?[A-Za-z0-9._~%&=+-]*)?");
 
@@ -48,8 +51,9 @@ public final class AccessControl {
     /**
      * The target as a path inside the application, if it is a safe address to come back to after
      * logging in: the request's context path followed by a path that {@link #SAFE_TARGET} accepts,
-     * as a browser addresses the page ({@code /blog/controller?action=postDetail&postSlug=a} under
-     * the context path {@code /blog} gives {@code /controller?action=postDetail&postSlug=a})
+     * as a browser addresses the page ({@code /blog/post/a} under the context path {@code /blog} gives
+     * {@code /post/a}, and {@code /blog/controller?action=settings} gives
+     * {@code /controller?action=settings})
      */
     public static Optional<String> safeTarget(HttpServletRequest request, String target) {
         String contextPath = request.getContextPath();
@@ -59,9 +63,15 @@ public final class AccessControl {
         return insideApp(target.substring(contextPath.length()));
     }
 
-    /** The path inside the application if {@link #SAFE_TARGET} accepts it */
+    /**
+     * The path inside the application if {@link #SAFE_TARGET} accepts it or it is a readable address of
+     * a page ({@code /post/a}, {@code /tag/C%2B%2B?page=2}, {@code /}); a readable path that stands
+     * for no page, such as {@code /css/main.css} or {@code /post/a/b}, is refused
+     */
     private static Optional<String> insideApp(String path) {
-        return path != null && SAFE_TARGET.matcher(path).matches() ? Optional.of(path) : Optional.empty();
+        return path != null && (SAFE_TARGET.matcher(path).matches() || Routes.isReadableAddress(path))
+                ? Optional.of(path)
+                : Optional.empty();
     }
 
     /**

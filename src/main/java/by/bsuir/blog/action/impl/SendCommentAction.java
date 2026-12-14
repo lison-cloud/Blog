@@ -10,17 +10,21 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.routing.Routes;
+import by.bsuir.blog.security.CommentVisibility;
 import by.bsuir.blog.security.PostVisibility;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.view.Notice;
 
 /**
  * Stores a comment by the logged-in user and goes back to the post (post/redirect/get, so reloading
  * the page does not send it again). An empty comment shows the post again with a message and what
- * was typed; a post that does not exist, and a draft the user may not see, is 404.
+ * was typed; a post that does not exist, and a draft the user may not see, is 404. A member's
+ * comment that waits for an admin's approval (decision 11) is announced with a notice.
  */
 public class SendCommentAction
         implements Action {
@@ -51,10 +55,17 @@ public class SendCommentAction
             PostComment postComment = new PostComment();
             postComment.setText(commentContent);
             postComment.setUserId(user.getId());
+            boolean waiting;
             try {
-                this.postCommentService.save(postComment, post.get().getId());
+                // writers' and admins' comments are never held (the role is the stored one: AccountCheck)
+                waiting = this.postCommentService.save(postComment, post.get().getId(), user.isWriter());
             } catch (ValidationException e) {
-                return this.showPostWithFailure(request, post.get(), commentContent);
+                return this.showPostWithFailure(request, CommentVisibility.keepVisible(post.get(), Optional.of(user)),
+                        commentContent);
+            }
+            if (waiting) {
+                // the comment is shown to its author, marked as waiting; the notice says why
+                Notice.flash(request, Notice.success("blog.comment.waiting.sent"));
             }
         } catch (ValidationException e) {
             return Action.notFound(response);
@@ -62,7 +73,7 @@ public class SendCommentAction
             throw new ActionException(e);
         }
 
-        return ActionResult.redirect("/controller?action=postDetail&" + SLUG_PARAM + "=" + PostEditor.encode(postSlug));
+        return ActionResult.redirect(Routes.post(postSlug));
     }
 
     private ActionResult showPostWithFailure(HttpServletRequest request, Post post, String commentContent) {

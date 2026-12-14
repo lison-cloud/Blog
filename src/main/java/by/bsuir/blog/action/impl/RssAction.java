@@ -14,8 +14,10 @@ import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.ValidationException;
 import by.bsuir.blog.view.RssFeed;
 import by.bsuir.blog.view.SiteUrl;
 import by.bsuir.blog.view.ViewSession;
@@ -39,17 +41,19 @@ public class RssAction
 
     @Override
     public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+        // ?lang=ru: only the posts in Russian, in a channel in Russian (S9)
+        String filter = Action.languageParameter(request);
         Optional<Page<Post>> page;
         try {
-            page = this.postService.getLatestPost(1);
-        } catch (PostServiceException e) {
+            page = this.postService.getLatestPost(filter, 1);
+        } catch (ValidationException | PostServiceException e) {
             throw new ActionException("Can't get posts", e);
         }
         // a feed reader has no session, and the feed does not create one
-        String language = ViewSession.language(request);
+        String language = filter != null ? filter : ViewSession.language(request);
         ResourceBundle messages = ResourceBundle.getBundle("Blog-messages", new Locale(language));
-        String xml = RssFeed.of(SiteUrl.base(request), messages.getString("blog.name"),
-                messages.getString("blog.rssdescription"), language,
+        String xml = RssFeed.of(SiteUrl.base(request), Routes.feed(filter), messages.getString("blog.name"),
+                messages.getString("blog.rssdescription"), language, messages.getString("blog.rss.copyright"),
                 // page 1 always exists; should the service ever say otherwise, the feed is empty, not a 500
                 page.map(Page::getItems).orElse(Collections.<Post>emptyList()));
 

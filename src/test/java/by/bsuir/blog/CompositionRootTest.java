@@ -27,6 +27,7 @@ import by.bsuir.blog.action.RegisteredAction;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpSession;
 import by.bsuir.blog.mapper.ConnectionPool;
+import by.bsuir.blog.routing.Routes;
 import by.bsuir.blog.security.Access;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.AccessControl.Verdict;
@@ -39,9 +40,11 @@ class CompositionRootTest {
     /** Every action name the views link to or post to, as they spell it */
     private static final String[] VIEW_ACTIONS = { "latestPost", "login", "logout", "signUp", "postDetail",
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
-            "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
+            "deleteComment", "editComment", "updateComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
             "updateAccount", "changePassword", "tags", "adminUsers", "changeRole", "resetPassword", "deleteUser", "adminCategories", "createCategory", "renameCategory",
-            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about" };
+            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about",
+            "adminComments", "approveComment", "deleteWaitingComment", "writerRequest", "sendWriterRequest",
+            "adminWriterRequests", "approveWriterRequest", "declineWriterRequest", "likePost", "unlikePost", "savePost", "unsavePost", "saved" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -58,6 +61,8 @@ class CompositionRootTest {
         expect("archive", ANYONE, GET);
         expect("tags", ANYONE, GET);
         expect("rss", ANYONE, GET);
+        expect("sitemap", ANYONE, GET);
+        expect("robots", ANYONE, GET);
         expect("about", ANYONE, GET);
         expect("userprofile", ANYONE, GET);
         expect("userpost", ANYONE, GET);
@@ -72,6 +77,13 @@ class CompositionRootTest {
         expect("changepassword", MEMBER, POST);
         expect("sendcomment", MEMBER, POST);
         expect("deletecomment", MEMBER, POST);
+        expect("likepost", MEMBER, POST);
+        expect("unlikepost", MEMBER, POST);
+        expect("savepost", MEMBER, POST);
+        expect("unsavepost", MEMBER, POST);
+        expect("saved", MEMBER, GET);
+        expect("editcomment", MEMBER, GET);
+        expect("updatecomment", MEMBER, POST);
         expect("writepost", WRITER, GET);
         expect("sendpost", WRITER, POST);
         expect("editpost", WRITER, GET);
@@ -91,12 +103,22 @@ class CompositionRootTest {
         expect("mergetag", ADMIN, POST);
         expect("pinpost", ADMIN, POST);
         expect("unpinpost", ADMIN, POST);
+        expect("admincomments", ADMIN, GET);
+        expect("approvecomment", ADMIN, POST);
+        expect("deletewaitingcomment", ADMIN, POST);
+        expect("writerrequest", MEMBER, GET);
+        expect("sendwriterrequest", MEMBER, POST);
+        expect("adminwriterrequests", ADMIN, GET);
+        expect("approvewriterrequest", ADMIN, POST);
+        expect("declinewriterrequest", ADMIN, POST);
     }
 
     /** The admin area: every action in it is for admins only */
     private static final List<String> ADMIN_ACTIONS = Arrays.asList("adminusers", "changerole", "resetpassword", "deleteuser",
             "admincategories", "createcategory", "renamecategory", "deletecategory",
-            "admintags", "renametag", "deletetag", "mergetag", "pinpost", "unpinpost");
+            "admintags", "renametag", "deletetag", "mergetag", "pinpost", "unpinpost",
+            "admincomments", "approvecomment", "deletewaitingcomment",
+            "adminwriterrequests", "approvewriterrequest", "declinewriterrequest");
 
     private static final class Expected {
         final Access access;
@@ -148,6 +170,23 @@ class CompositionRootTest {
         }
         // the old name of the settings page, never registered
         assertFalse(this.factory.getAction(requestWithAction("changeSettings")).isPresent());
+    }
+
+    /** One readable address of every page the router knows (routing.Routes) */
+    private static final String[] READABLE_PATHS = { "/", "/post/a", "/category/a", "/tag/a", "/author/a",
+            "/author/a/posts", "/author/a/comments", "/archive/2022/01", "/tags", "/about", "/search", "/feed.xml",
+            "/sitemap.xml", "/robots.txt" };
+
+    @Test
+    void testEveryReadableAddressLeadsToARegisteredActionThatAnyoneMayRead() {
+        for (String path : READABLE_PATHS) {
+            String action = Routes.resolve(path).get().getAction();
+            RegisteredAction registered = this.factory.getAction(requestWithAction(action)).orElse(null);
+            assertTrue(registered != null, path + " -> " + action);
+            assertEquals(ANYONE, registered.getRule().getAccess(), path);
+            assertTrue(registered.getRule().allowsMethod(GET), path);
+            assertFalse(registered.getRule().allowsMethod(POST), path);
+        }
     }
 
     @Test

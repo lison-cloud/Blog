@@ -29,4 +29,12 @@ class SiteUrlTest {
     void testBracketsAnIpv6Host() {
         assertEquals("http://[::1]:8080/blog", base("http", "::1", 8080));
     }
+
+    @Test
+    void testTheOriginLeavesOutTheContextPath() {
+        assertEquals("http://localhost:8080",
+                SiteUrl.origin(FakeHttpServletRequest.get().server("http", "localhost", 8080).proxy()));
+        assertEquals("https://blog.example.com", SiteUrl
+                .origin(FakeHttpServletRequest.get().server("https", "blog.example.com", 443).contextPath("/journal").proxy()));
+    }
 }
