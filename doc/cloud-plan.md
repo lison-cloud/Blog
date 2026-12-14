@@ -1,170 +1,188 @@
 # Plan: running the blog on Google Cloud
 
-*Written on 2026-12-14, after phases 0–8 of `doc/plan.md` were merged into `main`. Two reviews come before it:*
-- *a review of the code for cloud readiness, which read the code only and did not run it;*
-- *research of Google Cloud's documentation and prices, which read the pages on 2026-12-14.*
+*Written on 2026-12-14, after phases 0–8 of `doc/plan.md` were merged into `main`. It is based on two reports: a review of the code for cloud readiness, which read the code without running it, and research of Google Cloud's documentation and price pages, read on 2026-12-14.*
 
-*The container image and the Terraform below were checked here: the image was built and run, and the Terraform passed `terraform validate`. Facts marked **[unverified]** could not be confirmed from a current source. Everything else is a proposal until the owner decides the points in section 2.*
+*The owner decided the open questions the same day (section 2): billing through the owner's account in Poland, the Warsaw region, a load balancer at `blog.crutches.cloud`, a hand-written session store, and every optional extra except a highly available database.*
+
+*The container image in appendix A was built and run here, and the OpenTofu configuration in appendix B passed `tofu validate`. Facts marked **[unverified]** could not be confirmed from a current source and are to be checked in the phase named.*
 
 ## 1. Goal and constraints
 
-**The goal:** the finished blog runs on Google Cloud, with staging and production environments, deployed from GitHub. It should be cheap enough for a personal project, yet realistic enough to learn a production setup from:
+**The goal:** the finished blog runs on Google Cloud at `https://blog.crutches.cloud/`, with staging and production environments, deployed from GitHub. It should be cheap enough for a personal project, yet realistic enough to learn a production setup from:
 - infrastructure as code;
 - private networking;
 - managed secrets;
+- a web application firewall and a CDN;
+- signed images;
 - deploys without downtime;
 - logs, alerts and backups.
 
 The project's rules still apply:
-- **Hand-written code stays.** The connection pool, the mapper and the composition root are kept. The cloud adds no framework, and adds a library only where the owner agrees. The plan needs no new runtime dependency.
-- **Tests and docs stay current.** Every change keeps `./mvnw clean verify` and `-Pit` passing. CLAUDE.md and the documents are updated in the same change.
+- **Hand-written code stays.** The connection pool, the mapper and the composition root are kept. The cloud adds no framework and no new runtime library. What it needs in code, the session store, the migration runner and the database token, is written by hand.
+- **Tests and docs stay current.** Every change keeps `./mvnw clean verify` and `-Pit` passing, and CLAUDE.md and the documents are updated in the same change.
 - **Commits** use Conventional Commits.
 - **No production data exists yet,** so the first deploy starts from an empty database.
 
 ## 2. Decisions
 
-The recommendation is in the third column. Rows marked **owner** need an answer before the phase named in brackets.
-
-| # | Question | Recommendation | Why |
+| # | Question | Decision | Why |
 |---|---|---|---|
-| C1 | Where can billing be set up? (**owner**, phase A) | Open a Google Cloud billing account in the owner's country and check that it is accepted. | Google publishes nothing specific for Belarus that the research could find. If no billing account can be opened legitimately, this plan stops here. |
-| C2 | Region (**owner**, phase B) | **Warsaw, `europe-central2`** | Closest to the readers. It costs about 20–40 % more than Belgium (`europe-west1`), which would be about $40 a month instead of $45–50. |
-| C3 | Compute | **Cloud Run**, gen2, 1 vCPU / 1 GiB, request-based billing, startup CPU boost | It runs the Tomcat image as it is, needs no servers to patch, and costs nothing when idle. GKE Autopilot and Compute Engine cost more and need more upkeep for one container. |
-| C4 | Database | **Cloud SQL for MySQL 8.4, Enterprise edition, `db-f1-micro`, zonal**, 10 GB SSD, automatic backups, 7-day point-in-time recovery | Same version as `compose.yaml` (8.4.13), $9.20 a month in Warsaw. Shared-core tiers have **no SLA**, which is acceptable for a blog. Trap: for 8.4, gcloud and the API default to *Enterprise Plus*, so the edition must be set explicitly. |
-| C5 | Database connection | **Private IP only**, through private services access. Direct JDBC from the hand-written pool over Direct VPC egress, **TLS required** (`ENCRYPTED_ONLY`), and `sslMode=VERIFY_CA` against the instance's CA | Free, and needs no library or sidecar; this is what Google advises for private IP. The Cloud SQL Java connector would pull in Guava, gRPC, google-auth and protobuf. The Auth Proxy sidecar would add a second container. |
-| C6 | Front door (**owner**, phase D) | **Global external Application Load Balancer** with a serverless NEG, a Google-managed certificate, IPv6 and a redirect from HTTP to HTTPS. Cloud Run accepts traffic only from it (`internal-and-cloud-load-balancing`), and its `run.app` address is turned off. | Cloud Run's own domain mapping is a preview, "not recommended for production", and not offered in Warsaw. The load balancer costs about $18 a month and makes Cloud Armor and Cloud CDN possible. Without it the blog lives at a `run.app` address. |
-| C7 | Sessions (**owner**, phase B) | First deploy: **session affinity** (no code). Later, if needed: a **hand-written session store** in MySQL (phase F) | Anonymous readers have no session at all. Only logged-in members do, and a few writers. They log in again after a deploy or an instance replacement. `AccountCheck` already reads the account on every request, so roles stay correct across instances. |
-| C8 | Schema changes | **Hand-written, numbered migrations** with a `schema_version` table and a small runner. It runs as a **Cloud Run job** with its own DDL account, before the new revision gets traffic. | `create.sql` drops the database, so it must never run against Cloud SQL. A tool like Flyway would be a new dependency, and a hand-written runner fits the project. |
-| C9 | Logs | **JSON lines on stdout** that Cloud Logging understands, written with Log4j's own `PatternLayout` (`%enc{…}{JSON}`), chosen when `K_SERVICE` is set (Cloud Run sets it). Local runs keep the readable file log. | Needs no new library. Cloud Logging reads `severity`, and Error Reporting groups stack traces. A file inside a Cloud Run container lives in memory and is lost. |
-| C10 | Infrastructure as code | **Terraform 1.17** with google provider **8.12.0**, state in a GCS bucket with versioning | Everything can be reviewed in pull requests, and `plan` shows each change before it happens. Use 1.17.2 until 1.17.3 is two weeks old (2026-12-16). |
-| C11 | Delivery | **GitHub Actions**. The existing `ci.yml` stays, and a new `deploy.yml` signs in through **Workload Identity Federation** (no JSON keys), pushes the image to **Artifact Registry**, and deploys by digest. | One pipeline, where CI already runs. Cloud Build or Cloud Deploy would split it. |
-| C12 | Projects | Three: **`blog-ops`** (Terraform state, Artifact Registry, Workload Identity), **`blog-staging`** and **`blog-prod`** | Staging cannot touch production, and each environment's bill is visible. |
-| C13 | Optional extras (**owner**, phase F) | Later, each on its own: Cloud Armor (about $10 a month), Cloud CDN for `/css`, `/js` and `/fonts`, Binary Authorization (free), a highly available database (about +$11), Private Service Connect instead of private services access (+$7.30) | None is needed at this traffic. Each is a separate lesson. |
+| C1 | Billing | **The owner's Google Cloud billing account in Poland** (owner, 2026-12-14) | The account exists, so nothing blocks the plan. |
+| C2 | Region | **Warsaw, `europe-central2`** (owner) | Closest to the readers. It costs about 20–40 % more than Belgium. |
+| C3 | Compute | **Cloud Run**, gen2, 1 vCPU / 1 GiB, request-based billing, startup CPU boost | Runs the Tomcat image as it is, needs no servers to patch, and costs nothing when idle. GKE Autopilot and Compute Engine cost more and need more upkeep for one container. |
+| C4 | Database | **Cloud SQL for MySQL 8.4, Enterprise edition, `db-f1-micro`, zonal, no high availability** (owner). 10 GB SSD, automatic backups, 7-day point-in-time recovery | Same version as `compose.yaml` (8.4.13), and $9.20 a month in Warsaw. Shared-core tiers have **no SLA**. **Trap:** for 8.4, gcloud and the API default to *Enterprise Plus*, so set the edition explicitly. |
+| C5 | Database connection | **Private Service Connect** (owner: the optional extra): an endpoint at `10.10.1.2` inside the VPC, and the instance's DNS name in a private zone. Direct JDBC from the hand-written pool over Direct VPC egress, **TLS required** (`ENCRYPTED_ONLY`), and `sslMode=VERIFY_IDENTITY` against the instance's CA and DNS name | Google recommends PSC over private services access. It checks the server's name as well as its CA, and needs no peering. It costs $7.30 a month per endpoint. It needs no library and no sidecar: the Cloud SQL Java connector would pull in Guava, gRPC, google-auth and protobuf. |
+| C6 | Front door | **Global external Application Load Balancer** (owner) at **`blog.crutches.cloud`**: serverless NEG, Google-managed certificate, IPv4 and IPv6, a redirect from HTTP to HTTPS. Cloud Run accepts traffic only from it (`internal-and-cloud-load-balancing`), and its `run.app` address is off | Cloud Run's own domain mapping is a preview and is not offered in Warsaw. The load balancer carries Cloud Armor and Cloud CDN. |
+| C7 | DNS | **Hostinger keeps the zone `crutches.cloud`**. It delegates only `blog` to a Cloud DNS zone `blog.crutches.cloud` with four NS records, and OpenTofu manages that zone | The domain's other records, such as mail, stay untouched at Hostinger. The blog's records, including the certificate's DNS authorization, are in code. Cloud DNS costs $0.20 a month per zone. |
+| C8 | Sessions | **A hand-written session store in MySQL** (owner), built in phase B, part 1. Every instance sees every session, so Cloud Run needs no session affinity | Members stay logged in across deploys, scaling and instance replacement, and a form sent during a deploy keeps its CSRF token. Anonymous readers still get no cookie and cause no session query. |
+| C9 | Schema changes | **Hand-written, numbered migrations** with a `schema_version` table and a small runner. It runs as a **Cloud Run job** before the new revision gets traffic, and signs in to MySQL with **IAM database authentication**: a token from the metadata server, no password (owner: the optional extra) | `create.sql` drops the database, so it must never run against Cloud SQL, and a tool like Flyway would be a new dependency. The job opens one connection per run, so the token's one-hour life is not a problem. The app's pool keeps its password, which lives in Secret Manager. |
+| C10 | Logs | **JSON lines on stdout** in Cloud Logging's format, written with Log4j's own `PatternLayout` (`%enc{…}{JSON}`), chosen when `K_SERVICE` is set. Local runs keep the readable file log | No new library is needed, Error Reporting groups the stack traces, and a file inside a Cloud Run container is lost. |
+| C11 | Infrastructure as code | **OpenTofu 1.13.11** (owner, 2026-12-14) with google provider **8.12.0** from the OpenTofu registry. The state is kept in a GCS bucket with versioning and **encrypted by OpenTofu itself** with a Cloud KMS key (`encryption` block, key provider `gcp_kms`) | OpenTofu is the open-source (MPL 2.0) fork of Terraform, and its HCL and providers are the same. Changes are reviewed in pull requests, and `tofu plan` shows each one before it happens. State encryption is OpenTofu's own feature: the state holds the generated database passwords, so it is encrypted on top of the bucket's encryption. 1.13.11 was released on 2026-11-30, two weeks old, as the CI rule asks. |
+| C12 | Delivery | **GitHub Actions**. `ci.yml` stays, and a new `deploy.yml` signs in through **Workload Identity Federation** (no JSON keys), pushes to **Artifact Registry**, **signs an attestation** for the image and deploys it by digest | One pipeline, where CI already runs. |
+| C13 | Image policy | **Binary Authorization** (owner: the optional extra): staging and production accept only images from the project's registry that carry the CI attestation | Free for Cloud Run. Nothing built by hand or pulled from elsewhere can run. |
+| C14 | Web application firewall | **Cloud Armor** (owner: the optional extra): preconfigured WAF rules for SQL injection and XSS, a rate-based ban on log-in, sign-up and comment POSTs, and a per-IP throttle | The app has no log-in throttling of its own. About $10 a month. |
+| C15 | Static files | **Cloud CDN** (owner: the optional extra) for `/css`, `/js` and `/fonts`, with cache mode `USE_ORIGIN_HEADERS`. Tomcat's built-in `ExpiresFilter` sends `Cache-Control` for those paths only | HTML is never cached, because pages vary by `?lang` and by the logged-in member. Costs cents at this traffic. |
+| C16 | Projects | Three: **`blog-ops`** (OpenTofu state and its key, Artifact Registry, Workload Identity, attestor key), **`blog-staging`** and **`blog-prod`** | Staging cannot touch production, and each environment's bill is visible. |
+
+**Not chosen:**
+- **A highly available database** (owner).
+- **A dedicated-core database,** which has an SLA; it remains the step up if `db-f1-micro` is too small.
+- **IAM authentication for the app's pool,** which would need a `ConnectionFactory` that renews the token every hour; it remains a later exercise.
 
 ## 3. Architecture
 
-The diagram shows production; staging is the same without the load balancer.
+The diagram shows production. Staging is the same without the load balancer, Cloud Armor and the CDN.
 
 ```mermaid
 flowchart LR
   reader(["Readers and members"])
   dev(["Owner"])
+  hostinger["Hostinger DNS: crutches.cloud, NS records for blog"]
 
   subgraph github["GitHub: lison-cloud/Blog"]
     ci["ci.yml: unit and integration tests"]
-    deploy["deploy.yml: build, push, migrate, deploy"]
+    deploy["deploy.yml: build, sign, push, migrate, deploy"]
   end
 
   subgraph ops["Project blog-ops"]
     ar[("Artifact Registry: blog images")]
     wif["Workload Identity Federation"]
-    tfstate[("GCS: Terraform state")]
+    kms["Cloud KMS: attestor key, state key"]
+    tfstate[("GCS: OpenTofu state, encrypted")]
   end
 
   subgraph prod["Project blog-prod, europe-central2"]
-    dns["Cloud DNS"]
-    lb["External Application Load Balancer, managed certificate, IPv4 and IPv6"]
-    armor["Cloud Armor (optional)"]
+    dns["Cloud DNS: blog.crutches.cloud"]
+    armor["Cloud Armor policy"]
+    lb["External Application Load Balancer: certificate, IPv4 and IPv6"]
+    cdn["Cloud CDN: css, js, fonts"]
+    binauthz["Binary Authorization"]
     run["Cloud Run service blog: Tomcat 11, ROOT.war"]
     job["Cloud Run job blog-migrate"]
-    sql[("Cloud SQL MySQL 8.4, private IP")]
-    sm["Secret Manager: DB passwords, server CA"]
+    sql[("Cloud SQL MySQL 8.4: blog data and http_session")]
+    sm["Secret Manager: app DB password, server CA"]
     obs["Cloud Logging, Error Reporting, Monitoring"]
   end
 
-  reader -->|HTTPS| dns --> lb
+  reader -->|DNS lookup| hostinger --> dns
+  reader -->|HTTPS| lb
   armor -.- lb
+  cdn -.- lb
   lb -->|serverless NEG| run
-  run -->|"JDBC over TLS, Direct VPC egress"| sql
-  job -->|"DDL over TLS"| sql
+  run -->|"JDBC over TLS, PSC endpoint"| sql
+  job -->|"DDL over TLS, IAM token"| sql
   run -.->|"secrets at start"| sm
-  job -.-> sm
   run -.->|"stdout JSON"| obs
+  binauthz -.->|"checks the image"| run
+  binauthz -.-> job
   dev -->|"push, pull request"| ci --> deploy
   deploy -->|OIDC token| wif
+  deploy -->|"sign with"| kms
   deploy -->|"image by digest"| ar
   ar --> run
   ar --> job
-  dev -.->|"terraform plan and apply"| tfstate
+  dev -.->|"tofu plan and apply"| tfstate
 ```
 
 **What runs where:**
-- **The image:** the WAR runs as `ROOT.war`, so the blog is at `https://<domain>/`, which is also where `robots.txt` has to be. The image is `tomcat:11.0.29-jre17-temurin`, pinned by digest, and runs as a non-root user.
-- **Configuration and secrets:** Cloud Run passes `BLOG_DB_URL`, `BLOG_DB_USERNAME` and `BLOG_DB_PASSWORD` to the app; the password comes from Secret Manager. The server CA's trust store is mounted as a file.
-- **Instances:** production runs at least 1 and at most 2 instances, with concurrency 80. Staging scales from 0.
-- **Connections:** at most 2 instances × `maxConnections` 10, plus 1 for the migration job, is 21 connections. That is far below what Cloud SQL allows; check the limit with `SHOW VARIABLES LIKE 'max_connections'` in phase C. Older posts give 250 for `db-f1-micro` **[unverified]**.
-- **Probes:** the startup probe is `GET /health/ready`, which borrows a connection, so a revision that cannot reach the database never gets traffic. The liveness probe is `GET /health/live`, which does not use the database, so a database outage does not restart instances; the app already shows its 500 page and recovers by itself.
-- **Shutdown:** Cloud Run sends SIGTERM and allows 10 seconds. Tomcat stops and `PersistenceListener` closes the pool. This was checked here with the image: `docker stop` finished in under a second, and the log shows "Connection pool closed".
+- **The image:** the WAR runs as `ROOT.war`, so the blog is at `https://blog.crutches.cloud/`, where crawlers look for `robots.txt`. The image is `tomcat:11.0.29-jre17-temurin`, pinned by digest, and runs as a non-root user.
+- **Configuration:** Cloud Run passes `BLOG_DB_URL`, `BLOG_DB_USERNAME` and `BLOG_DB_PASSWORD` to the app; the password comes from Secret Manager, and the server CA's trust store is mounted as a file. The URL names the instance's DNS name (`<id>.europe-central2.sql.goog`), which the private zone resolves to the PSC endpoint.
+- **Instances:** production runs at least 1 and at most 2, with concurrency 80 and no session affinity; staging scales from 0.
+- **Connections:** at most 2 instances × `maxConnections` 10, plus 1 for the migration job, is 21 connections. That is far below what Cloud SQL allows; check the limit in phase C with `SHOW VARIABLES LIKE 'max_connections'`.
+- **Probes:** the startup probe is `GET /health/ready`, which borrows a connection, so a revision that cannot reach the database never gets traffic. The liveness probe is `GET /health/live`, which skips the database, so an outage does not restart instances; the app shows its 500 page and recovers by itself.
+- **Shutdown:** Cloud Run sends SIGTERM and allows 10 seconds. Tomcat stops and `PersistenceListener` closes the pool. This was checked with the image here: `docker stop` finished in under a second and the log shows "Connection pool closed". With sessions in MySQL, nothing is lost when an instance stops.
 
-### A request
+### A request of a logged-in member
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant B as Browser
-  participant LB as Load balancer
+  participant LB as Load balancer and Cloud Armor
   participant CR as Cloud Run (Tomcat)
   participant DB as Cloud SQL
-  B->>LB: GET https://blog.example/post/a
+  B->>LB: POST https://blog.crutches.cloud/controller (session cookie, CSRF field)
+  LB->>LB: Armor: WAF rules, rate limit on POST
   LB->>CR: HTTP, X-Forwarded-Proto https, X-Forwarded-For client
-  CR->>CR: RemoteIpValve sets scheme https and the client address
-  CR->>CR: Filters, Router, Controller (unchanged)
-  CR->>DB: 4 to 10 statements on pooled TLS connections
-  DB-->>CR: rows
-  CR-->>LB: 200, security headers, no cookie for an anonymous reader
+  CR->>CR: RemoteIpValve: scheme https, the client's address
+  CR->>DB: session store: read the session by the hash of its cookie
+  CR->>DB: AccountCheck, then the action's statements
+  CR->>DB: session store: write the changed session before the redirect
+  CR-->>LB: 303 to the post, security headers
   LB-->>B: HTTPS response
+  Note over B,CR: An anonymous reader sends no cookie, so neither session statement runs
 ```
 
 ## 4. Network
 
-The production project is shown below. Staging is the same with `10.20.0.0/26` and `10.20.16.0/24`, in its own project and VPC.
+The production project is shown below. Staging uses `10.20.0.0/26` and `10.20.1.0/28`, in its own project and VPC.
 
 ```mermaid
 flowchart TB
   internet(["Internet"])
 
   subgraph google["Google front end, global"]
-    fr4["Forwarding rules: IPv4 :443 and :80 (redirect)"]
-    fr6["Forwarding rules: IPv6 :443 and :80 (redirect)"]
-    proxy["Target HTTPS proxy, Certificate Manager certificate"]
-    urlmap["URL map"]
+    fr["Forwarding rules: IPv4 and IPv6, 443 and 80 (redirect)"]
+    proxy["Target HTTPS proxy: certificate for blog.crutches.cloud"]
+    armor["Cloud Armor: WAF, rate limits"]
+    urlmap["URL map, backend service with Cloud CDN"]
     neg["Serverless NEG, europe-central2"]
   end
 
   subgraph runsvc["Cloud Run"]
-    svc["Service blog, ingress: internal and load balancer, no run.app URL"]
+    svc["Service blog: ingress internal and load balancer, no run.app URL"]
     mig["Job blog-migrate"]
   end
 
   subgraph vpc["VPC blog-vpc"]
-    egress["Subnet run-egress 10.10.0.0/26: Direct VPC egress interfaces, tag blog-run, private ranges only"]
-    fw["Egress firewall: allow tcp 3306 to 10.10.16.0/24, priority 1000. Deny other RFC 1918, priority 65000"]
+    egress["Subnet run-egress 10.10.0.0/26: Direct VPC egress, tag blog-run, private ranges only"]
+    fw["Egress firewall: allow tcp 3306 to 10.10.1.0/28. Deny other RFC 1918"]
+    psc["Subnet psc-endpoints 10.10.1.0/28: endpoint 10.10.1.2"]
+    pdns["Private DNS zone europe-central2.sql.goog: instance name to 10.10.1.2"]
   end
 
-  subgraph psa["Peered VPC"]
-    sql[("Cloud SQL blog: private IP from 10.10.16.0/24, port 3306, TLS only, no public IP")]
+  subgraph producer["Google-managed"]
+    sql[("Cloud SQL blog: TLS only, no public IP")]
   end
 
-  internet -->|"TCP 443 and 80"| fr4
-  internet --> fr6
-  fr4 --> proxy
-  fr6 --> proxy
-  proxy --> urlmap --> neg --> svc
+  internet -->|"TCP 443 and 80"| fr --> proxy --> armor --> urlmap --> neg --> svc
   svc --> egress
   mig --> egress
-  egress -->|"TCP 3306, TLS"| fw
-  fw -->|"VPC peering"| sql
+  egress -.->|"name lookup"| pdns
+  egress -->|"TCP 3306, TLS"| fw --> psc
+  psc -->|"Private Service Connect"| sql
 ```
 
 | Item | Production | Staging | Notes |
 |---|---|---|---|
-| VPC | `blog-vpc`, custom mode, regional routing | same, in `blog-staging` | No auto subnets, no VMs, no ingress rules needed |
-| Cloud Run egress subnet | `10.10.0.0/26` | `10.20.0.0/26` | Direct VPC egress needs at least /26. Cloud Run reserves /28 blocks, about twice the number of instances, and keeps them for up to 20 minutes after scaling in. |
-| Peering range for Cloud SQL | `10.10.16.0/24` | `10.20.16.0/24` | Private services access, purpose `VPC_PEERING`. A /24 is the usual size **[unverified minimum]**. |
-| Egress | `private-ranges-only` | same | Only RFC 1918 traffic goes through the VPC. The app makes no other outbound calls, so **Cloud NAT is not needed**; Google also warns that it can add 30 seconds or more to cold starts with Direct VPC. |
-| Firewall | allow `tcp:3306` to the peering range, deny other private ranges | same | Rules apply by the tag `blog-run`, and only to egress. Firewall rule logging is not supported for Direct VPC. |
-| Public addresses | one global IPv4 and one IPv6 on the load balancer | none (internal, `gcloud run services proxy`) | Static addresses attached to forwarding rules are free. |
-| DNS | Cloud DNS zone: A and AAAA records to the load balancer, CNAME for the certificate's DNS authorization | none | Optional: the registrar's DNS works too ($0.20 a month per zone). |
+| VPC | `blog-vpc`, custom mode, regional routing | same, in `blog-staging` | No auto subnets, no VMs, no ingress rules |
+| Cloud Run egress subnet | `10.10.0.0/26` | `10.20.0.0/26` | Direct VPC egress needs at least /26. Cloud Run reserves /28 blocks, about twice the number of instances, for up to 20 minutes after scaling in. |
+| PSC endpoint subnet | `10.10.1.0/28`, endpoint `10.10.1.2` | `10.20.1.0/28`, `10.20.1.2` | A forwarding rule to the instance's service attachment, $0.01 an hour. Cloud SQL then sees the endpoint's address, not the client's. |
+| Private DNS | zone `europe-central2.sql.goog.`, an A record for the instance's DNS name | same | Lets `VERIFY_IDENTITY` check the name. Check the zone's name against the PSC page in phase C **[unverified]**. |
+| Egress | `private-ranges-only` | same | Only RFC 1918 traffic goes through the VPC. The app makes no other outbound call except the migration job's token request to the metadata server, which does not go through the VPC, so Cloud NAT is not needed. |
+| Firewall | allow `tcp:3306` to `10.10.1.0/28`, deny other private ranges | same | By the tag `blog-run`, egress only. Rule logging is not supported for Direct VPC. |
+| Public addresses | one global IPv4 and one IPv6 on the load balancer | none (reached with `gcloud run services proxy`) | Static addresses attached to forwarding rules are free. |
+| Public DNS | Cloud DNS zone `blog.crutches.cloud.`: A and AAAA for the apex of the zone, the certificate's DNS authorization CNAME | none | At Hostinger: four NS records `blog` → the zone's name servers. Check that Hostinger's editor accepts NS records for a subdomain **[unverified]**; otherwise put the A, AAAA and CNAME records there directly. |
 
 ## 5. Delivery
 
@@ -178,9 +196,10 @@ sequenceDiagram
   participant PR as Production
   O->>GH: merge a pull request into main
   GH->>GH: ci.yml: verify and -Pit (unchanged)
-  GH->>GH: deploy.yml: build the image, tag it with the commit
+  GH->>GH: deploy.yml: build the image
   GH->>AR: push, record the digest
-  GH->>ST: deploy the digest with no traffic
+  GH->>GH: sign an attestation for the digest (Cloud KMS key)
+  GH->>ST: deploy the digest with no traffic (Binary Authorization checks it)
   GH->>ST: run blog-migrate (wait)
   GH->>ST: move traffic to the new revision, smoke tests
   GH-->>O: production environment waits for approval
@@ -188,134 +207,150 @@ sequenceDiagram
   GH->>PR: deploy the same digest with no traffic
   GH->>PR: run blog-migrate (wait)
   GH->>PR: move traffic to the new revision
-  Note over PR: Rollback: send traffic back to the previous revision
+  Note over PR: Rollback: traffic back to the previous revision. Sessions survive both
 ```
 
-- **Signing in:** Workload Identity Federation trusts only this repository, by its numeric `repository_id` and `repository_owner_id`, not by name. Production also requires `ref == refs/heads/main`. The workflow needs `id-token: write` and no JSON key.
-- **Actions:** `google-github-actions/auth` v3.0.0, `setup-gcloud` v3.0.1 and `deploy-cloudrun` v3.0.1, each pinned by SHA like the existing CI.
-- **Migrations are expand-then-contract.** The revision before a migration must still work on the new schema, so a rollback never needs a down-migration. A column is added in one release and its old use removed in a later one.
+- **Signing in:**
+  - Workload Identity Federation trusts only this repository, by its numeric `repository_id` and `repository_owner_id`; production also requires `ref == refs/heads/main`.
+  - The workflow needs `id-token: write` and no JSON key.
+  - The actions are `google-github-actions/auth` v3.0.0, `setup-gcloud` v3.0.1 and `deploy-cloudrun` v3.0.1, each pinned by SHA like the existing CI.
 - **Images:**
-  - every deploy uses a **digest**, never a tag;
-  - Artifact Registry keeps the last 10 tagged images and deletes untagged ones after 7 days;
-  - Binary Authorization, when enabled, allows only this registry.
+  - Every deploy uses a digest. Binary Authorization accepts only images from `europe-central2-docker.pkg.dev/blog-ops/blog` that carry the attestor `built-by-ci`, signed with a Cloud KMS key that only `blog-deployer` may use.
+  - Artifact Registry keeps the last 10 tagged images and deletes untagged ones after 7 days.
+- **Migrations are expand-then-contract.** The revision before a migration must still work on the new schema, so a rollback never needs a down-migration.
 
-**Service accounts.** Each workload has its own service account; the default compute account is never used.
+**Service accounts.** Each workload has its own account; the default compute account is never used.
 
 | Account | Roles |
 |---|---|
-| `blog-run` | Reads only its two secrets |
-| `blog-migrate` | Reads its own secrets; the database account `blog_admin` |
-| `blog-deployer` (GitHub) | `run.developer` on the service and the job, `artifactregistry.writer` on the repository, `iam.serviceAccountUser` on the two above |
-| `terraform` | Used by the owner only |
+| `blog-run` | `secretmanager.secretAccessor` on its two secrets |
+| `blog-migrate` | `cloudsql.client` and `cloudsql.instanceUser`, and is a database user of type `CLOUD_IAM_SERVICE_ACCOUNT` with DDL rights |
+| `blog-deployer` (GitHub) | `run.developer` on the service and the job, `artifactregistry.writer`, `cloudkms.signerVerifier` on the attestor key, `binaryauthorization.attestorsViewer`, `containeranalysis.notes.attacher`, `iam.serviceAccountUser` on the two accounts above |
+| `tofu` | Runs `tofu plan` and `tofu apply`; used by the owner only |
 
 ## 6. Phases
 
 Each phase ends with a "done when" that is observed, as in `doc/plan.md`.
 
-### Phase A: decisions and accounts (owner)
+### Phase A: accounts (owner)
 
-1. Answer C1, C2, C6, C7 and C13, and register a domain if there is none.
-2. Create the billing account. Set a **budget with alerts** at 50 %, 90 % and 100 % of the monthly ceiling, for example $60, before creating anything else.
-3. Create the three projects and enable the APIs in each:
-   - in all three: Compute, Service Networking, SQL Admin, Run, Secret Manager, Artifact Registry and IAM Credentials;
-   - in `blog-ops` also: Cloud Storage.
+1. Link the Polish billing account. Set a **budget with alerts** at 50 %, 90 % and 100 % of a monthly ceiling, for example $100, before creating anything else.
+2. Create `blog-ops`, `blog-staging` and `blog-prod`. Enable in each the Compute, DNS, Service Networking, SQL Admin, Run, Secret Manager, Artifact Registry, IAM Credentials, Binary Authorization, Container Analysis and Cloud KMS APIs.
+3. At Hostinger, nothing yet: the NS records come in phase D, once the Cloud DNS zone exists.
 
-**Done when:** the budget alert emails reach the owner, and `gcloud projects list` shows the three projects linked to billing.
+**Done when:** the budget alert emails arrive, and `gcloud projects list` shows the three projects linked to billing.
 
 ### Phase B: cloud-ready code (local, no Google Cloud needed)
 
-Make the code ready on a branch, each item a commit with tests. The order is the readiness review's.
+Each item is a commit with tests, in this order.
 
-1. **Proxy awareness.**
-   - Add `src/main/webapp/META-INF/context.xml` with `RemoteIpValve`: `X-Forwarded-Proto` and `X-Forwarded-For`, and `internalProxies` for `169.254.0.0/16`, `35.191.0.0/16` and `130.211.0.0/22`.
-   - Use `Rfc6265CookieProcessor` with `sameSiteCookies="lax"`. The session cookie then gets `Secure` behind HTTPS.
-   - Today `SiteUrl` writes `http://` behind the proxy, which was observed here: `robots.txt` named an `http://` sitemap even with `X-Forwarded-Proto: https`.
-2. **`LocaleFilter`** stores `latest` as a path inside the app instead of `getRequestURL()`, which is absolute and would send users to `http://` (readiness 2.2).
-3. **Migrations.**
-   - Split `create.sql` into numbered scripts:
-     - `src/main/sql/migrations/V001__schema.sql`: the DDL and the `user_role` rows;
-     - `V002__grants.sql`: the privileges of `blog` and `blog_admin`.
-   - Add a `schema_version` table and a hand-written runner (`by.bsuir.blog.migrate.Migrate`, a `main` method).
-   - The runner applies the missing scripts in order, each in a transaction where MySQL allows it, under `GET_LOCK('blog-migrate', …)`, and refuses to run if an applied script has changed (checksum).
-   - `create.sql` becomes: drop, accounts, the migrations, then the development seed, so local work and the tests stay as they are.
-   - `IntegrationDatabase` and `BlogMetadataTest` read the migrations.
-   - **The first admin** in the cloud is a documented step: sign up, then promote the account with one `UPDATE` run through the migration job's account.
-4. **Health checks.** `HealthServlet`:
-   - `/health/live` returns 200 without touching the database;
-   - `/health/ready` borrows and returns one connection: 200, or 503 if the database cannot be reached;
-   - both are excluded from the access log and need no session;
-   - registered in `web.xml`, with a test.
-5. **Security headers.** A `SecurityHeadersFilter` adds:
-   - HSTS, only when `request.isSecure()`;
+1. **Session store** (C8; part 1, started on 2026-12-14).
+   - A table `http_session` holds the SHA-256 of a random 32-byte cookie token (never the token itself), the session's attributes in a hand-written, typed encoding (no Java deserialization of database content), and the creation, last-access and expiry times (30 minutes idle, as now).
+   - A filter wraps each request. Its `getSession` returns a session backed by the table and reads it only when the request carries the cookie, so anonymous readers still cost nothing and get no cookie.
+   - It writes a changed session before a redirect can reach the browser. It rotates the id on log-in (`changeSessionId`), deletes the row on log-out, and removes expired rows without a background thread.
+   - Every Tomcat instance then sees the same sessions.
+2. **Proxy awareness.**
+   - Add `src/main/webapp/META-INF/context.xml` with `RemoteIpValve` (`X-Forwarded-Proto`, `X-Forwarded-For`, `internalProxies` for `169.254.0.0/16`, `35.191.0.0/16` and `130.211.0.0/22`).
+   - The session store's cookie is `Secure` whenever the request is secure, `HttpOnly` and `SameSite=Lax`.
+   - Without the valve, `SiteUrl` writes `http://`, which was observed here: `robots.txt` named an `http://` sitemap even with `X-Forwarded-Proto: https`.
+3. **`LocaleFilter`** stores `latest` as a path inside the app instead of `getRequestURL()`, which is absolute and would send users to `http://`.
+4. **Migrations.**
+   - Split `create.sql` into `src/main/sql/migrations/V001__schema.sql` (the DDL, with `http_session`, and the `user_role` rows) and `V002__grants.sql` (the privileges of `blog`).
+   - Add a `schema_version` table and a hand-written runner, `by.bsuir.blog.migrate.Migrate`. It applies the missing scripts in order under `GET_LOCK('blog-migrate', …)` and refuses to run if an applied script has changed (checksum).
+   - The runner signs in either with a password, locally and in the tests, or with an **IAM token** fetched from the metadata server (`computeMetadata/v1/instance/service-accounts/default/token`), sent as the password over TLS. Whether Connector/J needs a property for the cleartext plugin is to be checked here **[unverified]**.
+   - `create.sql` becomes: drop, account, the migrations, then the development seed, so local work and the tests stay as they are.
+   - The first admin in the cloud is a documented step: sign up, then promote with one `UPDATE` run by the migration job.
+5. **Health checks.** `HealthServlet`:
+   - `/health/live` answers 200 without the database;
+   - `/health/ready` borrows and returns one connection, answering 200 or 503;
+   - neither needs a session.
+6. **Security headers.** A `SecurityHeadersFilter` sends:
+   - HSTS, only when the request is secure;
    - `X-Content-Type-Options: nosniff`;
    - `Referrer-Policy: strict-origin-when-cross-origin`;
-   - a Content Security Policy: `default-src 'self'`, `img-src 'self' https: data:`, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, `form-action 'self'`. The views have no inline script or style, which `ViewStructureTest` enforces.
-   - The browser checks confirm nothing is blocked.
-6. **Logs.**
-   - `log4j2.xml` picks a JSON console appender under `<EnvironmentArbiter propertyName="K_SERVICE">` and keeps the file appender otherwise. It also drops the unused `%X{…}` and `%l`.
-   - Pattern sketch, to verify in this phase: `{"severity":"%level{WARN=WARNING, TRACE=DEBUG, FATAL=CRITICAL}","time":"%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z'}{UTC}","logger":"%enc{%c}{JSON}","thread":"%enc{%t}{JSON}","message":"%enc{%m%n%ex}{JSON}"}%n`, with `alwaysWriteExceptions="false"`.
-   - A test parses a few lines as JSON.
-7. **Database URL.** `ConnectionPoolFactory` refuses to start (a clear error) when `BLOG_DB_URL` lacks `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true` or `characterEncoding=UTF-8`. An override must not silently lose them (readiness 3.2).
-8. **Category cache.** `CategoryServiceImpl`'s cache gets a TTL, for example 60 seconds, from the injected `Clock`, so a change made on one instance reaches the other one (readiness 1.2).
-9. **Container image.**
-   - Add a `Dockerfile` and a `.dockerignore` (appendix A), and a `compose.yaml` service `app` that runs the image against `db`.
-   - `ci.yml` gets a job that builds the image, without pushing.
-10. **Docs.**
-    - CLAUDE.md and the README: the image, the environment variables, the migrations rule (a schema change is a new `Vnnn` script, never an edit of an applied one), the health checks and headers, and the pool × instances rule.
-    - `doc/arch.md`, `doc/stack.md` and `doc/review.md` are updated accordingly.
+   - `Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`. The views have no inline script or style (`ViewStructureTest`).
+7. **Static caching for the CDN** (C15). Tomcat's `ExpiresFilter` in `web.xml` sends `Cache-Control: public, max-age=86400` for `/css/*`, `/js/*` and `/fonts/*`, and nothing for pages. A test checks both.
+8. **Logs** (C10).
+   - `log4j2.xml` picks a JSON console appender under `<EnvironmentArbiter propertyName="K_SERVICE">` and keeps the file appender otherwise.
+   - Pattern sketch, to verify here: `{"severity":"%level{WARN=WARNING, TRACE=DEBUG, FATAL=CRITICAL}","time":"%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z'}{UTC}","logger":"%enc{%c}{JSON}","thread":"%enc{%t}{JSON}","message":"%enc{%m%n%ex}{JSON}"}%n`, with `alwaysWriteExceptions="false"`.
+   - A test parses lines as JSON.
+9. **Database URL.** `ConnectionPoolFactory` refuses to start with a clear error when `BLOG_DB_URL` lacks `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true` or `characterEncoding=UTF-8`.
+10. **Category cache.** `CategoryServiceImpl`'s cache gets a TTL of 60 seconds from the injected `Clock`, so a change on one instance reaches the other.
+11. **Container image.**
+    - Add a `Dockerfile` and a `.dockerignore` (appendix A), and a `compose.yaml` service `app` that runs the image against `db`, with two instances behind a local proxy to show that sessions are shared.
+    - `ci.yml` gets a job that builds the image without pushing it.
+12. **Docs.**
+    - CLAUDE.md and the README describe the image, the environment variables, the session store, the migrations rule (a schema change is a new `Vnnn` script, never an edit of an applied one), the health checks, the headers, and the pool × instances rule.
+    - `doc/arch.md`, `doc/stack.md` and `doc/review.md` follow.
 
 **Done when:**
-- both test suites pass;
-- `docker compose up` runs the image against MySQL, and `curl -H 'X-Forwarded-Proto: https'` shows `https://` in the canonical link, the RSS feed, `robots.txt` and the sitemap, with a `Secure` session cookie and the new headers;
-- the browser checks pass against the container;
+- both test suites and the browser checks pass;
+- a session made on one Tomcat is used on another: log in on one, then post a comment through the other, with the same cookie and CSRF token;
+- `curl -H 'X-Forwarded-Proto: https'` shows `https://` addresses everywhere, a `Secure` cookie and the new headers;
 - the migration runner brings an empty database to the current schema, and a second run changes nothing.
 
 ### Phase C: foundation and staging
 
-1. **`blog-ops`:**
-   - a GCS bucket for Terraform state, with versioning and uniform access;
-   - an Artifact Registry Docker repository in the region, with cleanup rules;
-   - a Workload Identity pool and provider for GitHub, with the attribute condition from section 5.
-2. **`blog-staging`, with Terraform:**
-   - the VPC, the subnet, the peering range and the firewall rules (appendix B);
-   - Cloud SQL (`db-f1-micro`, zonal; backups on, maintenance week 1 so staging gets updates first);
-   - the database `blog` (`utf8mb4_unicode_ci`) and the users `blog` and `blog_admin`, with passwords generated into Secret Manager;
+1. **`blog-ops`**, the only part created by hand (`gcloud`, in the runbook), because the state needs a place to live first:
+   - the state bucket and the Cloud KMS key that encrypts the state;
+   - Artifact Registry with cleanup rules;
+   - Workload Identity for GitHub;
+   - a Cloud KMS key ring and an asymmetric signing key for the attestor `built-by-ci`.
+2. **`blog-staging`, with OpenTofu:**
+   - the VPC, the subnets, the PSC endpoint, the private DNS zone and the firewall (appendix B);
+   - Cloud SQL (`db-f1-micro`, zonal, maintenance week 1 so staging gets updates first);
+   - the database `blog` (`utf8mb4_unicode_ci`);
+   - the users: `blog`, with a generated password in Secret Manager, and the IAM user for `blog-migrate`;
    - the server CA as a PKCS#12 trust store in Secret Manager;
-   - the service accounts and their roles;
+   - the service accounts;
+   - the Binary Authorization policy, which requires the attestation;
    - the Cloud Run service (min 0, max 2, ingress `all` without public access) and the job `blog-migrate`.
-3. **`deploy.yml`:** the staging half of section 5, with smoke tests (`/health/ready`, `/`, `/robots.txt`, `/sitemap.xml`, `/feed.xml`) through `gcloud run services proxy`.
-4. Run the browser checks against staging through the proxy. Check `max_connections`, and the memory of `db-f1-micro` under the migration and the checks; move to `db-g1-small` ($30.66 a month) if MySQL runs short of 0.6 GB.
+3. **Bootstrap, once:** the built-in `root` user, with a password OpenTofu puts in Secret Manager, grants the IAM user its DDL rights and `blog` its four rights. Then `root`'s password secret is disabled.
+4. **`deploy.yml`:** the staging half of section 5, with smoke tests (`/health/ready`, `/`, `/robots.txt`, `/sitemap.xml`, `/feed.xml`) through `gcloud run services proxy`.
+5. **Checks:**
+   - the browser checks against staging;
+   - `max_connections`;
+   - `db-f1-micro`'s memory under the migration and the checks; move to `db-g1-small` ($30.66 a month) if MySQL runs short of 0.6 GB.
 
 **Done when:**
 - a merge to `main` deploys staging without a hand on it;
-- the migration job runs once, and a second run applies nothing;
-- the browser checks pass;
-- a restore drill works: restoring the instance to a point in time 10 minutes earlier into a new instance shows the data of then;
+- an image built on a laptop is refused by Binary Authorization;
+- the migration job signs in with its token, and a second run applies nothing;
+- a member stays logged in across a deploy;
+- a restore to a point in time 10 minutes earlier, into a new instance, shows the data of then;
 - no service account key exists in any project.
 
 ### Phase D: production
 
-1. **`blog-prod`, with the same Terraform** (Cloud SQL maintenance week 5, deletion protection on, min 1 instance), plus:
-   - the global external load balancer: serverless NEG, URL map, target HTTPS proxy, Certificate Manager certificate with DNS authorization, IPv4 and IPv6 forwarding rules, and an HTTP → HTTPS redirect;
-   - Cloud DNS records;
-   - Cloud Run ingress `internal-and-cloud-load-balancing` and no default URL.
-2. **The production job of `deploy.yml`:** a GitHub Environment `production` with the owner as required reviewer.
-3. **First deploy:**
-   - empty schema through the migration job;
-   - the owner signs up and is promoted to admin (phase B, item 3);
+1. **`blog-prod` with the same OpenTofu configuration** (maintenance week 5, deletion protection on, min 1 instance), plus:
+   - **the load balancer:** serverless NEG, backend service with Cloud CDN (`USE_ORIGIN_HEADERS`), URL map, target HTTPS proxy, a Certificate Manager certificate for `blog.crutches.cloud` with DNS authorization, IPv4 and IPv6 forwarding rules, and an HTTP → HTTPS redirect;
+   - **Cloud Armor**, on the backend service:
+     - preconfigured `sqli` and `xss` rules in preview mode for a week, then enforced;
+     - `rate_based_ban` for `POST` to `/controller` (log-in, sign-up, comments): for example 20 per minute per IP, banned for 10 minutes;
+     - a `throttle` of 300 requests per minute per IP on everything else;
+   - **the Cloud DNS zone `blog.crutches.cloud`** with A, AAAA and the certificate's CNAME;
+   - Cloud Run ingress `internal-and-cloud-load-balancing`, no default URL.
+2. **At Hostinger:** the four NS records for `blog`. Then wait until `dig NS blog.crutches.cloud` shows Google's servers and the certificate is `ACTIVE`.
+3. **The production job of `deploy.yml`:** a GitHub Environment `production` with the owner as required reviewer.
+4. **First deploy:**
+   - an empty schema through the migration job;
+   - the owner signs up and is promoted to admin;
    - the categories are created in the admin area.
-4. **Monitoring:**
-   - an uptime check on `/health/ready` from three regions, with an alert by email;
-   - alerts on 5xx above 1 % for 5 minutes, Cloud SQL CPU or memory above 90 %, and the disk above 80 %;
+5. **Monitoring:**
+   - an uptime check on `https://blog.crutches.cloud/health/ready` from three regions;
+   - alerts on 5xx above 1 % for 5 minutes, Cloud SQL CPU or memory above 90 % and disk above 80 %, and Cloud Armor bans above a threshold;
    - Error Reporting notifications;
-   - log-based metric for `ERROR` lines.
+   - a log-based metric for `ERROR` lines.
 
 **Done when:**
-- `https://<domain>/` serves the blog over IPv4 and IPv6 with a valid certificate, and `http://` redirects;
+- `https://blog.crutches.cloud/` serves the blog over IPv4 and IPv6 with a valid certificate, and `http://` redirects;
 - the `run.app` address no longer answers;
-- canonical, RSS, sitemap and share links are `https://<domain>/…`;
-- a deploy and a rollback (traffic back to the previous revision) each take under a minute with no failed requests;
-- the uptime check is green and a test alert arrives.
+- canonical, RSS, sitemap and share links are `https://blog.crutches.cloud/…`;
+- `/css/main.css` comes from the CDN on the second request (a `cache_hit` in the load balancer's log, and an `Age` header) while pages never do;
+- 30 quick failed log-ins from one address get a 403 from Cloud Armor;
+- a deploy and a rollback each take under a minute with no failed requests, and members stay logged in;
+- the uptime check is green and a test alert arrives;
+- the other records of `crutches.cloud` at Hostinger are unchanged.
 
 ### Phase E: operating
 
@@ -323,70 +358,61 @@ Make the code ready on a branch, each item a commit with tests. The order is the
   - deploy and roll back;
   - run a migration by hand;
   - restore a backup and to a point in time;
-  - rotate the database password: a new secret version, a new revision, then the old version destroyed;
+  - rotate the app's database password: a new secret version, a new revision, then the old version destroyed;
+  - rotate the attestor key;
   - promote an admin;
-  - read logs;
-  - change limits.
-- **Cost review after the first full month** against section 7. Staging's Cloud SQL can be stopped when it is not in use (`activation-policy NEVER`).
-- **Updates:**
-  - the Tomcat image digest, Terraform and the provider, and the actions' SHAs, monthly;
-  - releases at least two weeks old, as the CI rule already says.
-
-### Phase F: optional lessons, each on its own
-
-- **Cloud Armor:** WAF rules (SQL injection, XSS) in preview mode first, a rate-based ban on `POST /controller` for log-in and sign-up, and an optional per-IP throttle. About $10 a month. The app has no log-in throttling of its own (readiness).
-- **Cloud CDN for `/css`, `/js` and `/fonts`:** Tomcat's built-in `ExpiresFilter` adds `Cache-Control` (a day, or a year with versioned file names). HTML is never cached, because pages vary by `?lang` and the logged-in user.
-- **A hand-written session store** in MySQL (decision C7). A table `http_session` and a Tomcat `Manager`, or a filter that keeps the few attributes the app uses (`account`, `csrf`, `lang`, `notice`, `latest`, `target`). Members then stay logged in across deploys and instances, and session affinity can be turned off.
-- **Binary Authorization:** allow only images from the registry, then attestations signed in CI.
-- **IAM database authentication** for the migration job: a `ConnectionFactory` that fetches a token from the metadata server. A nice exercise for the hand-written pool.
-- **A highly available Cloud SQL instance** (+$11 on `db-f1-micro`; the SLA needs a dedicated core, about +$50 more), or Private Service Connect instead of private services access (+$7.30).
+  - read logs and Cloud Armor decisions;
+  - change limits;
+  - clear all sessions: `DELETE FROM http_session`.
+- **Cost review** after the first full month, against section 7. Staging's Cloud SQL can be stopped when it is not in use (`activation-policy NEVER`).
+- **Updates:** the Tomcat image digest, OpenTofu and the provider, and the actions' SHAs, monthly, each a release at least two weeks old.
 
 ## 7. Costs
 
-These are Warsaw prices read on 2026-12-14, in USD per month, at about 3,000 page views a day.
+Warsaw prices read on 2026-12-14, in USD per month, at about 3,000 page views a day.
 
-| Setup | Per month |
-|---|---|
-| Minimal: Cloud Run min 0, `db-f1-micro`, `run.app` address, no load balancer | ≈ 13 |
-| **Recommended production**: + load balancer, min 1 instance | **≈ 45–50** (≈ 32 with min 0) |
-| + Cloud Armor | + ≈ 10 |
-| + highly available database (`db-f1-micro`) | + ≈ 11 |
-| Dedicated-core database (has an SLA) | + ≈ 50 |
-| Staging: min 0, `db-f1-micro`, no load balancer | ≈ 12, or ≈ 3 while its database is stopped |
-| The same production setup in Belgium | ≈ 40 |
+| Item | Production | Staging |
+|---|---|---|
+| Cloud Run (production min 1; staging min 0, within the free tier) | ≈ 13–18 | ≈ 0–1 |
+| Cloud SQL `db-f1-micro` + 10 GB SSD + backups | ≈ 11.3 | ≈ 11.3 (≈ 2.1 while stopped) |
+| PSC endpoint | 7.30 | 7.30 |
+| Load balancer forwarding rules + data | ≈ 18.4 | — |
+| Cloud Armor Standard: policy, about 4 rules, requests | ≈ 9.3 | — |
+| Cloud CDN, egress about 10 GiB | ≈ 1.2 | — |
+| Cloud DNS zones: public, and private for PSC | ≈ 0.45 | ≈ 0.2 |
+| Cloud KMS: signing key and state key (in `blog-ops`) | ≈ 0.2 | |
+| Artifact Registry, Secret Manager, Logging, Binary Authorization, Certificate Manager | ≈ 0 (free tiers) | ≈ 0 |
+| **Total** | **≈ 61–66** | **≈ 19**, or **≈ 10** with its database stopped |
 
-**The main items** of the recommended setup:
-- the load balancer's forwarding rules, $18.25;
-- one always-on Cloud Run instance, ≈ $13–18;
-- Cloud SQL, $9.20, plus $2.04 of storage.
-
-**Free tiers that apply:** the Cloud Run free tier, 0.5 GiB of Artifact Registry, Secret Manager's first 6 versions and 10,000 accesses, Logging's first 50 GiB, uptime checks, and Certificate Manager's first 100 certificates. New accounts also get $300 of credit.
-
-**What has no free tier:** Cloud SQL, the load balancer and Cloud DNS.
+So the whole setup costs **about $70–85 a month**. New accounts get $300 of credit. The budget in phase A should be about $100.
 
 ## 8. Risks and open points
 
-- **Billing from Belarus (C1)** is the first thing to settle; nothing else matters until it is.
-- **`db-f1-micro` has 0.6 GB of memory** for MySQL 8.4 and no SLA. Phase C measures it, and `db-g1-small` is the step up.
-- **Session affinity is best effort.** Members may have to log in again after a deploy, and a form sent just then fails its CSRF check and is lost. This is acceptable for a few writers. Phase F's session store removes it.
-- **Schema changes become a discipline.** `create.sql` is no longer edited in place for anything that has reached production. The expand-and-contract rule must be followed, because a rollback runs old code on the new schema.
+- **`db-f1-micro` has 0.6 GB** for MySQL 8.4 and no SLA. Phase C measures it, and `db-g1-small` is the step up.
+- **The session store adds statements:**
+  - one SELECT on every request that carries the cookie;
+  - a write when the session changes, or when its expiry must move forward.
+  
+  The integration tests count them, like the other per-page rules. Two parallel requests of one member can overwrite each other's change to the same session row; for this app's attributes that can lose at most one notice.
+- **Schema changes become a discipline.** `create.sql` is no longer edited in place for anything that has reached production, and expand-then-contract must be kept, because a rollback runs old code on the new schema.
+- **Cloud Armor's rate limits** must leave room for a writer saving drafts; start in preview mode and read the logs before enforcing.
 - **Facts to recheck when building:**
-  - the Cloud Run free tier against an always-on minimum instance;
-  - the minimum size of the peering range;
-  - `max_connections` per tier;
-  - whether tag URLs work with the default URL disabled.
+  - the private DNS zone's name for PSC;
+  - Connector/J and IAM tokens;
+  - Hostinger and NS records for a subdomain;
+  - the Cloud Run free tier against an always-on instance;
+  - `max_connections` per tier.
 
 ## Appendix A: container image (built and run here)
 
-This was drafted by the local model and corrected:
+The local model drafted this image, and it was corrected:
 - `.mvn` was copied wrongly;
-- it gave a made-up digest;
+- the draft had a made-up digest;
 - it never switched to the non-root user.
 
-It was built from this repository (484 MB) and run without a database:
-- it started in about 2 seconds;
-- it ran as user 10001;
-- it served `robots.txt`, and `/` showed the 500 page while there was no database;
+The corrected image was built from this repository (484 MB) and run without a database:
+- it started in about 2 seconds, as user 10001;
+- it served `robots.txt`, and `/` showed the 500 page;
 - `docker stop` closed the pool and stopped at once.
 
 ```dockerfile
@@ -416,15 +442,15 @@ CMD ["catalina.sh", "run"]
 
 `.dockerignore`: `target/`, `.git/`, `.claude/`, `src/test/browser/node_modules/`.
 
-## Appendix B: network and database in Terraform (validated here)
+## Appendix B: network and database in OpenTofu (validated here)
 
-This was drafted by the local model and corrected:
-- **Firewall rules:** both lacked `direction = "EGRESS"` and the allow rule had no destination, so both would have been created as ingress rules.
-- **Disk settings:** they were in a block the provider does not have.
-- **Database user:** it had the wrong name.
-- **Firewall logging:** it was turned on, which Direct VPC egress does not support.
+The local model drafted this configuration, and it was corrected:
+- both firewall rules lacked `direction = "EGRESS"`, and the allow rule had no destination;
+- the disk settings were in a block the provider does not have;
+- the user had the wrong name;
+- firewall logging was turned on, which Direct VPC does not support.
 
-`terraform validate` passes with Terraform 1.17.2 and google provider 8.12.0, and `terraform fmt` changes nothing. It has not been applied.
+It was then switched from private services access to Private Service Connect. `tofu validate` passes with OpenTofu 1.13.11 and google provider 8.12.0 from the OpenTofu registry (signed, key `0C0AF313E5FD9F80`), and `tofu fmt` changes nothing. It has not been applied.
 
 ```hcl
 resource "google_compute_network" "blog" {
@@ -442,20 +468,50 @@ resource "google_compute_subnetwork" "run_egress" {
   private_ip_google_access = true
 }
 
-# Private services access: Cloud SQL's private IP comes from this range, reached over VPC peering.
-resource "google_compute_global_address" "sql_psa" {
-  name          = "sql-psa-range"
-  purpose       = "VPC_PEERING"
-  address_type  = "INTERNAL"
-  address       = "10.10.16.0"
-  prefix_length = 24
-  network       = google_compute_network.blog.id
+# Private Service Connect: Cloud SQL is reached through an endpoint address inside this VPC.
+resource "google_compute_subnetwork" "psc" {
+  name                     = "psc-endpoints"
+  ip_cidr_range            = "10.10.1.0/28"
+  region                   = var.region
+  network                  = google_compute_network.blog.id
+  private_ip_google_access = true
 }
 
-resource "google_service_networking_connection" "sql_psa" {
-  network                 = google_compute_network.blog.id
-  service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.sql_psa.name]
+resource "google_compute_address" "sql_psc" {
+  name         = "sql-psc"
+  region       = var.region
+  address_type = "INTERNAL"
+  subnetwork   = google_compute_subnetwork.psc.id
+  address      = "10.10.1.2"
+}
+
+resource "google_compute_forwarding_rule" "sql_psc" {
+  name                  = "sql-psc"
+  region                = var.region
+  network               = google_compute_network.blog.id
+  ip_address            = google_compute_address.sql_psc.id
+  load_balancing_scheme = "" # a PSC endpoint, not a load balancer
+  target                = google_sql_database_instance.blog.psc_service_attachment_link
+}
+
+# The instance's DNS name resolves to the endpoint, so the driver can verify the certificate's name.
+resource "google_dns_managed_zone" "sql" {
+  name       = "sql-psc"
+  dns_name   = "${var.region}.sql.goog."
+  visibility = "private"
+  private_visibility_config {
+    networks {
+      network_url = google_compute_network.blog.id
+    }
+  }
+}
+
+resource "google_dns_record_set" "sql" {
+  managed_zone = google_dns_managed_zone.sql.name
+  name         = google_sql_database_instance.blog.dns_name
+  type         = "A"
+  ttl          = 300
+  rrdatas      = [google_compute_address.sql_psc.address]
 }
 
 # Egress rules apply to Direct VPC egress by network tag (ingress rules cannot); no rule logging there.
@@ -465,7 +521,7 @@ resource "google_compute_firewall" "run_to_sql" {
   direction          = "EGRESS"
   priority           = 1000
   target_tags        = ["blog-run"]
-  destination_ranges = ["10.10.16.0/24"]
+  destination_ranges = ["10.10.1.0/28"]
   allow {
     protocol = "tcp"
     ports    = ["3306"]
@@ -489,7 +545,6 @@ resource "google_sql_database_instance" "blog" {
   database_version    = "MYSQL_8_4"
   region              = var.region
   deletion_protection = true
-  depends_on          = [google_service_networking_connection.sql_psa]
 
   settings {
     edition           = "ENTERPRISE" # MySQL 8.4 defaults to Enterprise Plus, which has no db-f1-micro
@@ -500,10 +555,13 @@ resource "google_sql_database_instance" "blog" {
     disk_autoresize   = true
 
     ip_configuration {
-      ipv4_enabled    = false # private IP only
-      private_network = google_compute_network.blog.id
-      ssl_mode        = "ENCRYPTED_ONLY"
-      server_ca_mode  = "GOOGLE_MANAGED_INTERNAL_CA"
+      ipv4_enabled   = false # no public IP
+      ssl_mode       = "ENCRYPTED_ONLY"
+      server_ca_mode = "GOOGLE_MANAGED_INTERNAL_CA"
+      psc_config {
+        psc_enabled               = true
+        allowed_consumer_projects = [var.project]
+      }
     }
 
     backup_configuration {
@@ -535,27 +593,52 @@ resource "google_sql_database" "blog" {
   collation = "utf8mb4_unicode_ci"
 }
 
-# Privileges are granted by the migration job (V002__grants.sql), not here.
+# Privileges are granted by the bootstrap step and V002__grants.sql, not here.
 resource "google_sql_user" "app" {
   name     = "blog"
   host     = "%"
   instance = google_sql_database_instance.blog.name
   password = var.db_app_password
 }
+```
 
-resource "google_sql_user" "admin" {
-  name     = "blog_admin"
-  host     = "%"
-  instance = google_sql_database_instance.blog.name
-  password = var.db_admin_password
+The validated file also has the variables, the provider block and the APIs. Phase C adds the IAM user (`type = "CLOUD_IAM_SERVICE_ACCOUNT"`), the load balancer, Cloud Armor and Binary Authorization, and turns it into modules for `blog-staging` and `blog-prod`. The state settings look like this:
+
+```hcl
+terraform {
+  required_version = ">= 1.13"
+  required_providers {
+    google = { source = "hashicorp/google", version = "8.12.0" }
+  }
+  backend "gcs" {
+    bucket = "blog-ops-tofu-state"
+    prefix = "blog-prod"
+  }
+  encryption {
+    key_provider "gcp_kms" "state" {
+      kms_encryption_key = "projects/blog-ops/locations/europe-central2/keyRings/tofu/cryptoKeys/state"
+      key_length         = 32
+    }
+    method "aes_gcm" "state" {
+      keys = key_provider.gcp_kms.state
+    }
+    state {
+      method   = method.aes_gcm.state
+      enforced = true
+    }
+    plan {
+      method   = method.aes_gcm.state
+      enforced = true
+    }
+  }
 }
 ```
 
-The full file, with the variables, the provider block and the APIs, is the one that was validated. Phase C turns it into modules for `blog-staging` and `blog-prod`.
+The block is still called `terraform`: OpenTofu keeps the name for compatibility. These settings pass `tofu validate` too.
 
 ## Sources
 
-Read on 2026-12-14. The research also read the Maven Central POMs of the Cloud SQL Java connector, version 1.31.2, and the GitHub releases of `google-github-actions/auth`, `deploy-cloudrun` and `setup-gcloud`, Terraform and `terraform-provider-google`.
+Read on 2026-12-14. The research also read the Maven Central POMs of the Cloud SQL Java connector 1.31.2 and the GitHub releases of `google-github-actions/auth`, `deploy-cloudrun` and `setup-gcloud`, OpenTofu (<https://github.com/opentofu/opentofu/releases>) and `terraform-provider-google`, and the OpenTofu registry's list of google provider versions.
 
 - **Cloud Run:** <https://cloud.google.com/run/pricing>, <https://docs.cloud.google.com/run/docs/configuring/billing-settings>, <https://docs.cloud.google.com/run/docs/container-contract>, <https://docs.cloud.google.com/run/docs/configuring/healthchecks>, <https://docs.cloud.google.com/run/docs/tips/java>, <https://docs.cloud.google.com/run/docs/configuring/session-affinity>, <https://docs.cloud.google.com/run/docs/securing/ingress>, <https://docs.cloud.google.com/run/docs/mapping-custom-domains>, <https://docs.cloud.google.com/run/docs/configuring/connecting-vpc>, <https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc>
 - **Cloud SQL:** <https://docs.cloud.google.com/sql/docs/mysql/db-versions>, <https://cloud.google.com/sql/pricing>, <https://docs.cloud.google.com/sql/docs/mysql/editions-intro>, <https://docs.cloud.google.com/sql/docs/mysql/quotas>, <https://docs.cloud.google.com/sql/docs/mysql/connect-run>, <https://docs.cloud.google.com/sql/docs/mysql/connect-overview>, <https://docs.cloud.google.com/sql/docs/mysql/private-ip>, <https://docs.cloud.google.com/sql/docs/mysql/configure-ssl-instance>, <https://docs.cloud.google.com/sql/docs/mysql/iam-authentication>, <https://docs.cloud.google.com/sql/docs/mysql/backup-recovery/backups>, <https://docs.cloud.google.com/sql/docs/mysql/backup-recovery/configure-pitr>, <https://docs.cloud.google.com/sql/docs/mysql/maintenance>, <https://docs.cloud.google.com/sql/docs/mysql/high-availability>; the connector: <https://github.com/GoogleCloudPlatform/cloud-sql-jdbc-socket-factory/blob/main/docs/jdbc.md>
