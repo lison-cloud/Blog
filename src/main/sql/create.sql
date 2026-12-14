@@ -216,6 +216,27 @@ CREATE TABLE writer_request (
     ON UPDATE NO ACTION
 ) ENGINE = InnoDB;
 
+-- HTTP sessions (C8): every Tomcat instance reads and writes the same sessions here, so a member
+-- stays logged in whichever instance answers. The cookie BLOG_SESSION holds a random 32-byte token;
+-- only its SHA-256 is stored, so a copy of this table opens no session. The attributes are written
+-- in the store's own typed text encoding (session.SessionAttributes), never Java serialization. An
+-- idle session expires 30 minutes after its last access; expired rows are deleted, a bounded number
+-- at a time, whenever a new session is created (no background thread). Not content: no foreign key.
+CREATE TABLE http_session (
+    -- the SHA-256 of the cookie's token, in lower-case hexadecimal
+    hs_id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    -- the attributes, e.g. account=7,writer,writer,1a2b...&lang=ru
+    hs_data TEXT NOT NULL,
+    -- one more at every write of the attributes, so that two requests of one session that change it
+    -- at the same time do not lose each other's change
+    hs_version BIGINT UNSIGNED NOT NULL,
+    hs_createdAt DATETIME NOT NULL,
+    hs_accessedAt DATETIME NOT NULL,
+    hs_expiresAt DATETIME NOT NULL,
+    -- the deletion of expired sessions
+    INDEX (hs_expiresAt)
+) ENGINE = InnoDB;
+
 -- user_role table 
 INSERT INTO user_role(ur_role) VALUES ('admin');
 INSERT INTO user_role(ur_role) VALUES ('writer');

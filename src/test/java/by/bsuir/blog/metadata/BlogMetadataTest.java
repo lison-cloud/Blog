@@ -40,6 +40,7 @@ import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.entities.QueuedCommentRow;
+import by.bsuir.blog.entities.SessionRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.entities.WriterRequestEntity;
 import by.bsuir.blog.mapper.Field;
@@ -60,7 +61,8 @@ class BlogMetadataTest {
 
     private static final List<Class<?>> PROJECTION_CLASSES = Arrays.asList(PostRow.class, PostTagRow.class,
             QueuedCommentRow.class, WriterRequest.class,
-            CountRow.class, LikeCountRow.class, Reactions.class, AccountRow.class, TagCount.class, UserSummary.class, AuthorCounts.class);
+            CountRow.class, LikeCountRow.class, Reactions.class, AccountRow.class, TagCount.class, UserSummary.class, AuthorCounts.class,
+            SessionRow.class);
 
     /** Result columns of the projections that are computed in the query, not read from a table */
     private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments", "likes", "liked", "saved");
@@ -153,12 +155,14 @@ class BlogMetadataTest {
     void testTheSchemaWasRead() throws IOException {
         // guards the two tests above against a regular expression that silently matches nothing
         Map<String, Map<String, Boolean>> schema = schema();
-        assertEquals(11, schema.size());
+        assertEquals(12, schema.size());
         assertTrue(schema.get("user").get("u_ui_id"));
         assertEquals(Boolean.FALSE, schema.get("post").get("p_published"));
         assertTrue(schema.get("writer_request").get("wr_reason"));
         assertEquals(Boolean.FALSE, schema.get("post_comment").get("pc_approved"));
         assertEquals(Boolean.FALSE, schema.get("post").get("p_lang"));
+        assertEquals(Boolean.FALSE, schema.get("http_session").get("hs_id"));
+        assertEquals(Boolean.FALSE, schema.get("http_session").get("hs_expiresAt"));
     }
 
 }

@@ -4,8 +4,11 @@
          xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
          https://jakarta.ee/xml/ns/jakartaee/web-app_6_1.xsd" version="6.1">
 
+  <!-- Sessions live in the database (SessionFilter, C8), with their own cookie BLOG_SESSION and the
+       idle timeout CompositionRoot.SESSION_IDLE_TIMEOUT (30 minutes); Tomcat's session manager is
+       not used and nothing creates a JSESSIONID. The settings below only keep a session that
+       Tomcat made by mistake out of URLs (no ;jsessionid rewriting) and away from scripts. -->
   <session-config>
-    <session-timeout>30</session-timeout>
     <cookie-config>
       <http-only>true</http-only>
     </cookie-config>
@@ -115,6 +118,28 @@
     <dispatcher>INCLUDE</dispatcher>
     <dispatcher>ERROR</dispatcher>
     <dispatcher>ASYNC</dispatcher>
+  </filter-mapping>
+
+  <!-- The session from the database instead of Tomcat's memory (C8): read only if the request
+       carries the cookie, written before a redirect or the body can reach the browser. Mapped like
+       localeFilter to the controller and the readable addresses (static files need no session), and
+       to every error page: Tomcat dispatches an error page with its own request, which the filter
+       wraps again with the same session. Forwards and includes keep the wrapper. -->
+  <filter>
+    <filter-name>sessionFilter</filter-name>
+    <filter-class>by.bsuir.blog.filter.SessionFilter</filter-class>
+  </filter>
+
+  <filter-mapping>
+    <filter-name>sessionFilter</filter-name>
+    <url-pattern>/controller</url-pattern>
+    <servlet-name>router</servlet-name>
+  </filter-mapping>
+
+  <filter-mapping>
+    <filter-name>sessionFilter</filter-name>
+    <url-pattern>/*</url-pattern>
+    <dispatcher>ERROR</dispatcher>
   </filter-mapping>
 
   <filter>

@@ -24,7 +24,7 @@ public final class CsrfToken {
     public static final String PARAMETER = "csrf";
 
     /** The session attribute that holds the token */
-    static final String ATTRIBUTE = "csrf";
+    public static final String ATTRIBUTE = "csrf";
 
     private static final int BYTES = 32;
 

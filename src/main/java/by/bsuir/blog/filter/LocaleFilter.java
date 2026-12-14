@@ -45,7 +45,7 @@ public class LocaleFilter implements Filter {
     static final String LANGUAGE = "lang";
 
     /** The session attribute that holds the address of the last page shown by GET */
-    static final String LATEST = "latest";
+    public static final String LATEST = "latest";
 
     /** The parameter of a language link that names the page it is on ({@code ViewSession.currentPage}) */
     static final String TARGET = "target";
