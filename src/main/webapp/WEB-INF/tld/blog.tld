@@ -1,6 +1,8 @@
-<?xml version="1.0" encoding="ISO-8859-1"?>
-<taglib xmlns="http://java.sun.com/xml/ns/javaee" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://java.sun.com/xml/ns/javaee
-        http://java.sun.com/xml/ns/javaee/web-jsptaglibrary_2_1.xsd" version="2.1">
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pages 4.0 (Jakarta EE 11), the level Tomcat 11 implements -->
+<taglib xmlns="https://jakarta.ee/xml/ns/jakartaee" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
+        https://jakarta.ee/xml/ns/jakartaee/web-jsptaglibrary_4_0.xsd" version="4.0">
 
     <tlib-version>1.0</tlib-version>
     <short-name>blog</short-name>
@@ -8,16 +10,391 @@
 
     <function>
         <description>
-            Abbreviates a string using ellipses (...) if the string is too long.
-            The string parameter is the string to shorten, the int parameter is
-            the maximum length the string should be, after which it will be
-            shortened.
+            A post body (Markdown) as HTML: raw HTML is escaped, links and images may only use
+            http, https (and mailto for links) or relative addresses, and single line breaks are
+            kept. Print the result directly, not through c:out. Never print a post body any other
+            way.
         </description>
-        <name>abbreviate</name>
-        <function-class>org.apache.commons.lang3.StringUtils</function-class>
+        <name>markdown</name>
+        <function-class>by.bsuir.blog.view.Markdown</function-class>
         <function-signature>
-            java.lang.String abbreviate(java.lang.String,int)
+            java.lang.String html(java.lang.String)
         </function-signature>
     </function>
-    
+
+    <function>
+        <description>
+            The plain text of a post body (Markdown without its markup), cut to at most the given
+            number of characters with "..." at the end if it was cut. Not escaped: print it through
+            blog:paragraphs or c:out.
+        </description>
+        <name>excerpt</name>
+        <function-class>by.bsuir.blog.view.Markdown</function-class>
+        <function-signature>
+            java.lang.String excerpt(java.lang.String,int)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The plain text of a post or comment as escaped HTML: blank lines separate paragraphs
+            (p elements), and a single line break becomes br. Print the result directly, not
+            through c:out, which would escape it a second time.
+        </description>
+        <name>paragraphs</name>
+        <function-class>by.bsuir.blog.view.TextFormat</function-class>
+        <function-signature>
+            java.lang.String paragraphs(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The CSRF token of the request's session; the session is created if there is none, and
+            the token if the session has none yet. Every POST form carries it in a hidden field
+            (fragment/csrfField.jspf), so only a page with a POST form opens a session for it.
+        </description>
+        <name>csrfToken</name>
+        <function-class>by.bsuir.blog.security.CsrfToken</function-class>
+        <function-signature>
+            java.lang.String of(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The reader's language, en or ru, from the request's session without creating one (en
+            without a session). base.jspf sets pageLang from it.
+        </description>
+        <name>language</name>
+        <function-class>by.bsuir.blog.view.ViewSession</function-class>
+        <function-signature>
+            java.lang.String language(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The logged-in user (security.SessionUser) of the request's session, or null; never
+            creates a session. base.jspf sets the page variable account from it.
+        </description>
+        <name>account</name>
+        <function-class>by.bsuir.blog.view.ViewSession</function-class>
+        <function-signature>
+            by.bsuir.blog.security.SessionUser account(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The address of the page being shown (context path, path and query) if it was asked
+            for by GET, else null; the language links name it so that LocaleFilter comes back to it.
+        </description>
+        <name>currentPage</name>
+        <function-class>by.bsuir.blog.view.ViewSession</function-class>
+        <function-signature>
+            java.lang.String currentPage(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The address of another page of the list the request shows: the request's parameters
+            without the page number, then page=N (left out for page 1). Print it with c:out.
+        </description>
+        <name>pageUrl</name>
+        <function-class>by.bsuir.blog.view.Pagination</function-class>
+        <function-signature>
+            java.lang.String url(jakarta.servlet.http.HttpServletRequest,int)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The message key for a number in the page's language: the base key followed by .one,
+            .few or .many (view.Plural; Russian has three forms, English two). Both bundles hold
+            all three keys of every base used. Use it as the key of fmt:message, with the number as
+            its parameter.
+        </description>
+        <name>plural</name>
+        <function-class>by.bsuir.blog.view.Plural</function-class>
+        <function-signature>
+            java.lang.String key(java.lang.String,long,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The name of an archive month in the page's language, with a capital letter: "December
+            2021", "Декабрь 2021" (view.MonthName). Not escaped, but it holds only the month's name
+            and digits.
+        </description>
+        <name>monthName</name>
+        <function-class>by.bsuir.blog.view.MonthName</function-class>
+        <function-signature>
+            java.lang.String of(int,int,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A post's description for the meta and Open Graph tags: the plain text of its Markdown
+            on one line, cut to 200 characters with "..." if it was cut (view.PageMeta); empty for
+            a post without text. Not escaped: print it with c:out.
+        </description>
+        <name>metaDescription</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String description(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The absolute address of the page being shown (scheme, host, port, context path, path
+            and query), or null for a page not asked for by GET or an error page. Print with c:out.
+        </description>
+        <name>canonicalUrl</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String canonical(jakarta.servlet.http.HttpServletRequest)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The absolute address of a path inside the application (/post/hello, /controller?...),
+            built from the request (view.SiteUrl). Print with c:out.
+        </description>
+        <name>absoluteUrl</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String absolute(jakarta.servlet.http.HttpServletRequest,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A date as ISO 8601 in UTC to the second (2021-12-29T19:11:00Z), as Open Graph writes
+            them; empty for null.
+        </description>
+        <name>isoTime</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String isoTime(java.util.Date)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The Open Graph locale of the page's language: ru_RU for ru, else en_US.
+        </description>
+        <name>ogLocale</name>
+        <function-class>by.bsuir.blog.view.PageMeta</function-class>
+        <function-signature>
+            java.lang.String ogLocale(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The lang attribute of a post's title or text (view.PostLanguage): ' lang="ru"' when the
+            post's language (en or ru) is not the page's, else the empty string. Print it directly
+            inside the start tag: class="post-title"${blog:langAttribute(post.language, pageLang)}.
+        </description>
+        <name>langAttribute</name>
+        <function-class>by.bsuir.blog.view.PostLanguage</function-class>
+        <function-signature>
+            java.lang.String langAttribute(java.lang.String,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The address of the list being shown with the language filter set to en or ru, or
+            cleared for anything else (view.PostLanguage): its other parameters kept, its page
+            number left out. Print it with c:out.
+        </description>
+        <name>languageFilterUrl</name>
+        <function-class>by.bsuir.blog.view.PostLanguage</function-class>
+        <function-signature>
+            java.lang.String filterUrl(jakarta.servlet.http.HttpServletRequest,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The share links of a page (view.ShareLinks): a list of links, each with the message key
+            of the service's name (nameKey) and its address (url, print it with c:out), for the
+            page's absolute address and title.
+        </description>
+        <name>shareLinks</name>
+        <function-class>by.bsuir.blog.view.ShareLinks</function-class>
+        <function-signature>
+            java.util.List of(java.lang.String,java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The initials of a member's avatar, one or two capitals made from the login
+            (view.Avatar). Print with c:out.
+        </description>
+        <name>avatarInitials</name>
+        <function-class>by.bsuir.blog.view.Avatar</function-class>
+        <function-signature>
+            java.lang.String initials(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The number (0 to 7) of the colour of a member's avatar, from the login: the class
+            avatar-N of main.css.
+        </description>
+        <name>avatarColour</name>
+        <function-class>by.bsuir.blog.view.Avatar</function-class>
+        <function-signature>
+            int colour(java.lang.String)
+        </function-signature>
+    </function>
+
+    <!-- The addresses of the reading pages (routing.Routes): each gives the path inside the
+         application, readable (/post/hello, /tag/Big%20Data) or, for a value that cannot be a path
+         segment, the controller's address of the same page. Print it with c:url, which puts the
+         context path in front: <c:url value='${blog:postPath(post.slug)}' />. A view never builds a
+         link to a reading page with action= (ViewStructureTest). -->
+
+    <function>
+        <description>
+            The home page, the feed: /.
+        </description>
+        <name>homePath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String home()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The tag index: /tags.
+        </description>
+        <name>tagIndexPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String tagIndex()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The about page: /about.
+        </description>
+        <name>aboutPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String about()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The search page, which the navbar's form sends q to: /search.
+        </description>
+        <name>searchPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String search()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The RSS feed: /feed.xml.
+        </description>
+        <name>feedPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String feed()
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The post with this slug: /post/{slug}. Its one address, which its canonical link, Open Graph tags and share links give too.
+        </description>
+        <name>postPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String post(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The posts in the category with this slug: /category/{slug}.
+        </description>
+        <name>categoryPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String category(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The posts with the tag with this title: /tag/{title}, its slashes kept as separators.
+        </description>
+        <name>tagPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String tag(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's profile: /author/{login}.
+        </description>
+        <name>authorPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String author(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's posts: /author/{login}/posts.
+        </description>
+        <name>authorPostsPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String authorPosts(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            A member's comments: /author/{login}/comments.
+        </description>
+        <name>authorCommentsPath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String authorComments(java.lang.String)
+        </function-signature>
+    </function>
+
+    <function>
+        <description>
+            The archive of a month (year, month from 1 to 12): /archive/{yyyy}/{mm}.
+        </description>
+        <name>archivePath</name>
+        <function-class>by.bsuir.blog.routing.Routes</function-class>
+        <function-signature>
+            java.lang.String archive(int,int)
+        </function-signature>
+    </function>
+
 </taglib>

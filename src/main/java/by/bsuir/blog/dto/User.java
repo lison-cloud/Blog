@@ -3,13 +3,17 @@ package by.bsuir.blog.dto;
 import java.io.Serializable;
 import java.util.List;
 
+/**
+ * A user as the views see it. It deliberately has no password hash: that stays on
+ * {@code UserEntity}, inside the service, so it cannot reach a request attribute, a session or a
+ * log line.
+ */
 public class User
         implements Serializable {
 
     private long id;
     private String email;
     private String login;
-    private String hashPassword;
     private UserInfo userInfo;
     private String userRole;
 
@@ -43,14 +47,6 @@ public class User
         this.login = login;
     }
 
-    public String getHashPassword() {
-        return hashPassword;
-    }
-
-    public void setHashPassword(String hashPassword) {
-        this.hashPassword = hashPassword;
-    }
-
     public UserInfo getUserInfo() {
         return userInfo;
     }
@@ -77,7 +73,7 @@ public class User
 
     @Override
     public String toString() {
-        return "User [hashPassword=" + hashPassword + ", id=" + id + ", login=" + login + ", posts=" + posts
+        return "User [id=" + id + ", login=" + login + ", posts=" + posts
                 + ", userInfo=" + userInfo + ", userRole=" + userRole + "]";
     }
 

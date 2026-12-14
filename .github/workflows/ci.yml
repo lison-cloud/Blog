@@ -1,0 +1,96 @@
+# Continuous integration: the build and the unit tests on the oldest and the newest supported
+# LTS JDK, and the integration tests against a throwaway MySQL (`-Pit`, which starts the
+# Compose service db-it through the runner's Docker). The same commands run locally; see README.
+#
+# Third-party actions are pinned to the full commit SHA of a release tag (the version is in the
+# comment next to it), so a moved or compromised tag cannot change what runs here.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# The jobs only read the repository; the token can do nothing else
+permissions:
+  contents: read
+
+# A newer push to the same branch (or pull request) cancels the run it supersedes
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Build and unit tests (JDK ${{ matrix.java }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      # One JDK failing should not hide whether the other passes
+      fail-fast: false
+      matrix:
+        # 17 is the documented minimum (--release 17, Tomcat 11); 25 is the newest LTS
+        java: ['17', '25']
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Temurin ${{ matrix.java }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          # Caches Maven's local repository (~/.m2/repository), keyed on the POM
+          cache: maven
+
+      - name: Build and run the unit tests
+        run: ./mvnw -B --no-transfer-progress clean verify
+
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-reports-jdk${{ matrix.java }}
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  integration-tests:
+    name: Integration tests (MySQL 8.4 in Docker, JDK 17)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Temurin 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Show the Docker and Compose versions
+        run: |
+          docker version --format 'Docker Engine {{.Server.Version}}'
+          docker compose version
+
+      # The it profile runs `docker compose up --detach --wait db-it` before the *IT classes
+      # (MySQL 8.4.13 on 127.0.0.1:3307) and `docker compose rm --stop --force --volumes db-it`
+      # after them, also when one fails
+      - name: Build and run the unit and integration tests
+        run: ./mvnw -B --no-transfer-progress clean verify -Pit
+
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-test-reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 14

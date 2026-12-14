@@ -9,6 +9,8 @@ public class UserInfo
     private long id;
     private String name;
     private String surname;
+    /** Plain text, at most 500 characters, line breaks allowed; null for none */
+    private String bio;
     private Timestamp registeredAt;
 
     public long getId() {
@@ -33,6 +35,14 @@ public class UserInfo
 
     public void setSurname(String surname) {
         this.surname = surname;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public void setBio(String bio) {
+        this.bio = bio;
     }
 
     public Timestamp getRegisteredAt() {

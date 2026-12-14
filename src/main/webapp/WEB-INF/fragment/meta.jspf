@@ -1,0 +1,36 @@
+<%-- The page described for search engines and for the previews of a shared link (view.PageMeta),
+     included by head.jspf after the title; siteName and pageTitle are set by then. A page may set,
+     before head.jspf (base.tag takes them as attributes of the same names):
+       metaDescription  its description (default: the blog's, blog.description); a post gives its
+                        excerpt on one line (blog:metaDescription)
+       metaCanonical    its absolute address (default: the address it was asked for, none for a form's
+                        answer or an error page); a post gives its one address (blog:postPath)
+       metaType         "article" for a post (default "website"), with metaPublished, metaModified
+                        and metaSection (its publication and update dates and its category's title)
+       metaLocale       the language of its content, en or ru, for og:locale (default: the page's
+                        language); a post gives its own (S9)
+     Every address is absolute, built from the request, and every value is escaped. --%>
+<fmt:message key="blog.description" var="siteDescription" />
+<c:set var="metaText" value="${empty metaDescription ? siteDescription : metaDescription}" />
+<c:set var="metaUrl" value="${empty metaCanonical ? blog:canonicalUrl(pageContext.request) : metaCanonical}" />
+<meta name="description" content="<c:out value='${metaText}' />">
+<c:if test="${not empty metaUrl}">
+<link rel="canonical" href="<c:out value='${metaUrl}' />">
+<meta property="og:url" content="<c:out value='${metaUrl}' />">
+</c:if>
+<meta property="og:type" content="<c:out value='${metaType == "article" ? "article" : "website"}' />">
+<meta property="og:title" content="<c:out value='${empty pageTitle ? siteName : pageTitle}' />">
+<meta property="og:description" content="<c:out value='${metaText}' />">
+<meta property="og:site_name" content="<c:out value='${siteName}' />">
+<meta property="og:locale" content="<c:out value='${blog:ogLocale(empty metaLocale ? pageLang : metaLocale)}' />">
+<c:if test="${metaType == 'article'}">
+<c:if test="${not empty metaPublished}">
+<meta property="article:published_time" content="<c:out value='${blog:isoTime(metaPublished)}' />">
+</c:if>
+<c:if test="${not empty metaModified}">
+<meta property="article:modified_time" content="<c:out value='${blog:isoTime(metaModified)}' />">
+</c:if>
+<c:if test="${not empty metaSection}">
+<meta property="article:section" content="<c:out value='${metaSection}' />">
+</c:if>
+</c:if>

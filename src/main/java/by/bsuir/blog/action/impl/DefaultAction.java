@@ -1,50 +1,51 @@
 package by.bsuir.blog.action.impl;
 
-import java.util.List;
+import java.util.Optional;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.PostServiceImpl;
+import by.bsuir.blog.view.SidebarContent;
 
+/**
+ * The feed: a page of the published posts, the pinned ones first, then newest first; a page that does
+ * not exist is 404
+ */
 public class DefaultAction
         implements Action {
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (DefaultAction.class) {
-                if (instance == null) {
-                    instance = new DefaultAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostService postService;
+    private final SidebarContent sidebar;
 
-    private DefaultAction() {
-        this.postService = PostServiceImpl.getInstance();
+    public DefaultAction(PostService postService, SidebarContent sidebar) {
+        this.postService = postService;
+        this.sidebar = sidebar;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        List<Post> posts = null;
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+        Optional<Page<Post>> page;
         try {
-            posts = this.postService.getAll();
-        } catch (PostServiceException | ValidationException e) {
-            // TODO Auto-generated catch block
-            e.printStackTrace();
+            page = this.postService.getFeed(Action.languageParameter(request), Action.pageParameter(request));
+        } catch (ValidationException | PostServiceException e) {
+            throw new ActionException("Can't get posts", e);
         }
-        request.setAttribute("posts", posts);
-        return "/WEB-INF/pages/main.jsp";
+        if (!page.isPresent()) {
+            return Action.notFound(response);
+        }
+        PostList.show(request, page.get());
+        // the pinned posts come first here, and their cards say so
+        request.setAttribute(PostList.PINNED_FIRST, Boolean.TRUE);
+        this.sidebar.addTo(request);
+        return ActionResult.forward("/WEB-INF/pages/main.jsp");
     }
 
 }

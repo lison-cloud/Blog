@@ -30,7 +30,7 @@ public class CriteriaDeleteImpl
     private static class DeleteRoot
             extends AbstractRoot {
 
-        private static Comparator<String> c = new StatementPatternComparator() {
+        private static final Comparator<String> c = new StatementPatternComparator() {
             {
                 pattern.put(SQLStatement.DELETE_FROM, 1);
                 pattern.put(SQLStatement.WHERE, 2);
@@ -55,12 +55,15 @@ public class CriteriaDeleteImpl
 
     @Override
     public Statement statement() {
-        Statement st = AbstractCommonQuery.parse(this.deleteRoot);
-        return st;
+        return this.parseValid(this.deleteRoot);
     }
 
     @Override
     public CriteriaDelete where(Predicate expression) {
+        if (expression == null) {
+            this.reject("The WHERE predicate of the DELETE from " + this.deleteRoot.table.name() + " is null");
+            return this;
+        }
         this.deleteRoot.where(expression.predicate(), expression.value());
         return this;
     }

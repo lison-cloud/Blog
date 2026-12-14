@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration status="WARN">
+    <Properties>
+        <!-- Tomcat's logs directory; outside Tomcat (no catalina.base) <temp dir>/blog/logs -->
+        <Property name="basePath">${sys:catalina.base:-${sys:java.io.tmpdir}/blog}/logs</Property>
+    </Properties>
+    <appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n" />
+        </Console>
+        <RollingFile name="BlogFileAppender" fileName="${basePath}/blog.log" filePattern="${basePath}/blog-%d{yyyy-MM-dd}-%i.log">
+            <PatternLayout>
+                <pattern>%d{HH:mm:ss.SSS} [%t] %X{id} %X{username} %-5level %c{36} %l: %msg%n</pattern>
+            </PatternLayout>
+            <Policies>
+                <SizeBasedTriggeringPolicy size="10 MB" />
+            </Policies>
+            <DefaultRolloverStrategy min="1" max="3" />
+        </RollingFile>
+    </appenders>
+    <loggers>
+        <root level="warn">
+            <appender-ref ref="Console" />
+        </root>
+        <logger name="by.bsuir.blog" level="info">
+            <appender-ref ref="BlogFileAppender" />
+        </logger>
+    </loggers>
+</configuration>

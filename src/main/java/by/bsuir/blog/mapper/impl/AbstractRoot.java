@@ -2,8 +2,6 @@ package by.bsuir.blog.mapper.impl;
 
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedList;
-import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -22,14 +20,6 @@ public abstract class AbstractRoot
     protected AbstractRoot(Comparator<String> comp, Table table) {
         this.table = table;
         this.queryMap = new TreeMap<>(comp);
-    }
-
-    protected List<Object> listValues() {
-        List<Object> list = new LinkedList<>();
-        for (Entry e : this.queryMap.values()) {
-            list.addAll(e.objects());
-        }
-        return list;
     }
 
     @Override

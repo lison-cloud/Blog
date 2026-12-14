@@ -1,51 +1,53 @@
 package by.bsuir.blog.action.impl;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.security.SessionUser;
+import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostService;
-import by.bsuir.blog.service.impl.PostServiceImpl;
+import by.bsuir.blog.service.exception.PostServiceException;
+import by.bsuir.blog.service.exception.TitleTakenException;
+import by.bsuir.blog.service.exception.ValidationException;
 
+/**
+ * Saves a new post by the logged-in writer. A failure shows the editor again with what was typed
+ * and a message; success goes to the post, or for a draft to the author's list of posts.
+ */
 public class SendPostAction
         implements Action {
 
-    private static final String POST_TITLE = "postTitle";
-    private static final String POST_BODY = "postBody";
-
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (SendPostAction.class) {
-                if (instance == null) {
-                    instance = new SendPostAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final PostService postService;
+    private final CategoryService categoryService;
 
-    private SendPostAction() {
-        this.postService = PostServiceImpl.getInstance();
+    public SendPostAction(PostService postService, CategoryService categoryService) {
+        this.postService = postService;
+        this.categoryService = categoryService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+        String login = SessionUser.current(request).getLogin();
 
-        String postTitle = (String) request.getParameter(POST_TITLE);
-        String postBody = (String) request.getParameter(POST_BODY);
-
-        if (postTitle == null || postBody == null || postTitle.length() == 0 || postBody.length() == 0) {
-            return "/WEB-INF/pages/login.jsp";
+        Post post = PostEditor.read(request, this.categoryService);
+        post.setUserLogin(login);
+        if (PostEditor.hasBadDate(request)) {
+            return PostEditor.show(request, this.categoryService, post, PostEditor.BAD_DATE);
         }
-
-        System.out.println("postTitle: " + postTitle);
-        System.out.println("postBody: " + postBody);
-
-        return "/WEB-INF/pages/main.jsp";
+        try {
+            this.postService.save(post);
+        } catch (TitleTakenException e) {
+            return PostEditor.show(request, this.categoryService, post, "blog.titletaken");
+        } catch (ValidationException e) {
+            return PostEditor.show(request, this.categoryService, post, "blog.postinvalid");
+        } catch (PostServiceException e) {
+            throw new ActionException(e);
+        }
+        return PostEditor.afterSave(post, login);
     }
 
 }

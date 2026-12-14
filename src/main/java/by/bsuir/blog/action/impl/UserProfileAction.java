@@ -1,57 +1,67 @@
 package by.bsuir.blog.action.impl;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import java.util.Optional;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
+import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.SessionUser;
+import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.UserService;
+import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.UserServiceImpl;
 
+/**
+ * The "Profile" tab of a user page: the card (name, login, avatar, registration date), the bio and
+ * the numbers of the user's posts and comments that the viewer may see. An unknown user is 404.
+ */
 public class UserProfileAction
         implements Action {
-    private static String USER_LOGIN = "userLogin";
 
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (UserProfileAction.class) {
-                if (instance == null) {
-                    instance = new UserProfileAction();
-                }
-            }
-        }
-        return instance;
-    }
+    /** The request attribute with the numbers of the user's posts and comments (a dto.AuthorCounts) */
+    static final String AUTHOR_COUNTS = "authorCounts";
 
     private final UserService userService;
+    private final PostService postService;
 
-    private UserProfileAction() {
-        this.userService = UserServiceImpl.getInstance();
+    public UserProfileAction(UserService userService, PostService postService) {
+        this.userService = userService;
+        this.postService = postService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+        return show(this.userService, this.postService, request, response, request.getParameter(USER_LOGIN),
+                "/WEB-INF/pages/userProfile.jsp");
+    }
 
-        String userLogin = (String) request.getParameter(USER_LOGIN);
-
-        if (userLogin == null || userLogin.length() == 0) {
-            return "/WEB-INF/pages/main.jsp";
-        }
-
-        User user = null;
+    /**
+     * Sets {@code user} and {@link #AUTHOR_COUNTS} for the user with this login, counted as the
+     * request's viewer may see them, and forwards to the view; 404 for an unknown user. The member's
+     * own home page shows the same.
+     */
+    static ActionResult show(UserService userService, PostService postService, HttpServletRequest request,
+            HttpServletResponse response, String login, String view) throws ActionException {
+        Optional<SessionUser> viewer = SessionUser.of(request);
         try {
-            user = this.userService.userByLogin(userLogin);
-        } catch (UserServiceException | ValidationException e) {
-            // TODO Auto-generated catch block
-            e.printStackTrace();
+            Optional<User> user = userService.getByLogin(login);
+            if (!user.isPresent()) {
+                return Action.notFound(response);
+            }
+            request.setAttribute("user", user.get());
+            request.setAttribute(AUTHOR_COUNTS, postService.getAuthorCounts(user.get().getId(),
+                    viewer.map(SessionUser::getId).orElse(0L), viewer.map(SessionUser::isAdmin).orElse(false)));
+        } catch (ValidationException e) {
+            return Action.notFound(response);
+        } catch (UserServiceException | PostServiceException e) {
+            throw new ActionException(e);
         }
-
-        request.setAttribute("user", user);
-        return "/WEB-INF/pages/userProfile.jsp";
+        return ActionResult.forward(view);
     }
 
 }

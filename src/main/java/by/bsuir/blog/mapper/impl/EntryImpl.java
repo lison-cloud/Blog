@@ -1,6 +1,5 @@
 package by.bsuir.blog.mapper.impl;
 
-import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
 
@@ -22,21 +21,9 @@ public class EntryImpl
         this.obj.add(obj);
     }
 
-    public EntryImpl(List<Object> objects) {
-        this.obj = objects;
-    }
-
     public EntryImpl(String exp, List<Object> obj) {
         this.exp = exp;
         this.obj = obj;
-    }
-
-    public void addObject(Object object) {
-        this.obj.add(object);
-    }
-
-    public void addAllObject(Collection<Object> c) {
-        this.obj.add(c);
     }
 
     @Override

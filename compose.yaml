@@ -1,0 +1,54 @@
+# Local MySQL for development: `docker compose up -d db`
+#
+# Verified on 2026-11-16 with Docker Engine 29.10.0 and Docker Compose v5.7.1: the image
+# pulls, the container is healthy after about ten seconds, create.sql runs on first start
+# without errors, and `docker compose down -v` followed by `up` runs it again.
+#
+# - The port matches src/main/resources/db.properties (jdbc:mysql://localhost:3306/blog).
+#   create.sql creates the application's account blog/blog-dev, which db.properties uses;
+#   root/root is for administration. Both are local-development defaults only.
+# - create.sql (src/main/sql, not packaged into the WAR) runs once, when the data volume is
+#   empty. To run it again: `docker compose down -v`, then `docker compose up -d db`.
+# - The healthcheck pings over TCP, which the image's temporary init server does not
+#   listen on, so the container turns healthy only after create.sql has finished.
+# - The seeded development accounts are listed at the top of create.sql.
+#
+# db-it is a second, throwaway server for the integration tests (`./mvnw verify -Pit` starts and
+# removes it). It is in the Compose profile "it", so `docker compose up -d` leaves it out, listens
+# on port 3307 so that it can run next to db, and keeps its data in memory (tmpfs): every start
+# loads create.sql into an empty server.
+services:
+  db:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - ./src/main/sql/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
+      - blog-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  db-it:
+    image: mysql:8.4.13
+    profiles: ["it"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - ./src/main/sql/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  blog-db-data:

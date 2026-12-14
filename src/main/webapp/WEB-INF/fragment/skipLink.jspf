@@ -1,0 +1,3 @@
+<%-- The first thing in every <body>: a link past the header and the navbar to the page's <main
+     id="main">, shown when it has the keyboard focus --%>
+<a class="skip-link" href="#main"><fmt:message key="blog.skiptocontent" /></a>

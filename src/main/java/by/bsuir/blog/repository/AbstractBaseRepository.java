@@ -1,44 +1,41 @@
 package by.bsuir.blog.repository;
 
 import java.io.Serializable;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
 import by.bsuir.blog.mapper.CriteriaBuilder;
 import by.bsuir.blog.mapper.CriteriaSelect;
 import by.bsuir.blog.mapper.EntityManager;
-import by.bsuir.blog.mapper.EntityManagerFactory;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
-import by.bsuir.blog.mapper.exception.ConnectionPoolFactoryException;
 import by.bsuir.blog.mapper.exception.MapperException;
-import by.bsuir.blog.mapper.impl.EntityManagerFactoryImpl;
-import by.bsuir.blog.mapper.util.ConnectionPoolFactory;
-import by.bsuir.blog.metadata.BlogMetadata;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
+import by.bsuir.blog.repository.exception.RowInUseException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
 public abstract class AbstractBaseRepository<T extends Serializable>
         implements BaseRepository<T> {
 
-    private static EntityManagerFactory factory;
+    /** MySQL's ER_DUP_ENTRY: "Duplicate entry ... for key ..." */
+    private static final int MYSQL_DUPLICATE_ENTRY = 1062;
+    /** MySQL's ER_ROW_IS_REFERENCED_2: "Cannot delete or update a parent row: a foreign key constraint fails" */
+    private static final int MYSQL_ROW_IS_REFERENCED = 1451;
 
-    private static Metadata appMetadata = BlogMetadata.newInstance();
-
-    public static void initRepository(String fileName) throws RepositoryException {
-        try {
-            factory = EntityManagerFactoryImpl.newInstance(
-                    ConnectionPoolFactory.init(fileName));
-        } catch (ConnectionPoolFactoryException e) {
-            throw new RepositoryException("Failed to create connection pool", e);
-        }
-    }
-
-    protected EntityManager entityManager = factory.entityManager();
+    protected final EntityManager entityManager;
 
     protected final Table table;
 
-    protected AbstractBaseRepository(Class<T> entityClass) {
-        this.table = appMetadata.entityTable(entityClass);
+    /**
+     * @param entityManager
+     *            the application's entity manager, shared by all repositories
+     * @param metadata
+     *            the application's tables, from which the one for {@code entityClass} is taken
+     */
+    protected AbstractBaseRepository(EntityManager entityManager, Metadata metadata, Class<T> entityClass) {
+        this.entityManager = entityManager;
+        this.table = metadata.entityTable(entityClass);
     }
 
     @Override
@@ -53,12 +50,13 @@ public abstract class AbstractBaseRepository<T extends Serializable>
         }
     }
 
+    /** @throws DuplicateKeyException if a unique column of the row already has its value in another row */
     @Override
     public long add(T t) throws RepositoryException {
         try {
             return this.entityManager.add(table, t);
         } catch (MapperException e) {
-            throw new RepositoryException(e);
+            throw translate(e);
         }
     }
 
@@ -78,22 +76,40 @@ public abstract class AbstractBaseRepository<T extends Serializable>
         return Optional.ofNullable(t);
     }
 
+    /** @throws RowInUseException if other rows refer to the row through a foreign key */
     @Override
     public void removeById(Object id) throws RepositoryException {
         try {
             this.entityManager.remove(this.table, id);
         } catch (MapperException e) {
-            throw new RepositoryException(e);
+            throw translate(e);
         }
     }
 
+    /** @throws DuplicateKeyException if a unique column of the row already has its value in another row */
     @Override
     public void update(T t) throws RepositoryException {
         try {
             this.entityManager.update(this.table, t);
         } catch (MapperException e) {
-            throw new RepositoryException(e);
+            throw translate(e);
         }
+    }
+
+    /**
+     * A {@link DuplicateKeyException} if the statement broke a unique key, a {@link RowInUseException}
+     * if it tried to delete a row that others refer to, else a RepositoryException
+     */
+    protected static RepositoryException translate(MapperException e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException && ((SQLException) cause).getErrorCode() == MYSQL_DUPLICATE_ENTRY) {
+                return new DuplicateKeyException(cause.getMessage(), e);
+            }
+            if (cause instanceof SQLException && ((SQLException) cause).getErrorCode() == MYSQL_ROW_IS_REFERENCED) {
+                return new RowInUseException(cause.getMessage(), e);
+            }
+        }
+        return new RepositoryException(e);
     }
 
 }

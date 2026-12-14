@@ -1,0 +1,16 @@
+<%-- The newer and older links under a list: of posts (postPage, a dto.Page that the post list actions
+     set), or of anything else (listPage, set by the admin's lists, with "previous" and "next" for
+     labels). The links keep the list's other parameters (blog:pageUrl). Nothing when the list fits
+     on one page. --%>
+<c:set var="shownPage" value="${not empty listPage ? listPage : postPage}" />
+<c:if test="${not empty shownPage and shownPage.count > 1}">
+    <nav class="pagination" aria-label="<fmt:message key='blog.pagination' />">
+        <c:if test="${shownPage.newer}">
+            <a href="<c:out value='${blog:pageUrl(pageContext.request, shownPage.number - 1)}' />" class="pagination-link" rel="prev"><c:choose><c:when test="${not empty listPage}"><fmt:message key="blog.previouspage" /></c:when><c:otherwise><fmt:message key="blog.newer" /></c:otherwise></c:choose></a>
+        </c:if>
+        <span class="pagination-info"><fmt:message key="blog.pageof"><fmt:param value="${shownPage.number}" /><fmt:param value="${shownPage.count}" /></fmt:message></span>
+        <c:if test="${shownPage.older}">
+            <a href="<c:out value='${blog:pageUrl(pageContext.request, shownPage.number + 1)}' />" class="pagination-link" rel="next"><c:choose><c:when test="${not empty listPage}"><fmt:message key="blog.nextpage" /></c:when><c:otherwise><fmt:message key="blog.older" /></c:otherwise></c:choose></a>
+        </c:if>
+    </nav>
+</c:if>

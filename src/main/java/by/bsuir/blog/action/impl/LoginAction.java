@@ -1,77 +1,74 @@
 package by.bsuir.blog.action.impl;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
+import java.util.Optional;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
+import by.bsuir.blog.action.exception.ActionException;
+import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
+import by.bsuir.blog.security.AccessControl;
+import by.bsuir.blog.security.AccessRule;
+import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
-import by.bsuir.blog.service.impl.UserServiceImpl;
 
 public class LoginAction
         implements Action {
 
-    private static final String EMAIL_PARAM = "email";
-    private static final String PASSWD_PARAM = "password";
-
-    private static Action instance;
-
-    public static Action getInstance() {
-        if (instance == null) {
-            synchronized (LoginAction.class) {
-                if (instance == null) {
-                    instance = new LoginAction();
-                }
-            }
-        }
-        return instance;
-    }
-
     private final UserService userService;
 
-    private LoginAction() {
-        this.userService = UserServiceImpl.getInstance();
+    public LoginAction(UserService userService) {
+        this.userService = userService;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
-        HttpSession session = request.getSession();
+        if (SessionUser.of(request).isPresent()) {
+            return ActionResult.home();
+        }
 
-        if (session.getAttribute(EMAIL_PARAM) != null) {
-            return "/blog";
+        // GET shows the form, and remembers the page the link asks to come back to; only a POST logs in
+        if (!AccessRule.POST.equals(request.getMethod())) {
+            AccessControl.rememberTarget(request, request.getParameter(TARGET_PARAM));
+            return ActionResult.forward("/WEB-INF/pages/login.jsp");
         }
 
         String email = (String) request.getParameter(EMAIL_PARAM);
         String passwd = (String) request.getParameter(PASSWD_PARAM);
 
-        if (email == null || passwd == null || email.length() == 0 || passwd.length() == 0) {
-            System.out.println("0");
-            return "/WEB-INF/pages/login.jsp";
-        }
-
-        User user = this.authenticate(email, passwd);
-        if (user == null) {
-            request.setAttribute("login_failure", true);
-            return "/WEB-INF/pages/login.jsp";
-        }
-
-        session.setAttribute("login", user.getLogin());
-        return "/blog";
-    }
-
-    private User authenticate(String login, String passwd) {
-        User user = null;
+        Optional<User> user;
         try {
-            user = this.userService.authenticate(login, passwd);
-        } catch (UserServiceException | ValidationException e) {
-            // TODO Auto-generated catch block
-            e.printStackTrace();
+            user = this.userService.authenticate(email, passwd);
+        } catch (ValidationException e) {
+            user = Optional.empty();
+        } catch (UserServiceException e) {
+            throw new ActionException(e);
         }
-        return user;
+
+        // the account as the session keeps it; gone only if the user was deleted a moment ago
+        Optional<Account> account;
+        try {
+            account = user.isPresent() ? this.userService.getAccount(user.get().getId()) : Optional.<Account>empty();
+        } catch (UserServiceException e) {
+            throw new ActionException(e);
+        }
+
+        if (!account.isPresent()) {
+            // the same message for an unknown email, a wrong password and an empty field
+            request.setAttribute("login_failure", true);
+            request.setAttribute("failure_message", "blog.loginfailed");
+            return ActionResult.forward("/WEB-INF/pages/login.jsp");
+        }
+
+        SessionUser.logIn(request, account.get());
+        // the page the user asked for before being sent here, or the post they want to comment on
+        return AccessControl.takeTarget(request.getSession()).map(ActionResult::redirect).orElse(ActionResult.home());
     }
 
 }

@@ -8,20 +8,21 @@ public class UserEntity
     private long id;
     private String email;
     private String login;
-    private String hashPassword;
+    private String passwordHash;
     
-    private long userInfoId;
+    /** {@code u_ui_id}: may be NULL, when the user has no user_info row */
+    private Long userInfoId;
     private long userRoleId;
 
     public UserEntity() {
     }
 
-    public String getHashPassword() {
-        return hashPassword;
+    public String getPasswordHash() {
+        return passwordHash;
     }
 
-    public void setHashPassword(String hashPassword) {
-        this.hashPassword = hashPassword;
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     public long getId() {
@@ -48,11 +49,11 @@ public class UserEntity
         this.login = login;
     }
 
-    public long getUserInfoId() {
+    public Long getUserInfoId() {
         return userInfoId;
     }
 
-    public void setUserInfoId(long userInfoId) {
+    public void setUserInfoId(Long userInfoId) {
         this.userInfoId = userInfoId;
     }
 
@@ -66,7 +67,8 @@ public class UserEntity
 
     @Override
     public String toString() {
-        return "UserEntity [hashPassword=" + hashPassword + ", id=" + id + ", login=" + login + ", userInfoId="
+        // the password hash is left out on purpose
+        return "UserEntity [id=" + id + ", login=" + login + ", userInfoId="
                 + userInfoId + ", userRoleId=" + userRoleId + "]";
     }
 

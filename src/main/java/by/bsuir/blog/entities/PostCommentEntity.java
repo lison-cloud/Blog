@@ -9,10 +9,18 @@ public class PostCommentEntity
     private long id;
     private String text;
     private Timestamp publishedAt;
+    /** When its author last edited it; null if never */
+    private Timestamp updatedAt;
 
-    private String userLogin;
+    /** The author's {@code user.u_id}; the author's login is read with a join ({@link PostCommentRow}) */
+    private long userId;
 
     private long postId;
+    /**
+     * Whether others see it: false while it waits for an admin's approval ({@code pc_approved},
+     * decision 11)
+     */
+    private boolean approved;
 
     public PostCommentEntity() {
     }
@@ -33,6 +41,14 @@ public class PostCommentEntity
         this.text = text;
     }
 
+    public Timestamp getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Timestamp updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
     public Timestamp getPublishedAt() {
         return publishedAt;
     }
@@ -41,12 +57,12 @@ public class PostCommentEntity
         this.publishedAt = publishedAt;
     }
 
-    public String getUserLogin() {
-        return userLogin;
+    public long getUserId() {
+        return userId;
     }
 
-    public void setUserLogin(String userLogin) {
-        this.userLogin = userLogin;
+    public void setUserId(long userId) {
+        this.userId = userId;
     }
 
     public long getPostId() {
@@ -55,6 +71,14 @@ public class PostCommentEntity
 
     public void setPostId(long postId) {
         this.postId = postId;
+    }
+
+    public boolean isApproved() {
+        return approved;
+    }
+
+    public void setApproved(boolean approved) {
+        this.approved = approved;
     }
 
 }
