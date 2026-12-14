@@ -69,6 +69,19 @@ public final class IntegrationDatabase
             }
         }
 
+        return open();
+    }
+
+    /**
+     * A second pool on the same database, without reloading it, as a second Tomcat instance has; its
+     * statements are counted apart. The test closes it too.
+     */
+    public IntegrationDatabase another() throws IOException {
+        return open();
+    }
+
+    /** A new pool on the database as it is */
+    private static IntegrationDatabase open() throws IOException {
         Properties settings = new Properties();
         try (InputStream in = IntegrationDatabase.class.getClassLoader().getResourceAsStream("db.properties")) {
             settings.load(in);
