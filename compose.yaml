@@ -1,22 +1,25 @@
 # Local MySQL for development: `docker compose up -d db`
 #
-# Verified on 2026-11-16 with Docker Engine 29.10.0 and Docker Compose v5.7.1: the image
-# pulls, the container is healthy after about ten seconds, create.sql runs on first start
-# without errors, and `docker compose down -v` followed by `up` runs it again.
+# Verified on 2026-11-16 with Docker Engine 29.10.0 and Docker Compose v5.7.1 (the image pulls, the
+# container is healthy after about ten seconds); the migration setup below on 2026-12-14.
 #
 # - The port matches src/main/resources/db.properties (jdbc:mysql://localhost:3306/blog).
-#   create.sql creates the application's account blog/blog-dev, which db.properties uses;
-#   root/root is for administration. Both are local-development defaults only.
-# - create.sql (src/main/sql, not packaged into the WAR) runs once, when the data volume is
-#   empty. To run it again: `docker compose down -v`, then `docker compose up -d db`.
-# - The healthcheck pings over TCP, which the image's temporary init server does not
-#   listen on, so the container turns healthy only after create.sql has finished.
-# - The seeded development accounts are listed at the top of create.sql.
+#   create.sql creates the application's account blog/blog-dev, which db.properties uses, and the
+#   migration runner's blog-migrate/blog-migrate-dev; root/root is for administration. All are
+#   local-development defaults only.
+# - On first start, when the data volume is empty, src/main/sql/docker-init.sh builds the database:
+#   create.sql, the migrations of src/main/resources/db/migrations in order (recorded in
+#   schema_version, so `./mvnw -q compile exec:exec@migrate` afterwards applies nothing), then
+#   seed-dev.sql. To build it again: `docker compose down -v`, then `docker compose up -d db`.
+# - The healthcheck pings over TCP, which the image's temporary init server does not listen on, so
+#   the container turns healthy only after docker-init.sh has finished.
+# - The seeded development accounts are listed at the top of seed-dev.sql.
 #
 # db-it is a second, throwaway server for the integration tests (`./mvnw verify -Pit` starts and
 # removes it). It is in the Compose profile "it", so `docker compose up -d` leaves it out, listens
-# on port 3307 so that it can run next to db, and keeps its data in memory (tmpfs): every start
-# loads create.sql into an empty server.
+# on port 3307 so that it can run next to db, and keeps its data in memory (tmpfs). It starts empty:
+# IntegrationDatabase.fresh() builds the database before every test with create.sql, the migration
+# runner and seed-dev.sql.
 services:
   db:
     image: mysql:8.4.13
@@ -25,7 +28,9 @@ services:
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
-      - ./src/main/sql/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
+      - ./src/main/sql/docker-init.sh:/docker-entrypoint-initdb.d/10-blog.sh:ro
+      - ./src/main/sql:/blog/sql:ro
+      - ./src/main/resources/db:/blog/db:ro
       - blog-db-data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
@@ -40,8 +45,6 @@ services:
       MYSQL_ROOT_PASSWORD: root
     ports:
       - "127.0.0.1:3307:3306"
-    volumes:
-      - ./src/main/sql/create.sql:/docker-entrypoint-initdb.d/01-create.sql:ro
     tmpfs:
       - /var/lib/mysql
     healthcheck:

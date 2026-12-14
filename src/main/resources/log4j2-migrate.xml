@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The migration runner's log (by.bsuir.blog.migrate.Migrate sets it unless
+     log4j2.configurationFile is given): lines on standard output, which a Cloud Run job sends to
+     Cloud Logging and a terminal shows; times in UTC. -->
+<configuration status="WARN">
+    <appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss.SSS}{UTC}Z %-5level %msg%n" />
+        </Console>
+    </appenders>
+    <loggers>
+        <root level="warn">
+            <appender-ref ref="Console" />
+        </root>
+        <logger name="by.bsuir.blog.migrate" level="info" additivity="false">
+            <appender-ref ref="Console" />
+        </logger>
+    </loggers>
+</configuration>

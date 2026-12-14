@@ -10,7 +10,7 @@ const AXE = require.resolve('axe-core/axe.min.js');
 // The rule sets phase 5 checked: WCAG 2.0, 2.1 and 2.2 A and AA, and axe's best practices
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
-// Development accounts of create.sql (passwords are <login>-dev)
+// Development accounts of seed-dev.sql (passwords are <login>-dev)
 const ACCOUNTS = {
   writer: ['writer@example.com', 'writer-dev'],
   admin: ['noadmin@yandex.com', 'admin-dev'],

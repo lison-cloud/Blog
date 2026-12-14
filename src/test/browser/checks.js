@@ -3,7 +3,7 @@
 // usage: node checks.js [chromium] [firefox] [webkit]      (all three when none is named)
 //
 // Needs the blog running at BLOG_URL (default http://localhost:8080/blog) on the seed data of
-// create.sql; it adds two posts and a comment as `writer` on its first run. For each engine it
+// seed-dev.sql; it adds two posts and a comment as `writer` on its first run. For each engine it
 //  - opens the main pages in English and Russian, logged out, as writer and as admin, at 360x740
 //    and 1280x800, screenshots each, and fails if a page is wider than the window or axe-core
 //    reports a violation;

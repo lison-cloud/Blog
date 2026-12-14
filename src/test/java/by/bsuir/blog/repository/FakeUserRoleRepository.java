@@ -5,7 +5,7 @@ import java.util.Optional;
 import by.bsuir.blog.dto.UserRole;
 import by.bsuir.blog.repository.exception.UserRoleRepositoryException;
 
-/** The {@code user_role} table in memory, holding the three roles that create.sql seeds */
+/** The {@code user_role} table in memory, holding the three roles of V001__schema.sql */
 public final class FakeUserRoleRepository
         extends FakeBaseRepository<UserRole>
         implements UserRoleRepository {

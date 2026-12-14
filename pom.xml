@@ -26,6 +26,14 @@
     <blog.port>8080</blog.port>
     <!-- Manager of the running Tomcat that `cargo:redeploy@manager` deploys to -->
     <tomcat.manager.url>http://localhost:8080/manager/text</tomcat.manager.url>
+    <!-- Database and account of `exec:exec@migrate`: compose.yaml's db and the migration account
+         of src/main/sql/create.sql (local development defaults), e.g. `-Dmigrate.url=...` for
+         another server; migrate.args passes the runner's arguments, such as its promote-admin
+         option (README, "Migrations") -->
+    <migrate.url>jdbc:mysql://127.0.0.1:3306/blog?connectionTimeZone=UTC&amp;forceConnectionTimeZoneToSession=true&amp;characterEncoding=UTF-8</migrate.url>
+    <migrate.username>blog-migrate</migrate.username>
+    <migrate.password>blog-migrate-dev</migrate.password>
+    <migrate.args></migrate.args>
   </properties>
 
   <dependencies>
@@ -193,6 +201,32 @@
 
     <plugins>
       <plugin>
+        <!-- The migration runner on the development database: `./mvnw -q compile exec:exec@migrate`.
+             Bound to no phase. It runs by.bsuir.blog.migrate.Migrate in a JVM of its own with the
+             runtime class path (the WAR's), and its BLOG_MIGRATE_* settings from the migrate.*
+             properties above. -->
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>migrate</id>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <executable>${java.home}/bin/java</executable>
+              <classpathScope>runtime</classpathScope>
+              <commandlineArgs>-classpath %classpath by.bsuir.blog.migrate.Migrate ${migrate.args}</commandlineArgs>
+              <environmentVariables>
+                <BLOG_MIGRATE_URL>${migrate.url}</BLOG_MIGRATE_URL>
+                <BLOG_MIGRATE_USERNAME>${migrate.username}</BLOG_MIGRATE_USERNAME>
+                <BLOG_MIGRATE_PASSWORD>${migrate.password}</BLOG_MIGRATE_PASSWORD>
+              </environmentVariables>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
         <!-- Local run: `./mvnw verify cargo:run` downloads Tomcat ${tomcat.version} from
              Maven Central and serves the WAR at http://localhost:8080/blog/ -->
         <groupId>org.codehaus.cargo</groupId>
@@ -262,9 +296,10 @@
     <profile>
       <!-- Integration tests: `./mvnw verify -Pit` (needs Docker with Compose v2 or later).
            After the unit tests and the WAR, it starts the throwaway MySQL server db-it of
-           compose.yaml (port 3307, create.sql loaded, data in memory), runs the *IT classes
-           against it with Failsafe, and removes the server again, also when a test fails.
-           A plain `./mvnw verify` runs no *IT class (Surefire only runs *Test classes) and
+           compose.yaml (port 3307, empty, data in memory), runs the *IT classes against it with
+           Failsafe (IntegrationDatabase.fresh() builds the database before every test with
+           create.sql, the migration runner and seed-dev.sql), and removes the server again, also
+           when a test fails. A plain `./mvnw verify` runs no *IT class (Surefire only runs *Test classes) and
            needs no database. -->
       <id>it</id>
       <properties>

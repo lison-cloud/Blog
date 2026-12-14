@@ -39,8 +39,10 @@ import by.bsuir.blog.mapper.Table;
  * constructed.
  * <p>
  * Each table is written out below with {@link TableBuilder}, and {@code BlogMetadataTest} checks the
- * persisted ones against {@code create.sql}. Adding a column means adding it to {@code create.sql},
- * to the entity or DTO (a wrapper type if it may be NULL), and here, with {@code column} or
+ * persisted ones against the schema the migration scripts build ({@code db/migrations};
+ * {@code MigratedSchemaIT} against the migrated database). Adding a column means a new migration
+ * script that adds it (never an edit of an applied one), the field in the entity or DTO (a wrapper
+ * type if it may be NULL), and here, with {@code column} or
  * {@code nullable}; adding a table means also registering its class in the constructor (and in the
  * test's list of persisted classes).
  */
