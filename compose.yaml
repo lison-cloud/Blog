@@ -20,6 +20,55 @@
 # on port 3307 so that it can run next to db, and keeps its data in memory (tmpfs). It starts empty:
 # IntegrationDatabase.fresh() builds the database before every test with create.sql, the migration
 # runner and seed-dev.sql.
+#
+# The profile "app" runs the container image (Dockerfile) the way Cloud Run will, against db:
+#   docker compose --profile app up -d --build --wait   # http://127.0.0.1:8081/ (the root context)
+#   docker compose --profile app logs -f proxy app1 app2
+#   docker compose --profile app down                   # add -v to drop the database too
+# - migrate runs the migration runner from the image (the Cloud Run job's command) as blog-migrate,
+#   once, before the instances start; on db, which docker-init.sh built, it applies nothing.
+# - app1 and app2 are two instances of the image (1 CPU and 1 GiB each, like the Cloud Run
+#   service), connecting as blog with BLOG_DB_* from the environment, with K_SERVICE set so the
+#   application logs JSON lines as in Cloud Run, and a read-only root file system. They publish
+#   no port.
+# - proxy (nginx, docker/proxy.conf) is the only way in, on 127.0.0.1:8081: round robin without
+#   stickiness, so every second request of a browser goes to the other instance (sessions and CSRF
+#   tokens live in MySQL). It sets X-Forwarded-For and removes X-Forwarded-Proto (no TLS here;
+#   docker/proxy.conf says why). Its log names the instance of every request. What Cloud Run's
+#   front end sends can be tried from one instance to the other, a trusted (private) peer:
+#     docker compose --profile app exec app1 curl -si -H 'X-Forwarded-Proto: https' \
+#       -H 'Host: blog.example.org' http://app2:8080/robots.txt   # Sitemap: https://blog.example.org/…
+# The image is built once, as blog:local (only migrate has `build`; the instances start after it).
+# `docker compose up -d db` and the it profile are unchanged: these services are only in "app".
+
+# The settings the two instances share
+x-app: &app
+  image: blog:local
+  profiles: ["app"]
+  environment:
+    BLOG_DB_URL: "jdbc:mysql://db:3306/blog?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8&connectTimeout=5000&socketTimeout=10000"
+    BLOG_DB_USERNAME: blog
+    BLOG_DB_PASSWORD: blog-dev
+    BLOG_DB_MAX_CONNECTIONS: "10"
+    K_SERVICE: blog
+  depends_on:
+    db:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+  read_only: true
+  tmpfs:
+    - /usr/local/tomcat/logs
+    - /usr/local/tomcat/temp
+    - /usr/local/tomcat/work
+  cpus: 1
+  mem_limit: 1g
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health/ready"]
+    interval: 2s
+    timeout: 5s
+    retries: 30
+
 services:
   db:
     image: mysql:8.4.13
@@ -52,6 +101,42 @@ services:
       interval: 2s
       timeout: 5s
       retries: 60
+
+  migrate:
+    image: blog:local
+    build: .
+    profiles: ["app"]
+    command:
+      - java
+      - -cp
+      - /usr/local/tomcat/webapps/ROOT/WEB-INF/classes:/usr/local/tomcat/webapps/ROOT/WEB-INF/lib/*
+      - by.bsuir.blog.migrate.Migrate
+    environment:
+      BLOG_MIGRATE_URL: "jdbc:mysql://db:3306/blog?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8"
+      BLOG_MIGRATE_USERNAME: blog-migrate
+      BLOG_MIGRATE_PASSWORD: blog-migrate-dev
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app1: *app
+
+  app2: *app
+
+  proxy:
+    # nginx:1.30.9-alpine, 2026-12-09
+    image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    profiles: ["app"]
+    volumes:
+      - ./docker/proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      app1:
+        condition: service_healthy
+      app2:
+        condition: service_healthy
 
 volumes:
   blog-db-data:
