@@ -1,6 +1,6 @@
 # Blog Web Application
 
-A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. Phases 0–6 of `doc/plan.md` are done, and so is the optional phase 7 as the owner chose it (clean-up, the open findings and the reading extras: comment counts, related posts, a sidebar, a monthly archive, pinned posts and an about page). Phase 8, the remaining features the owner asked for, is done: part 1 added meta and Open Graph tags, share links, reading time, author pages with a bio, an avatar and counts, editing one's own comments and an archive grouped by year; part 2 gave the reading pages readable addresses and added a sitemap and `robots.txt`; part 3 put comments under CC BY 4.0, added a "Copy link" button, held new members' comments for an admin's approval and let members ask to become writers; part 4 gave every post a language (marked on its title and text, and a filter "All · English · Русский" on every list and the RSS feed) and let members like posts and save them to a private "Saved" list. Image upload, email notifications and password reset by email are not built (the owner's decision); the plan describes the state and what is left. `doc/cloud-plan.md` proposes how to run the blog on Google Cloud at `blog.crutches.cloud` (Cloud Run, Cloud SQL over Private Service Connect, a load balancer with Cloud Armor and Cloud CDN, OpenTofu, Binary Authorization and a deploy workflow); its first part is done: sessions live in MySQL (a hand-written store, cookie `BLOG_SESSION`), so several Tomcat instances share them.
+A Java servlet/JSP blog (WAR, Jakarta EE 11) for Tomcat 11, backed by MySQL. Phases 0–6 of `doc/plan.md` are done, and so is the optional phase 7 as the owner chose it (clean-up, the open findings and the reading extras: comment counts, related posts, a sidebar, a monthly archive, pinned posts and an about page). Phase 8, the remaining features the owner asked for, is done: part 1 added meta and Open Graph tags, share links, reading time, author pages with a bio, an avatar and counts, editing one's own comments and an archive grouped by year; part 2 gave the reading pages readable addresses and added a sitemap and `robots.txt`; part 3 put comments under CC BY 4.0, added a "Copy link" button, held new members' comments for an admin's approval and let members ask to become writers; part 4 gave every post a language (marked on its title and text, and a filter "All · English · Русский" on every list and the RSS feed) and let members like posts and save them to a private "Saved" list. Image upload, email notifications and password reset by email are not built (the owner's decision); the plan describes the state and what is left. `doc/cloud-plan.md` proposes how to run the blog on Google Cloud at `blog.crutches.cloud` (Cloud Run, Cloud SQL over Private Service Connect, a load balancer with Cloud Armor and Cloud CDN, OpenTofu, Binary Authorization and a deploy workflow); its first parts are done: sessions live in MySQL (a hand-written store, cookie `BLOG_SESSION`), so several Tomcat instances share them, the application trusts the proxy's forwarded headers, and the schema is built by numbered migration scripts with a hand-written runner that can sign in with a Google Cloud IAM token ("Migrations" below).
 
 ## Build and run
 
@@ -18,13 +18,51 @@ You need a JDK 17 or newer (the code is compiled with `--release 17`, and Tomcat
 The application needs MySQL 8.4 or later. The simplest way to get one is Docker Compose:
 
 ```bash
-docker compose up -d db    # MySQL 8.4.13 on 127.0.0.1:3306, loads create.sql on first start
-docker compose down -v     # remove the container and its data, to load create.sql again
+docker compose up -d db    # MySQL 8.4.13 on 127.0.0.1:3306: on first start the database, the migrations and the seed
+docker compose down -v     # remove the container and its data, to build it again on the next `up`
 ```
 
-This was verified on 2026-11-16 with Docker Engine 29.10.0 and Docker Compose v5.7.1: the image is pulled, the container becomes healthy in about ten seconds, `create.sql` runs on first start without errors, and after `docker compose down -v` the next `up` runs it again. Without Docker, load the schema into your own MySQL 8.4 with `mysql -u root -p < src/main/sql/create.sql`.
+On first start, when its data volume is empty, the container runs `src/main/sql/docker-init.sh`, which builds the development database in three steps: `create.sql` (the empty `blog` database and two accounts), the migration scripts of `src/main/resources/db/migrations` in order (recorded in `schema_version`, so a later run of the migration runner finds nothing to do), and `seed-dev.sql` (four posts, a few comments, 21 tags and six accounts). The Compose setup was verified on 2026-11-16 with Docker Engine 29.10.0 and Docker Compose v5.7.1, and with the migrations on 2026-12-14: the container is healthy within seconds, and after `docker compose down -v` the next `up` builds the database again.
 
-`create.sql` drops and recreates the `blog` database and loads development seed data: four posts, a few comments and six accounts. The schema changes in place (no migrations): since phase 8 part 1 `post` has `p_wordCount`, `user_info` has `ui_bio` and `post_comment` has `pc_updatedAt`, since part 3 `post_comment` has `pc_approved` and there is a `writer_request` table, and since part 4 `post` has `p_lang` and there are `post_like` and `bookmark` tables, so a database made by an older `create.sql` must be made again (`docker compose down -v`). The accounts are listed at the top of the script; every password is the login followed by `-dev` (for example `admin` / `admin-dev`). The script also creates the database account the application uses, `blog` / `blog-dev`, which may only read and change rows in the `blog` schema. All of these are for local development only.
+Without Docker, do the same three steps with your own MySQL 8.4:
+
+```bash
+mysql -u root -p < src/main/sql/create.sql     # drops and recreates the empty blog database; the accounts
+./mvnw -q compile exec:exec@migrate            # the migration runner, as blog-migrate
+mysql -u root -p < src/main/sql/seed-dev.sql   # development data
+```
+
+The seeded accounts are listed at the top of `seed-dev.sql`; every password is the login followed by `-dev` (for example `admin` / `admin-dev`). `create.sql` creates the database account the application uses, `blog` / `blog-dev` (the migration `V002__grants.sql` lets it read and change rows in the `blog` schema, nothing else), and the migration runner's account `blog-migrate` / `blog-migrate-dev` (every right on `blog.*`, with the grant option). All of these are for local development only, and `create.sql` drops the database: never run it against a real one.
+
+### Migrations
+
+The schema is built and changed only by numbered, forward-only SQL scripts in `src/main/resources/db/migrations` (packaged into the WAR as `WEB-INF/classes/db/migrations`): `V001__schema.sql` (every table, index and foreign key, and the three roles) and `V002__grants.sql` (the rights of `blog`). The hand-written runner `by.bsuir.blog.migrate.Migrate` applies the ones a database lacks:
+
+- It takes MySQL's named lock `blog-migrate` (`GET_LOCK`, waiting up to `BLOG_MIGRATE_LOCK_TIMEOUT_SECONDS`, 60 by default), so two runs never overlap; the second one finds the work done.
+- It creates the table `schema_version` if it is missing: per script its number, description, file name, SHA-256 (carriage returns left out), start time in UTC, duration and a success flag.
+- It refuses to run when an applied script has changed (another checksum), when a script with a lower number than an applied one is missing, or when a script failed before. A newer database than the build (after a rollback) is only a warning.
+- It applies each missing script statement by statement (its own splitter, which knows quotes, backticks and comments; no `allowMultiQueries`), recording the script as started first and as successful at the end, and logs every step to standard output. It exits with 0, or 1 when it refused or failed (2 for wrong arguments).
+
+**Changing the schema** is a new script `V003__<what>.sql` (three digits, words joined by `_`), plus the entity or DTO and its definition in `BlogMetadata`; `BlogMetadataTest` checks the mapping against the scripts and `MigratedSchemaIT` against the migrated database. **Never edit a script that has run anywhere but on your machine** (`MigrationChecksumsTest` holds the released checksums and fails on a change). Changes are expand-then-contract: the previous version of the application must still work on the new schema (add a column as `NULL` or with a default, start using it in the next release, drop the old one a release later), because a rollback runs old code on the new schema; there are no down-migrations. Locally, after pulling a new script, run `./mvnw -q compile exec:exec@migrate`, or rebuild the database with `docker compose down -v`.
+
+**A failed script** cannot be rolled back, because MySQL commits each DDL statement at once. The runner stops at the failing statement, leaves the script's row with `sv_success = 0` and refuses every later run with a message naming the script. To recover: find out which of its statements took effect (the log names the failing one), undo them (or finish the script) by hand, delete the row (`DELETE FROM schema_version WHERE sv_version = 3`), fix the script if it has never run elsewhere, and run again.
+
+**Settings** come only from environment variables (nothing in the WAR):
+
+| Variable | Meaning |
+|---|---|
+| `BLOG_MIGRATE_URL` | JDBC URL with the database; must set `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true` and `characterEncoding=UTF-8`, like the application's |
+| `BLOG_MIGRATE_USERNAME` | an account with every right on the schema and the grant option |
+| `BLOG_MIGRATE_AUTH` | `password` (default) or `iam` |
+| `BLOG_MIGRATE_PASSWORD` | its password (not with `iam`) |
+| `BLOG_MIGRATE_LOCK_TIMEOUT_SECONDS` | how long to wait for another run, 0–3600, default 60 |
+| `BLOG_MIGRATE_METADATA_URL` | with `iam`, the token's address (default Google's metadata server; for tests) |
+
+With `BLOG_MIGRATE_AUTH=iam` (Google Cloud, `doc/cloud-plan.md` decision C9) the runner fetches an access token of its service account from the metadata server (`Metadata-Flavor: Google`) and signs in with it as the password. MySQL's IAM sign-in sends that token in clear text (the client plugin `mysql_clear_password`, which Connector/J enables by default and uses only over TLS), so the runner refuses a URL without `sslMode=REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY` (`VERIFY_IDENTITY` in the cloud).
+
+The runner needs only the WAR's classes and libraries, no Tomcat: from an unpacked WAR, `java -cp 'WEB-INF/classes:WEB-INF/lib/*' by.bsuir.blog.migrate.Migrate` (the Cloud Run job's command). `./mvnw -q compile exec:exec@migrate` runs it on the development database with the settings of `create.sql` (`-Dmigrate.url=…`, `-Dmigrate.username=…`, `-Dmigrate.password=…` for another).
+
+**The first admin** of a new database: sign up on the site, then run the runner once with `--promote-admin=<login>`, which gives that member the role admin and does nothing else (`./mvnw -q compile exec:exec@migrate -Dmigrate.args=--promote-admin=alice` locally; in the cloud the migration job with that argument). Their next request sees the role. Later admins are promoted in the admin area.
 
 The connection settings are in `src/main/resources/db.properties`, and they are local development defaults: `jdbc:mysql://localhost:3306/blog` as `blog` / `blog-dev`. Any key can be overridden by an environment variable of the server process named `BLOG_DB_` followed by the key in upper case with underscores between words, which takes precedence over the file:
 

@@ -9,6 +9,7 @@ This document records how things are named in the code today, so that new code c
 - `pages/`, `fragment/`, `tags/` and `tld/` mean `src/main/webapp/WEB-INF/pages/`, `.../fragment/`, `.../tags/template/` and `.../tld/`. `web.xml` is `src/main/webapp/WEB-INF/web.xml`.
 - `css/` and `index.jsp` are under `src/main/webapp/`.
 - `messages_en` and `messages_ru` mean `src/main/resources/Blog-messages_en.properties` and `..._ru.properties`. `db.properties` is in `src/main/resources/`; `create.sql` is in `src/main/sql/` (moved there from `src/main/resources/` in 30f3756, so that it is not packaged into the WAR).
+- **Since phase B part 4 of `doc/cloud-plan.md`** `create.sql` only drops and recreates the empty database and creates the development accounts; the DDL is in the migration scripts `src/main/resources/db/migrations/V001__schema.sql` and `V002__grants.sql`, and the seed data in `src/main/sql/seed-dev.sql`. Citations of `create.sql` lines here refer to the file before that change.
 
 **How the counts were made.** Every count comes from grep (or a read) over all 148 Java files and all web, resource and build files of the code after phase 2; the CSS counts come from a small script that was checked against the main figures first. They were first made on develop and recounted for the update after phase 2. Nothing is a sample unless the text says so. `pom.xml` means the current POM.
 

@@ -13,7 +13,7 @@ Blog is a classic server-rendered Java web application packaged as a WAR (`by.bs
 | Build / packaging | Maven, `war`, context path `/blog` by default (any works since phase 7; Cargo's `blog.context` property), compiled with `--release 17` (phase 6). The Maven wrapper (Maven 3.9.16) since phase 0; local runs with Cargo on Tomcat 11.0.29 (Tomcat 9.0.123 until phase 6); deploying to a running Tomcat through Cargo's remote deployer (`cargo:redeploy@manager`), which replaced `tomcat7-maven-plugin` in phase 6. CI (phase 6): GitHub Actions (`.github/workflows/ci.yml`) builds and runs the unit tests on JDK 17 and 25 and the integration tests on JDK 17, on every push and pull request |
 | Web tier | Two servlets (`Controller`, and since phase 8 part 2 `Router`, which forwards the readable addresses to it), four filters (`EncodingFilter`, Log4j's `Log4jServletFilter`, since phase B part 1 of `doc/cloud-plan.md` `SessionFilter`, and `LocaleFilter`), two listeners (Log4j's and `PersistenceListener`), JSP views with Jakarta Tags 3.0 (JSTL, taglib URIs `jakarta.tags.*`). Since phase 6 the code is on the `jakarta.*` namespace: `web.xml` declares Servlet 6.1 and the code compiles against the provided Jakarta Servlet 6.1.0 and Pages 4.0.0 APIs (Tomcat 11: Servlet 6.1, Pages 4.0, EL 6.0). The WAR was also observed to run on Tomcat 10.1, which logs an unknown-version warning for the 6.1 descriptor, but Tomcat 11 is the target (`doc/stack.md`). Until phase 6 it was `javax.servlet` with Servlet 3.1, which phase 1's `changeSessionId()` needed (`doc/review.md` H1) |
 | Persistence | Custom `mapper` package over plain JDBC, own connection pool (kept and fixed in place in phase 2), thread-bound transactions (phase 3) |
-| Database | MySQL 8.4 with Connector/J 26.10.0 (`com.mysql:mysql-connector-j`, since phase 2); schema and seed data in `src/main/sql/create.sql`, which is not packaged. The application connects as `blog`, which may only read and change rows. Observed working against MySQL 8.4.13 on 2026-11-16, also through Docker Compose |
+| Database | MySQL 8.4 with Connector/J 26.10.0 (`com.mysql:mysql-connector-j`, since phase 2); since phase B part 4 of `doc/cloud-plan.md` the schema is built by numbered migration scripts (`src/main/resources/db/migrations`, packaged) and a hand-written runner (`by.bsuir.blog.migrate`); the development database and seed data are in `src/main/sql` (`create.sql`, `seed-dev.sql`), which is not packaged. The application connects as `blog`, which may only read and change rows. Observed working against MySQL 8.4.13 on 2026-11-16, also through Docker Compose |
 | Passwords | jBCrypt |
 | Logging | Log4j 2 (`log4j-api`, `log4j-core`, and `log4j-jakarta-web`, which starts and stops it with the application), configured by `src/main/resources/log4j2.xml`, writing `${catalina.base}/logs/blog.log`; added on develop at 2.16.0, upgraded to 2.26.1 with `log4j-web` in phase 0, `log4j-jakarta-web` since phase 6 |
 | i18n | `Blog-messages_{en,ru}.properties` via Jakarta Tags `fmt`; UTF-8 files since phase 6 |
@@ -445,6 +445,29 @@ erDiagram
 ```
 
 Columns are prefixed with an abbreviation of their table (`p_`, `u_`, `pc_`, `pt_`, …), and foreign keys embed the target's prefix (`p_u_id` → `user.u_id`). `post_comment` references its author by id (`pc_u_id`, indexed, a foreign key to `user.u_id`) since phase 7 part 2; before, by login (`pc_u_login`, no foreign key; review G3). Since phase 7 part 2 `category` has an English and a Russian title (`c_title_en`, `c_title_ru`, each `UNIQUE`; review G4). `create.sql` (in `src/main/sql`, not packaged into the WAR since phase 2) drops and recreates the `blog` database in `utf8mb4`, creates the application's account `blog` (SELECT, INSERT, UPDATE and DELETE on `blog.*`), and seeds 3 roles, 6 users each with a `user_info` row and a bcrypt password, 3 categories, 4 posts, 3 comments, 21 tags and 8 post–tag links (phase 1; on develop it aborted at the first post, `doc/review.md` F1; phase 3 removed the second "C" tag). Since phase 3 `c_slug` and `t_title` are `UNIQUE`; the collation `utf8mb4_unicode_ci` compares without case, so lookups by login, slug or title ignore case. The foreign keys are `ON DELETE NO ACTION` (except `user` → `user_info`, `ON DELETE CASCADE` from `user_info`), so the services delete dependent rows first.
+
+### Schema migrations (phase B part 4)
+
+The schema has one source: numbered, forward-only SQL scripts in `src/main/resources/db/migrations`, `V001__schema.sql` (the tables above, their indexes and foreign keys, and the roles) and `V002__grants.sql` (the application account's four rights). A change is a new script; an applied script is never edited (`MigrationChecksumsTest` keeps their checksums). The runner, `by.bsuir.blog.migrate.Migrate`, is a command beside the application, not part of it: it uses plain JDBC through `DriverManager` (one connection, auto-commit), not the pool or the mapper, reads its settings from `BLOG_MIGRATE_*` environment variables only, logs to standard output, and needs nothing from Tomcat, so a Cloud Run job runs it from the unpacked WAR before a new revision gets traffic.
+
+```mermaid
+flowchart TD
+  start(["Migrate: settings from the environment"]) --> auth{"BLOG_MIGRATE_AUTH"}
+  auth -->|password| connect["DriverManager.getConnection"]
+  auth -->|iam| token["token from the metadata server (Metadata-Flavor: Google), TLS required"] --> connect
+  connect --> lock{"GET_LOCK('blog-migrate', timeout)"}
+  lock -->|not free in time| fail(["exit 1"])
+  lock -->|held| table["CREATE TABLE IF NOT EXISTS schema_version"]
+  table --> plan{"MigrationPlan: scripts of the build vs. rows"}
+  plan -->|"a row with sv_success 0, a changed checksum, a gap below an applied script"| fail
+  plan -->|pending scripts in order| apply["per script: row (sv_success 0), statements one by one, row marked successful"]
+  apply -->|a statement fails: the row stays| fail
+  apply --> done(["RELEASE_LOCK, exit 0"])
+```
+
+- **Why a lock and a row before the script.** Two job executions (a retry, a deploy of staging and a manual run) must not interleave DDL; `GET_LOCK` belongs to the connection, so the server frees it when the runner dies. MySQL commits each DDL statement at once, so a failed script cannot be rolled back: the row written before it, still unsuccessful, tells the next run that a person must look first.
+- **Splitting.** `SqlStatements` splits at the semicolons outside strings, quoted names and comments, so the driver needs no `allowMultiQueries`; statements go with JDBC escape processing off.
+- **Where each database comes from.** Development: `docker-init.sh` in the Compose `db` (create.sql, the scripts through the `mysql` client, rows in `schema_version` with the same checksums, the seed), so the runner afterwards has nothing to do; by hand, the same three steps with the runner. Integration tests: `IntegrationDatabase.fresh()` runs create.sql, the runner and the seed before every test. Cloud: OpenTofu creates the database and the accounts, a one-time bootstrap grants the IAM account its rights, and the job applies the scripts; the first admin is promoted by the same job with `--promote-admin=<login>`.
 
 ## 6. Cross-cutting concerns
 
