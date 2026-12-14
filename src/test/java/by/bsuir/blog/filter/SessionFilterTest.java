@@ -490,8 +490,8 @@ class SessionFilterTest {
             }
         }
 
-        // the security headers come before it and touch no session (WebXmlTest)
-        assertEquals(List.of("encodingFilter", "securityHeadersFilter", "log4jServletFilter",
+        // the security headers and the static cache come before it and touch no session (WebXmlTest)
+        assertEquals(List.of("encodingFilter", "securityHeadersFilter", "staticCacheFilter", "log4jServletFilter",
                 "sessionFilter", "sessionFilter", "localeFilter"), order);
         // the requests LocaleFilter sees (the controller's and the router's), then every error page
         assertEquals(List.of("<url-pattern>/controller</url-pattern><servlet-name>router</servlet-name>",

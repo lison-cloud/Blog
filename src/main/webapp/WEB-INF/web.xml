@@ -135,6 +135,21 @@
     <dispatcher>ERROR</dispatcher>
   </filter-mapping>
 
+  <!-- Cache-Control: public, max-age=86400 on the static files only, for browsers and Cloud CDN
+       (StaticCacheFilter, C15); never on pages, the feed, the sitemap, robots.txt or the health
+       checks, and not on an error -->
+  <filter>
+    <filter-name>staticCacheFilter</filter-name>
+    <filter-class>by.bsuir.blog.filter.StaticCacheFilter</filter-class>
+  </filter>
+
+  <filter-mapping>
+    <filter-name>staticCacheFilter</filter-name>
+    <url-pattern>/css/*</url-pattern>
+    <url-pattern>/js/*</url-pattern>
+    <url-pattern>/fonts/*</url-pattern>
+  </filter-mapping>
+
   <!-- Required by Log4j when its automatic initialisation is disabled (see above) -->
   <filter>
     <filter-name>log4jServletFilter</filter-name>
