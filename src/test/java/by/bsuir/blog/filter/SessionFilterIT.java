@@ -15,6 +15,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.repository.IntegrationDatabase;
@@ -26,9 +28,11 @@ import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
 import by.bsuir.blog.security.AccountCheck;
+import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.UserService;
+import by.bsuir.blog.service.exception.UserServiceException;
 import by.bsuir.blog.service.impl.MovingClock;
 import by.bsuir.blog.service.impl.SessionServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
@@ -125,6 +129,27 @@ class SessionFilterIT {
         assertEquals(2, this.db.statements());
     }
 
+    /** Pages viewed one after another change nothing in the session, so none of them writes it */
+    @Test
+    void testALoggedInReaderGoingFromPageToPageCausesNoSessionWrite() throws Exception {
+        logIn();
+
+        for (String path : new String[] { "/tags", "/about", "/" }) {
+            this.browser.send(this.first, FakeHttpServletRequest.get().path(path, null),
+                    (request, response) -> new LocaleFilter().doFilter(request, response, (req, resp) -> {
+                        try {
+                            this.accountCheck.check((HttpServletRequest) req);
+                        } catch (UserServiceException e) {
+                            throw new AssertionError(e);
+                        }
+                        CsrfToken.of((HttpServletRequest) req);
+                        resp.getWriter().write("<html>");
+                    }));
+
+            assertEquals(2, this.db.statements(), path + ": the session's SELECT and the account's, no UPDATE");
+        }
+    }
+
     @Test
     void testTwoInstancesShareTheSessionFromLogInToLogOut() throws Exception {
         logIn();
@@ -214,11 +239,11 @@ class SessionFilterIT {
                 Notice.flash(other, Notice.success("blog.saved"));
                 otherResponse.sendRedirect("/blog/");
             });
-            request.getSession().setAttribute(LocaleFilter.LATEST, "http://localhost:8080/blog/tags");
+            request.getSession().setAttribute(AccessControl.TARGET_ATTRIBUTE, "/tags");
         });
 
         this.browser.get(this.second, (request, response) -> {
-            assertEquals("http://localhost:8080/blog/tags", request.getSession().getAttribute(LocaleFilter.LATEST));
+            assertEquals("/tags", request.getSession().getAttribute(AccessControl.TARGET_ATTRIBUTE));
             assertNotNull(request.getSession().getAttribute(Notice.ATTRIBUTE));
             assertTrue(SessionUser.of(request).isPresent());
         });

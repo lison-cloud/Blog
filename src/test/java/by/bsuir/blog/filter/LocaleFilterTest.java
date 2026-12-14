@@ -2,6 +2,9 @@ package by.bsuir.blog.filter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,18 +14,32 @@ import by.bsuir.blog.controller.FakeHttpSession;
 
 class LocaleFilterTest {
 
-    private static final String LATEST = "http://localhost:8080/blog/controller?action=latestPost";
+    private static final String TARGET = "/blog/controller?action=postDetail&postSlug=pools";
 
-    /** Switches to the language and returns the session's lang afterwards */
+    /** Switches to the language from a link that names its page and returns the session's lang afterwards */
     private static Object switchTo(String language) throws Exception {
-        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+        FakeHttpSession session = new FakeHttpSession();
         FakeHttpServletResponse response = new FakeHttpServletResponse();
-        new LocaleFilter().doFilter(FakeHttpServletRequest.get().session(session).param("language", language).proxy(),
-                response.proxy(), (request, resp) -> {
+        new LocaleFilter().doFilter(FakeHttpServletRequest.get().session(session).param("language", language)
+                .param("target", TARGET).proxy(), response.proxy(), (request, resp) -> {
                     throw new AssertionError("a language switch redirects instead of going on");
                 });
-        assertEquals(LATEST, response.redirectedTo());
+        assertEquals(TARGET, response.redirectedTo());
         return session.attribute("lang");
+    }
+
+    /** Switches to ru with the target, if not null, and returns where the browser is sent */
+    private static String redirectOf(String target, String contextPath) throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().contextPath(contextPath).param("language", "ru");
+        if (target != null) {
+            request.param("target", target);
+        }
+        FakeHttpServletResponse response = new FakeHttpServletResponse();
+        new LocaleFilter().doFilter(request.proxy(), response.proxy(), (req, resp) -> {
+            throw new AssertionError("a language switch redirects instead of going on");
+        });
+        assertEquals("ru", request.session().attribute("lang"));
+        return response.redirectedTo();
     }
 
     @Test
@@ -37,9 +54,18 @@ class LocaleFilterTest {
         assertNull(switchTo("de"));
         assertNull(switchTo("\"><script>"));
     }
+
     @Test
-    void testFirstSwitchGoesHomeInsteadOfRedirectingToItself() throws Exception {
-        FakeHttpSession session = new FakeHttpSession();
+    void testASwitchWithoutATargetGoesHome() throws Exception {
+        assertEquals("/blog/", redirectOf(null, "/blog"));
+        assertEquals("/journal/", redirectOf(null, "/journal"));
+        assertEquals("/", redirectOf(null, ""));
+    }
+
+    /** A session written before the filter stopped remembering pages still holds one; it is not followed */
+    @Test
+    void testALatestPageLeftInTheSessionIsNotFollowed() throws Exception {
+        FakeHttpSession session = new FakeHttpSession().with("latest", "http://localhost:8080/blog/tags");
         FakeHttpServletResponse response = new FakeHttpServletResponse();
 
         new LocaleFilter().doFilter(FakeHttpServletRequest.get().session(session).param("language", "ru").proxy(),
@@ -48,29 +74,6 @@ class LocaleFilterTest {
                 });
 
         assertEquals("/blog/", response.redirectedTo());
-        assertEquals("ru", session.attribute("lang"));
-    }
-
-    @Test
-    void testPostIsNotRememberedAsTheLatestPage() throws Exception {
-        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
-
-        new LocaleFilter().doFilter(FakeHttpServletRequest.post().session(session).proxy(),
-                new FakeHttpServletResponse().proxy(), (request, resp) -> {
-                });
-
-        assertEquals(LATEST, session.attribute("latest"));
-    }
-
-    @Test
-    void testTheRssFeedIsNotRememberedAsTheLatestPage() throws Exception {
-        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
-
-        new LocaleFilter().doFilter(FakeHttpServletRequest.get().param("action", "rss").session(session).proxy(),
-                new FakeHttpServletResponse().proxy(), (request, resp) -> {
-                });
-
-        assertEquals(LATEST, session.attribute("latest"));
     }
 
     @Test
@@ -93,130 +96,56 @@ class LocaleFilterTest {
         assertNull(request.session());
     }
 
-    /** The language links name the page they are on, so a reader without a session comes back to it */
+    /** A page view leaves the session as it was, so the session store has nothing to write */
     @Test
-    void testASwitchGoesBackToTheSafePageTheLinkNames() throws Exception {
-        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("language", "ru")
-                .param("target", "/blog/controller?action=postDetail&postSlug=pools");
-        FakeHttpServletResponse response = new FakeHttpServletResponse();
+    void testAPageViewWritesNothingToTheSession() throws Exception {
+        for (FakeHttpServletRequest request : new FakeHttpServletRequest[] {
+                FakeHttpServletRequest.get().param("action", "tags"), FakeHttpServletRequest.get().path("/tag", "/C++"),
+                FakeHttpServletRequest.post().param("action", "sendComment") }) {
+            FakeHttpSession session = new FakeHttpSession().with("lang", "ru");
 
-        new LocaleFilter().doFilter(request.proxy(), response.proxy(), (req, resp) -> {
-            throw new AssertionError("a language switch redirects instead of going on");
-        });
-
-        assertEquals("/blog/controller?action=postDetail&postSlug=pools", response.redirectedTo());
-        assertEquals("ru", request.session().attribute("lang"));
-    }
-
-    @Test
-    void testAnUnsafeTargetIsIgnored() throws Exception {
-        for (String target : new String[] { "https://evil.example/", "//evil.example/blog/controller",
-                "/blog/controller?x=\r\nSet-Cookie:%20a=b", "/other/controller" }) {
-            FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
-            FakeHttpServletResponse response = new FakeHttpServletResponse();
-            new LocaleFilter().doFilter(FakeHttpServletRequest.get().session(session).param("language", "ru")
-                    .param("target", target).proxy(), response.proxy(), (req, resp) -> {
+            new LocaleFilter().doFilter(request.session(session).proxy(), new FakeHttpServletResponse().proxy(),
+                    (req, resp) -> {
                     });
-            assertEquals(LATEST, response.redirectedTo(), target);
+
+            assertEquals(Collections.singleton("lang"), session.attributeNames());
+            assertEquals("ru", session.attribute("lang"));
         }
     }
 
     @Test
-    void testChoosingALanguageCreatesTheSession() throws Exception {
-        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("language", "ru");
-        FakeHttpServletResponse response = new FakeHttpServletResponse();
-
-        new LocaleFilter().doFilter(request.proxy(), response.proxy(), (req, resp) -> {
-            throw new AssertionError("a language switch redirects instead of going on");
-        });
-
-        assertEquals("ru", request.session().attribute("lang"));
-        assertEquals("/blog/", response.redirectedTo());
-    }
-
-    @Test
-    void testAPageThatOpenedASessionIsRememberedAsTheLatestPage() throws Exception {
+    void testAPageThatOpensASessionGetsNothingFromTheFilter() throws Exception {
         FakeHttpServletRequest request = FakeHttpServletRequest.get().param("action", "tags");
 
         // the page needed a session, e.g. for the CSRF token of a form
         new LocaleFilter().doFilter(request.proxy(), new FakeHttpServletResponse().proxy(),
                 (req, resp) -> ((jakarta.servlet.http.HttpServletRequest) req).getSession());
 
-        assertEquals("http://localhost:8080/blog/controller?action=tags", request.session().attribute("latest"));
+        assertTrue(request.session().attributeNames().isEmpty());
     }
 
+    /** The language links name the page they are on, so a reader without a session comes back to it */
     @Test
-    void testAGetIsRememberedInAnExistingSession() throws Exception {
-        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
-
-        new LocaleFilter().doFilter(FakeHttpServletRequest.get().param("action", "tags").session(session).proxy(),
-                new FakeHttpServletResponse().proxy(), (request, resp) -> {
-                });
-
-        assertEquals("http://localhost:8080/blog/controller?action=tags", session.attribute("latest"));
-    }
-
-    @Test
-    void testAReadablePageIsRememberedByItsReadableAddress() throws Exception {
-        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
-
-        new LocaleFilter().doFilter(FakeHttpServletRequest.get().path("/tag", "/C++").param("page", "2")
-                .session(session).proxy(), new FakeHttpServletResponse().proxy(), (request, resp) -> {
-                });
-
-        assertEquals("http://localhost:8080/blog/tag/C++?page=2", session.attribute("latest"));
-    }
-
-    @Test
-    void testTheReadableFeedSitemapAndRobotsAreNotRememberedAsTheLatestPage() throws Exception {
-        for (String path : new String[] { "/feed.xml", "/sitemap.xml", "/robots.txt" }) {
-            FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
-
-            new LocaleFilter().doFilter(FakeHttpServletRequest.get().path(path, null).session(session).proxy(),
-                    new FakeHttpServletResponse().proxy(), (request, resp) -> {
-                    });
-
-            assertEquals(LATEST, session.attribute("latest"), path);
-        }
-    }
-
-    @Test
-    void testARedirectIsNotRememberedAsTheLatestPage() throws Exception {
-        FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
-
-        // an old address of a reading page, which the controller redirects to its readable one
-        new LocaleFilter().doFilter(FakeHttpServletRequest.get().param("action", "tags").session(session).proxy(),
-                new FakeHttpServletResponse().proxy(),
-                (request, resp) -> ((jakarta.servlet.http.HttpServletResponse) resp).setStatus(301));
-
-        assertEquals(LATEST, session.attribute("latest"));
+    void testASwitchGoesBackToTheSafePageTheLinkNames() throws Exception {
+        assertEquals(TARGET, redirectOf(TARGET, "/blog"));
     }
 
     @Test
     void testASwitchGoesBackToTheReadableAddressTheLinkNames() throws Exception {
         for (String target : new String[] { "/blog/post/%D0%BF%D1%80%D0%B8", "/blog/tag/Big%20Data?page=2", "/blog/",
-                "/blog/author/writer/comments", "/blog/archive/2022/01" }) {
-            FakeHttpServletRequest request = FakeHttpServletRequest.get().param("language", "ru").param("target", target);
-            FakeHttpServletResponse response = new FakeHttpServletResponse();
-
-            new LocaleFilter().doFilter(request.proxy(), response.proxy(), (req, resp) -> {
-                throw new AssertionError("a language switch redirects instead of going on");
-            });
-
-            assertEquals(target, response.redirectedTo());
+                "/blog/author/writer/comments", "/blog/archive/2022/01", "/blog/?lang=ru" }) {
+            assertEquals(target, redirectOf(target, "/blog"), target);
         }
+        assertEquals("/post/a", redirectOf("/post/a", ""));
     }
 
     @Test
-    void testAnUnsafeReadableTargetIsIgnored() throws Exception {
-        for (String target : new String[] { "/blog/post/a/../../../evil", "/blog//evil.example/post/a",
-                "/blog/post/a%2F..", "/blog/css/main.css", "/blog/post/a?x=\r\nSet-Cookie:%20a=b" }) {
-            FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
-            FakeHttpServletResponse response = new FakeHttpServletResponse();
-            new LocaleFilter().doFilter(FakeHttpServletRequest.get().session(session).param("language", "ru")
-                    .param("target", target).proxy(), response.proxy(), (req, resp) -> {
-                    });
-            assertEquals(LATEST, response.redirectedTo(), target);
+    void testAnUnsafeTargetGoesHome() throws Exception {
+        for (String target : new String[] { "https://evil.example/", "//evil.example/blog/controller",
+                "/blog/controller?x=\r\nSet-Cookie:%20a=b", "/other/controller", "http://localhost:8080/blog/tags",
+                "/blog/post/a/../../../evil", "/blog//evil.example/post/a", "/blog/post/a%2F..", "/blog/css/main.css",
+                "/blog/post/a?x=\r\nSet-Cookie:%20a=b", "" }) {
+            assertEquals("/blog/", redirectOf(target, "/blog"), target);
         }
     }
 }

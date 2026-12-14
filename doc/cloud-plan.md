@@ -255,7 +255,7 @@ Each item is a commit with tests, in this order.
    - Add `src/main/webapp/META-INF/context.xml` with `RemoteIpValve` (`X-Forwarded-Proto`, `X-Forwarded-For`, `internalProxies` for `169.254.0.0/16`, `35.191.0.0/16` and `130.211.0.0/22`).
    - The session store's cookie is `Secure` whenever the request is secure, `HttpOnly` and `SameSite=Lax`.
    - Without the valve, `SiteUrl` writes `http://`, which was observed here: `robots.txt` named an `http://` sitemap even with `X-Forwarded-Proto: https`.
-3. **`LocaleFilter`** stores `latest` as a path inside the app instead of `getRequestURL()`, which is absolute and would send users to `http://`.
+3. **`LocaleFilter` without `latest`** (owner, 2026-12-14). It stored `latest` from `getRequestURL()`, which is absolute and behind the proxy would send users to `http://` and the internal host. Instead of storing it as a path, `latest` is dropped: every language link names its page in `target`, and `latest` cost the session store an UPDATE on almost every page view. A switch goes to the safe `target`, else to the home page, as the context path plus a path inside the application. `SessionAttributes.RETIRED` reads stored sessions that still hold `latest` without it, and without a warning.
 4. **Migrations.**
    - Split `create.sql` into `src/main/sql/migrations/V001__schema.sql` (the DDL, with `http_session`, and the `user_role` rows) and `V002__grants.sql` (the privileges of `blog`).
    - Add a `schema_version` table and a hand-written runner, `by.bsuir.blog.migrate.Migrate`. It applies the missing scripts in order under `GET_LOCK('blog-migrate', …)` and refuses to run if an applied script has changed (checksum).
@@ -395,7 +395,7 @@ So the whole setup costs **about $70–85 a month**. New accounts get $300 of cr
   - one SELECT on every request that carries the cookie;
   - a write when the session changes, or when its expiry must move forward.
   
-  The integration tests count them, like the other per-page rules (`SessionFilterIT`). Two parallel requests of one member do not overwrite each other's change: the write checks the row's version, and the request that lost reads the newer row, replays its own changes and writes again. `LocaleFilter`'s `latest` changes on most page views of a session holder, so such a view usually costs that UPDATE too; storing it as a path (phase B part 3) does not change that, and dropping `latest` (the language links name their page anyway) would.
+  The integration tests count them, like the other per-page rules (`SessionFilterIT`). Two parallel requests of one member do not overwrite each other's change: the write checks the row's version, and the request that lost reads the newer row, replays its own changes and writes again. Until phase B part 3, `LocaleFilter`'s `latest` changed on most page views of a session holder, so such a view usually cost that UPDATE too; part 3 dropped `latest` (the language links name their page anyway), so a member's page view now costs the session's SELECT and the account's, and an UPDATE only when something changed or once a minute for the expiry.
 - **Schema changes become a discipline.** `create.sql` is no longer edited in place for anything that has reached production, and expand-then-contract must be kept, because a rollback runs old code on the new schema.
 - **Cloud Armor's rate limits** must leave room for a writer saving drafts; start in preview mode and read the logs before enforcing.
 - **Facts to recheck when building:**

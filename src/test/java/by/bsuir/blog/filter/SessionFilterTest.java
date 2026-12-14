@@ -35,6 +35,7 @@ import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.entities.SessionRow;
 import by.bsuir.blog.repository.FakeSessionRepository;
 import by.bsuir.blog.repository.exception.SessionRepositoryException;
+import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.service.SessionService;
@@ -397,11 +398,11 @@ class SessionFilterTest {
                 Notice.flash(other, Notice.success("blog.saved"));
                 otherResponse.sendRedirect("/blog/");
             });
-            request.getSession().setAttribute(LocaleFilter.LATEST, "http://localhost:8080/blog/about");
+            request.getSession().setAttribute(AccessControl.TARGET_ATTRIBUTE, "/about");
         });
 
         Map<String, Object> stored = stored(this.browser.cookie);
-        assertEquals("http://localhost:8080/blog/about", stored.get(LocaleFilter.LATEST));
+        assertEquals("/about", stored.get(AccessControl.TARGET_ATTRIBUTE));
         assertEquals("blog.saved", ((Notice) stored.get(Notice.ATTRIBUTE)).getKey());
         assertEquals("ru", stored.get("lang"));
         assertEquals(3, this.table.row(this.service.id(this.browser.cookie)).get().getVersion());
@@ -420,7 +421,7 @@ class SessionFilterTest {
                 SessionUser.logOut(other);
                 otherResponse.sendRedirect("/blog/");
             });
-            request.getSession().setAttribute(LocaleFilter.LATEST, "http://localhost:8080/blog/");
+            request.getSession().setAttribute(AccessControl.TARGET_ATTRIBUTE, "/");
         });
 
         assertEquals(0, this.table.size(), "the log-out stands");

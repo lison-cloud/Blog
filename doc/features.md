@@ -462,7 +462,7 @@ The sizes assumed that review stage 1 was done: the seed loads, sign-up and log-
 - **Builds on:**
   - the `login` session attribute;
   - the navbar's logged-in branch (`navbar.jspf:25-52`);
-  - `LocaleFilter` already records the last visited URL in `latest` (`LocaleFilter.java:44`), which a return-to-page redirect can reuse.
+  - `LocaleFilter` already records the last visited URL in `latest` (`LocaleFilter.java:44`), which a return-to-page redirect can reuse (dropped in cloud phase B part 3: the language links and log-in links name their page in `target`).
 - **Size:** small (now only the return-to-page redirect).
 
 **U2. Registration that works, reports failures and checks input.**

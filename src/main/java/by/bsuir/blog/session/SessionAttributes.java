@@ -10,13 +10,13 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import by.bsuir.blog.filter.LocaleFilter;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.security.SessionUser;
@@ -29,7 +29,7 @@ import by.bsuir.blog.view.Notice;
  * becomes a list of strings and back:
  * <ul>
  * <li>{@code account}: {@link SessionUser}, as id, login, role and password stamp;</li>
- * <li>{@code csrf}, {@code lang}, {@code latest}, {@code target}: strings;</li>
+ * <li>{@code csrf}, {@code lang}, {@code target}: strings;</li>
  * <li>{@code notice}: {@link Notice}, as {@code success} or {@code failure}, the key and the
  * arguments.</li>
  * </ul>
@@ -42,7 +42,8 @@ import by.bsuir.blog.view.Notice;
  * {@link #check} refuses to store any other name, or a value of another class, with an
  * {@link IllegalArgumentException}, so the omission shows the first time the code runs. Reading a
  * stored name that has no entry skips it with a warning, because during a deployment an older
- * instance may read a session a newer one wrote.
+ * instance may read a session a newer one wrote. A name in {@link #RETIRED}, one an earlier version
+ * kept, is skipped without a warning: sessions written before the deployment still hold it.
  */
 public final class SessionAttributes {
 
@@ -102,11 +103,17 @@ public final class SessionAttributes {
         codecs.put(SessionUser.ATTRIBUTE, ACCOUNT);
         codecs.put(CsrfToken.ATTRIBUTE, STRING);
         codecs.put(SessionUser.LANGUAGE_ATTRIBUTE, STRING);
-        codecs.put(LocaleFilter.LATEST, STRING);
         codecs.put(AccessControl.TARGET_ATTRIBUTE, STRING);
         codecs.put(Notice.ATTRIBUTE, NOTICE);
         CODECS = Collections.unmodifiableMap(codecs);
     }
+
+    /**
+     * Names earlier versions stored and this one no longer keeps: {@code latest}, the last page shown
+     * by GET, which {@code LocaleFilter} remembered until phase B of the cloud plan. A stored session
+     * may still hold them; reading one drops them quietly, and the next write leaves them out.
+     */
+    private static final Set<String> RETIRED = Collections.singleton("latest");
 
     private SessionAttributes() {
     }
@@ -155,7 +162,8 @@ public final class SessionAttributes {
     }
 
     /**
-     * The attributes of a stored session; a name without a codec is left out with a warning
+     * The attributes of a stored session; a name without a codec is left out, with a warning unless it
+     * is a retired one
      *
      * @throws IllegalArgumentException
      *             if the data is malformed or a value is not what its codec writes
@@ -172,6 +180,10 @@ public final class SessionAttributes {
             }
             String name = pair.substring(0, equals);
             Codec<?> codec = CODECS.get(name);
+            if (codec == null && RETIRED.contains(name)) {
+                LOGGER.debug("Dropped the retired session attribute \"{}\"", name);
+                continue;
+            }
             if (codec == null) {
                 LOGGER.warn("Skipped the session attribute \"{}\", which this version does not know", name);
                 continue;

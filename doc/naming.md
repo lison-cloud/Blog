@@ -46,7 +46,7 @@ This document records how things are named in the code today, so that new code c
 | Request parameter | lowerCamel; prefix with the owner noun when the bare word is ambiguous | `postSlug`, `userLogin` |
 | Request attribute | lowerCamel noun of the DTO; plural for lists | `post`, `posts`, `user` |
 | Error-flag request attribute | `<action>_failure`, with a message key in `failure_message` (phase 1) | `login_failure`, `"blog.loginfailed"` |
-| Session attribute | One lowercase word | `account`, `csrf`, `target`, `lang`, `latest` (phase 4 replaced `login` with `account`) |
+| Session attribute | One lowercase word | `account`, `csrf`, `target`, `lang` (phase 4 replaced `login` with `account`; cloud phase B dropped `latest`) |
 | Access rule (phase 4) | Registered with the action in `CompositionRoot`: `register(actions, "<key>", get\|post\|getAndPost(ANYONE\|MEMBER\|WRITER\|ADMIN), action)` | `register(actions, "sendpost", post(WRITER), …)` |
 | Id request parameter (phase 4) | `<owner>Id`, a constant `<OWNER>_ID` in `Action`, read with `Action.idParameter` | `postId` / `POST_ID`, `commentId` / `COMMENT_ID` |
 | Page view | `/WEB-INF/pages/<actionValue>.jsp` | `pages/userProfile.jsp` |
@@ -511,7 +511,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - `notice` (phase 5 part 2) holds a `view.Notice` between a redirect and the next page (`Notice.ATTRIBUTE`).
   - `csrf` (phase 4) holds the CSRF token; `target` (phase 4) the page to return to after logging in.
   - `lang` holds the locale and is set by `LocaleFilter` only when the reader chooses a language (since phase 5 part 3; absent means English); constant `LocaleFilter.LANGUAGE`, and `SessionUser.LANGUAGE_ATTRIBUTE` for the same name.
-  - `latest` holds the last URL shown by GET, set by `LocaleFilter` after the page, in a session that exists by then (constant `LocaleFilter.LATEST`).
+  - `latest` held the last URL shown by GET, set by `LocaleFilter` after the page (constant `LocaleFilter.LATEST`); dropped in cloud phase B part 3, and listed in `SessionAttributes.RETIRED` so that sessions stored before are read without a warning.
   - Resolved in 033e0f1: develop's `SignInAction` checked a session attribute named `userLogin`, which nothing sets. (Main's `LoginAction` checked `email` instead; develop removed that check.)
 
 ### 4.4 Views, fragments and tag files

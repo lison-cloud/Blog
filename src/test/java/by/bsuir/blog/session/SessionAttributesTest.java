@@ -11,7 +11,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import by.bsuir.blog.filter.LocaleFilter;
 import by.bsuir.blog.security.AccessControl;
 import by.bsuir.blog.security.CsrfToken;
 import by.bsuir.blog.security.SessionUser;
@@ -36,7 +35,7 @@ class SessionAttributesTest {
 
     @Test
     void testEveryStringAttributeSurvivesItsEncoding() {
-        for (String name : Arrays.asList(CsrfToken.ATTRIBUTE, SessionUser.LANGUAGE_ATTRIBUTE, LocaleFilter.LATEST,
+        for (String name : Arrays.asList(CsrfToken.ATTRIBUTE, SessionUser.LANGUAGE_ATTRIBUTE,
                 AccessControl.TARGET_ATTRIBUTE)) {
             for (String value : Arrays.asList("", "ru", "a&b=c,d%e+f g", "Привет, мир",
                     "http://localhost:8080/blog/search?q=a%26b&page=2")) {
@@ -102,6 +101,23 @@ class SessionAttributesTest {
         Map<String, Object> decoded = SessionAttributes.decode("cart=3&lang=ru");
 
         assertEquals(Collections.singletonMap(SessionUser.LANGUAGE_ATTRIBUTE, "ru"), decoded);
+    }
+
+    @Test
+    void testTheRetiredLatestPageOfAStoredSessionIsDroppedAndNeverWrittenAgain() {
+        // a session written before LocaleFilter stopped remembering the latest page
+        String before = "account=2%2Cwriter%2Cwriter%2Cab12&lang=ru"
+                + "&latest=http%253A%252F%252Flocalhost%253A8080%252Fblog%252Ftag%252FC%252B%252B%253Fpage%253D2";
+
+        Map<String, Object> decoded = SessionAttributes.decode(before);
+
+        Map<String, Object> expected = new LinkedHashMap<>();
+        expected.put(SessionUser.ATTRIBUTE, new SessionUser(2, "writer", "writer", "ab12"));
+        expected.put(SessionUser.LANGUAGE_ATTRIBUTE, "ru");
+        assertEquals(expected, decoded);
+        assertEquals("account=2%2Cwriter%2Cwriter%2Cab12&lang=ru", SessionAttributes.encode(decoded));
+        assertThrows(IllegalArgumentException.class, () -> SessionAttributes.check("latest", "/tags"),
+                "nothing may store it again");
     }
 
     @Test
