@@ -29,8 +29,13 @@ import by.bsuir.blog.mapper.util.ConnectionPoolFactory;
  * <p>
  * The database does not have to be reachable at startup: the pool connects when the first
  * request needs it, and until the database answers, requests end on the error page. Only settings
- * that cannot work (a missing file, an unknown driver class, a bad number) stop the application
- * from starting.
+ * that cannot work (a missing file, an unknown driver class, a bad number, a URL without
+ * {@code connectionTimeZone=UTC}, {@code forceConnectionTimeZoneToSession=true} or
+ * {@code characterEncoding=UTF-8}) stop the application from starting: they are logged at FATAL
+ * and thrown, and Tomcat then logs "One or more listeners failed to start" and "Context [...]
+ * startup failed due to previous errors", leaves the application stopped (every address of it is
+ * 404, the health checks too, so Cloud Run's startup probe fails and the revision is not served)
+ * and goes on serving its other applications.
  * <p>
  * At shutdown (undeploy, redeploy, Tomcat stop) it closes every pooled connection, deregisters the
  * JDBC drivers that this application's class loader loaded, and stops MySQL Connector/J's
@@ -54,7 +59,7 @@ public class PersistenceListener
         try {
             this.pool = ConnectionPoolFactory.init(DB_PROPERTIES);
         } catch (ConnectionPoolFactoryException e) {
-            LOGGER.fatal("Cannot configure the database connection pool", e);
+            LOGGER.fatal("Cannot configure the database connection pool: {}", e.getMessage(), e);
             throw new IllegalStateException("Cannot configure the database connection pool", e);
         }
         LOGGER.info("Persistence started: {}", this.pool);

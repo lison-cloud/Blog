@@ -1,14 +1,13 @@
 package by.bsuir.blog.migrate;
 
 import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+
+import by.bsuir.blog.jdbc.MysqlUrl;
 
 /**
  * The runner's settings, from environment variables only (never from a file in the WAR, which
@@ -17,8 +16,8 @@ import java.util.Set;
  * <dt>{@code BLOG_MIGRATE_URL}</dt>
  * <dd>the JDBC URL with the database, e.g.
  * {@code jdbc:mysql://127.0.0.1:3306/blog?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8};
- * the three parameters are required, as for the application, so the scripts' text and their
- * dates mean the same as the application's</dd>
+ * the three parameters are required, as for the application ({@link MysqlUrl}, the one check for
+ * both), so the scripts' text and their dates mean the same as the application's</dd>
  * <dt>{@code BLOG_MIGRATE_USERNAME}</dt>
  * <dd>the account, with every privilege on the schema and the GRANT OPTION</dd>
  * <dt>{@code BLOG_MIGRATE_AUTH}</dt>
@@ -65,19 +64,7 @@ public record MigrateSettings(String url, String username, String password, Auth
     private static final int DEFAULT_LOCK_TIMEOUT = 60;
     private static final int MAX_LOCK_TIMEOUT = 3600;
 
-    /** URL parameters every run needs, and their values (compared without case) */
-    private static final Map<String, String> REQUIRED_PARAMETERS = requiredParameters();
-    /** The key under which {@link #parameters} reports a parameter given twice */
-    private static final String TWICE = " twice";
     private static final Set<String> TLS_MODES = Set.of("REQUIRED", "VERIFY_CA", "VERIFY_IDENTITY");
-
-    private static Map<String, String> requiredParameters() {
-        Map<String, String> required = new LinkedHashMap<>();
-        required.put("connectionTimeZone", "UTC");
-        required.put("forceConnectionTimeZoneToSession", "true");
-        required.put("characterEncoding", "UTF-8");
-        return required;
-    }
 
     /**
      * Reads and checks the settings
@@ -92,22 +79,9 @@ public record MigrateSettings(String url, String username, String password, Auth
         Map<String, String> parameters = Map.of();
         if (url == null) {
             problems.add(URL + " is not set");
-        } else if (!url.startsWith("jdbc:mysql://")) {
-            problems.add(URL + " must start with jdbc:mysql://");
         } else {
-            if (database(url).isEmpty()) {
-                problems.add(URL + " names no database (jdbc:mysql://host:port/blog?...)");
-            }
-            parameters = parameters(url);
-            if (parameters.containsKey(TWICE)) {
-                problems.add(URL + " names the parameter " + parameters.get(TWICE) + " twice");
-            }
-            for (Map.Entry<String, String> required : REQUIRED_PARAMETERS.entrySet()) {
-                String given = parameters.get(required.getKey().toLowerCase(Locale.ROOT));
-                if (given == null || !given.equalsIgnoreCase(required.getValue())) {
-                    problems.add(URL + " must set " + required.getKey() + "=" + required.getValue());
-                }
-            }
+            problems.addAll(MysqlUrl.problems(url, URL));
+            parameters = MysqlUrl.parameters(url);
         }
 
         String username = value(environment, USERNAME);
@@ -174,8 +148,7 @@ public record MigrateSettings(String url, String username, String password, Auth
 
     /** The URL without its parameters, which may hold secrets, for the log */
     public String shownUrl() {
-        int query = this.url.indexOf('?');
-        return query < 0 ? this.url : this.url.substring(0, query);
+        return MysqlUrl.withoutParameters(this.url);
     }
 
     @Override
@@ -187,41 +160,6 @@ public record MigrateSettings(String url, String username, String password, Auth
     private static String value(Map<String, String> environment, String name) {
         String value = environment.get(name);
         return value == null || value.isBlank() ? null : value.strip();
-    }
-
-    /** The database part of jdbc:mysql://host:port/database?..., empty when there is none */
-    private static String database(String url) {
-        String rest = url.substring("jdbc:mysql://".length());
-        int query = rest.indexOf('?');
-        if (query >= 0) {
-            rest = rest.substring(0, query);
-        }
-        int slash = rest.indexOf('/');
-        return slash < 0 ? "" : rest.substring(slash + 1);
-    }
-
-    /**
-     * The URL's parameters, names in lower case (Connector/J reads them without case); a name given
-     * twice is reported under {@link #TWICE}, so this check and the driver cannot read different
-     * values
-     */
-    private static Map<String, String> parameters(String url) {
-        Map<String, String> parameters = new LinkedHashMap<>();
-        int query = url.indexOf('?');
-        if (query < 0) {
-            return parameters;
-        }
-        for (String pair : url.substring(query + 1).split("&")) {
-            int equals = pair.indexOf('=');
-            String name = equals < 0 ? pair : pair.substring(0, equals);
-            String value = equals < 0 ? "" : pair.substring(equals + 1);
-            String key = URLDecoder.decode(name, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
-            if (parameters.containsKey(key)) {
-                parameters.put(TWICE, name);
-            }
-            parameters.put(key, URLDecoder.decode(value, StandardCharsets.UTF_8));
-        }
-        return parameters;
     }
 
 }
