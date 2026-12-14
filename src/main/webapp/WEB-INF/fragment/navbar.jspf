@@ -1,7 +1,8 @@
 <%-- The navbar of every templated page. On a narrow screen its items are behind the "Menu" disclosure
      (main.css hides .nav-items while the <details> is closed, with :has(); a browser without :has()
      shows them wrapped); on a wide screen the disclosure is hidden and the items are one or two rows.
-     The current page's link is marked with aria-current. --%>
+     The current page's link is marked with aria-current. js/menu.js closes "Menu" on a tap outside
+     the navbar or Escape, if it runs. --%>
 <c:set var="navAction" value="${fn:toLowerCase(param.action)}" />
 <nav class="site-nav" aria-label="<fmt:message key='blog.mainnav' />">
     <div class="container nav-bar">
@@ -12,8 +13,7 @@
             <ul class="nav-list">
                 <li><a href="<c:url value=''><c:param name='action' value='latestPost' /></c:url>" class="nav-link" ${empty navAction or navAction == 'latestpost' ? 'aria-current="page"' : ''}><fmt:message key="blog.feed" /></a></li>
                 <%-- the categories from the database (NavigationMenu, request attribute navCategories),
-                     each named by its blog.category.<slug> key if the bundles have one, else by
-                     its stored title --%>
+                     each under its title in the page's language --%>
                 <c:forEach items="${navCategories}" var="navCategory">
                     <li><a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='category' value='${navCategory.slug}' /></c:url>" class="nav-link" ${navAction == 'relatedpost' and param.category == navCategory.slug ? 'aria-current="page"' : ''}><format:category category="${navCategory}" /></a></li>
                 </c:forEach>

@@ -154,6 +154,22 @@ public final class IntegrationDatabase
         }
     }
 
+    /**
+     * Runs one statement on a connection of its own, as root, so a test can change rows the way
+     * another request or a person at the console would, e.g.
+     * {@code execute("UPDATE blog.user SET u_login = ? WHERE u_id = ?", "anna", 6)}
+     *
+     * @return the number of rows changed
+     */
+    public int execute(String sql, Object... values) throws SQLException {
+        try (Connection root = root(false); PreparedStatement ps = root.prepareStatement(sql)) {
+            for (int i = 0; i < values.length; i++) {
+                ps.setObject(i + 1, values[i]);
+            }
+            return ps.executeUpdate();
+        }
+    }
+
     /** Closes the pool; fails the test if a connection was not handed back (a leaked transaction) */
     @Override
     public void close() throws ConnectionPoolException {

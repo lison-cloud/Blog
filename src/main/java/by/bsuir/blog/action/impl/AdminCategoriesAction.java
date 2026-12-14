@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.exception.CategoryServiceException;
@@ -17,9 +18,9 @@ import by.bsuir.blog.view.Notice;
 public class AdminCategoriesAction
         implements Action {
 
-    static final String VIEW = "/WEB-INF/pages/adminCategories.jsp";
+    static final ActionResult VIEW = ActionResult.forward("/WEB-INF/pages/adminCategories.jsp");
     /** Where the category actions go back to */
-    static final String PAGE = "/blog/controller?action=adminCategories";
+    static final ActionResult PAGE = ActionResult.redirect("/controller?action=adminCategories");
 
     private final CategoryService categoryService;
 
@@ -28,7 +29,7 @@ public class AdminCategoriesAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         try {
             request.setAttribute("categories", this.categoryService.getAll());
         } catch (CategoryServiceException e) {

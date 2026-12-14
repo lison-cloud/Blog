@@ -67,8 +67,12 @@ CREATE TABLE user (
 
 CREATE TABLE category (
     c_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
-    c_title VARCHAR(75) NOT NULL,
-    -- the category's URL name, so one category per slug
+    -- the category's name in English and in Russian; pages show the one in the reader's language.
+    -- Each is unique in its language (without case), since readers and writers choose a category
+    -- by its name in the navbar and the editor, where two of the same name could not be told apart.
+    c_title_en VARCHAR(75) NOT NULL UNIQUE,
+    c_title_ru VARCHAR(75) NOT NULL UNIQUE,
+    -- the category's URL name, made from the English title, so one category per slug
     c_slug VARCHAR(100) NOT NULL UNIQUE
 ) ENGINE = InnoDB;
 
@@ -83,6 +87,8 @@ CREATE TABLE post (
     p_createdAt DATETIME NOT NULL,
     p_updatedAt DATETIME NULL DEFAULT NULL,
     p_publishedAt DATETIME NULL DEFAULT NULL,
+    -- pinned by an admin: the feed lists the pinned posts the public sees before all others
+    p_pinned BOOLEAN NOT NULL DEFAULT 0,
     FOREIGN KEY (p_u_id) REFERENCES user (u_id) 
     ON DELETE NO ACTION
     ON UPDATE NO ACTION,
@@ -94,11 +100,15 @@ CREATE TABLE post (
 CREATE TABLE post_comment (
     pc_id BIGINT UNSIGNED NOT NULL UNIQUE AUTO_INCREMENT PRIMARY KEY,
     pc_p_id BIGINT UNSIGNED NOT NULL,
-    pc_u_login VARCHAR(50) NOT NULL,
+    -- the author, by id: a login can change, and the author's login is read with a join
+    pc_u_id BIGINT UNSIGNED NOT NULL,
     pc_text TEXT NOT NULL,
     pc_publishedAt DATETIME NOT NULL,
-    INDEX (pc_u_login),
+    INDEX (pc_u_id),
     FOREIGN KEY (pc_p_id) REFERENCES post (p_id) 
+    ON DELETE NO ACTION
+    ON UPDATE NO ACTION,
+    FOREIGN KEY (pc_u_id) REFERENCES user (u_id)
     ON DELETE NO ACTION
     ON UPDATE NO ACTION
 ) ENGINE = InnoDB;
@@ -156,9 +166,9 @@ INSERT INTO user(u_ur_id, u_ui_id, u_email, u_login, u_passwordHash)
 VALUES (3, 6, 'andrey2008@example.com', 'Andrey2008', '$2a$10$0uNMNhsxr//txDO190rHx.2OIvKM4JMxfKMRIvY5wUSXy2TCdVpRO');
 
 -- category table
-INSERT INTO category(c_title, c_slug) VALUES ("Development","develop");
-INSERT INTO category(c_title, c_slug) VALUES ("Admin", "admin");
-INSERT INTO category(c_title, c_slug) VALUES ("Design", "design");
+INSERT INTO category(c_title_en, c_title_ru, c_slug) VALUES ('Development', 'Разработка', 'develop');
+INSERT INTO category(c_title_en, c_title_ru, c_slug) VALUES ('Administration', 'Администрирование', 'admin');
+INSERT INTO category(c_title_en, c_title_ru, c_slug) VALUES ('Design', 'Дизайн', 'design');
 
 -- post table: p_content is Markdown (view.Markdown). In the first post, WS-\\* is an escaped
 -- asterisk (MySQL reads \\ as one backslash), which would otherwise start emphasis.
@@ -188,13 +198,13 @@ VALUES (5, 3, 'Японский дизайн — больше, чем миним
  
  
 
--- comment table
-INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
-VALUES (1, 'Andrey2008', 'Cool', '2014-08-4 22:00:00');
-INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
-VALUES (3, 'Andrey2008', 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00');
-INSERT INTO post_comment(pc_p_id, pc_u_login, pc_text, pc_publishedAt)
-VALUES (4, 'writer', 'Отличная статья, спасибо!', '2022-01-03 18:40:00');
+-- comment table: user 6 is Andrey2008, user 2 is writer
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
+VALUES (1, 6, 'Cool', '2014-08-4 22:00:00');
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
+VALUES (3, 6, 'Thanks, the dual-boot part was exactly what I needed.', '2022-01-02 10:15:00');
+INSERT INTO post_comment(pc_p_id, pc_u_id, pc_text, pc_publishedAt)
+VALUES (4, 2, 'Отличная статья, спасибо!', '2022-01-03 18:40:00');
 
 -- tag table 
 

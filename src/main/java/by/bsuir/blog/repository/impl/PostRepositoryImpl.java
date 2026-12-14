@@ -1,9 +1,12 @@
 package by.bsuir.blog.repository.impl;
 
+import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
+import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
@@ -14,6 +17,7 @@ import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
+import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
@@ -28,6 +32,7 @@ public class PostRepositoryImpl
 
         private final Table rowTable;
         private final Table countTable;
+        private final Table monthTable;
         /** The select list of a list page: the columns of PostRow, with the content cut short */
         private final String rowColumns;
 
@@ -35,6 +40,7 @@ public class PostRepositoryImpl
                 super(entityManager, metadata, PostEntity.class);
                 this.rowTable = metadata.entityTable(PostRow.class);
                 this.countTable = metadata.entityTable(CountRow.class);
+                this.monthTable = metadata.entityTable(MonthCount.class);
                 this.rowColumns = QueryUtils.cols(this.rowTable).replace("p_content",
                                 "LEFT(p_content, " + LIST_CONTENT_LENGTH + ") AS p_content");
         }
@@ -46,7 +52,7 @@ public class PostRepositoryImpl
 
                 try {
                         return Optional.ofNullable(this.entityManager.createQuery(
-                                        cs.select(cs.where(cb.equal(table.getColumn("p_title"), title))))
+                                        cs.select(cs.where(cb.equal(table.getColumn(BlogMetadata.P_TITLE), title))))
                                         .getSingleResult());
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
@@ -78,13 +84,13 @@ public class PostRepositoryImpl
         }
 
         @Override
-        public List<PostRow> getPostWithUserComment(String login) throws PostRepositoryException {
+        public List<PostRow> getPostWithUserComment(long userId) throws PostRepositoryException {
                 try {
                         // IN, not a JOIN with post_comment: a post the user commented on several times is listed once
                         return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + FROM
-                                        + " WHERE p_id IN (SELECT pc_p_id FROM post_comment WHERE pc_u_login=?)"
+                                        + " WHERE p_id IN (SELECT pc_p_id FROM post_comment WHERE pc_u_id=?)"
                                         + " ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC;",
-                                        login, this.rowTable).getResultList();
+                                        userId, this.rowTable).getResultList();
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }
@@ -99,8 +105,32 @@ public class PostRepositoryImpl
                 try {
                         return this.entityManager.<PostRow>createQuery("SELECT " + this.rowColumns + FROM + where
                                         // drafts have no publication date; the id keeps pages apart when dates are equal
-                                        + " ORDER BY COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC"
+                                        + " ORDER BY " + (filter.isPinnedFirst() ? "p_pinned DESC, " : "")
+                                        + "COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC"
                                         + " LIMIT ? OFFSET ?;", values, this.rowTable).getResultList();
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        @Override
+        public List<MonthCount> getMonthCounts(Timestamp liveAt) throws PostRepositoryException {
+                try {
+                        // the DATETIME values are UTC, and YEAR() and MONTH() read them as stored
+                        return this.entityManager.<MonthCount>createQuery("SELECT YEAR(p_publishedAt) AS p_year,"
+                                        + " MONTH(p_publishedAt) AS p_month, COUNT(*) AS posts FROM post"
+                                        + " WHERE p_published = 1 AND p_publishedAt <= ?"
+                                        + " GROUP BY p_year, p_month ORDER BY p_year DESC, p_month DESC;", liveAt,
+                                        this.monthTable).getResultList();
+                } catch (MapperException e) {
+                        throw new PostRepositoryException(e);
+                }
+        }
+
+        @Override
+        public void updatePinned(PostEntity post) throws PostRepositoryException {
+                try {
+                        this.entityManager.update(this.table, post, Collections.singleton(BlogMetadata.P_PINNED));
                 } catch (MapperException e) {
                         throw new PostRepositoryException(e);
                 }
@@ -157,6 +187,25 @@ public class PostRepositoryImpl
                         String pattern = QueryUtils.containing(filter.getText());
                         values.add(pattern);
                         values.add(pattern);
+                }
+                if (filter.getPublishedFrom() != null) {
+                        // a range, not YEAR() and MONTH(), so that an index on p_publishedAt could serve it
+                        conditions.add("p_publishedAt >= ?");
+                        values.add(filter.getPublishedFrom());
+                }
+                if (filter.getPublishedBefore() != null) {
+                        conditions.add("p_publishedAt < ?");
+                        values.add(filter.getPublishedBefore());
+                }
+                if (filter.getRelatedTo() > 0) {
+                        // the post's category is read by a subquery, and so are the posts that share a tag
+                        // with it: the caller needs to know nothing of the post but its id
+                        conditions.add("p_id <> ? AND (p_c_id = (SELECT related.p_c_id FROM post related WHERE related.p_id = ?)"
+                                        + " OR p_id IN (SELECT other.pt_p_id FROM post_tag other"
+                                        + " JOIN post_tag own ON own.pt_t_id = other.pt_t_id WHERE own.pt_p_id = ?))");
+                        values.add(filter.getRelatedTo());
+                        values.add(filter.getRelatedTo());
+                        values.add(filter.getRelatedTo());
                 }
                 return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
         }

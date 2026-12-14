@@ -5,13 +5,12 @@ import java.util.Optional;
 
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.Sidebar;
 import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 public interface PostService {
-
-    List<Post> getAll() throws PostServiceException;
 
     /**
      * Page {@code page} (from 1) of the published posts, newest first, each with its author, category
@@ -19,8 +18,37 @@ public interface PostService {
      */
     Optional<Page<Post>> getLatestPost(int page) throws PostServiceException;
 
+    /**
+     * Page {@code page} of the feed: the published posts as {@link #getLatestPost} lists them, but the
+     * pinned ones first. Every post is counted and paged once, so the pinned posts open page 1 (they
+     * spill onto page 2 only if there are more than a page of them) and the others follow, newest
+     * first. A pinned draft or scheduled post is not listed until the public may see it.
+     */
+    Optional<Page<Post>> getFeed(int page) throws PostServiceException;
+
+    /**
+     * Pins the post with this id to the top of the feed, or unpins it; nothing else of it changes.
+     *
+     * @return false if there is no such post
+     */
+    boolean setPinned(long postId, boolean pinned) throws ValidationException, PostServiceException;
+
     /** Page {@code page} of the published posts with this tag (by title); empty if there is no such page */
     Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException;
+
+    /**
+     * Page {@code page} of the published posts of a month (UTC, as every date), newest first; empty if
+     * there is no such page. A month without visible posts has one empty page.
+     *
+     * @throws ValidationException
+     *             if the year is not from {@link #MIN_YEAR} to {@link #MAX_YEAR} or the month not from
+     *             1 to 12
+     */
+    Optional<Page<Post>> getMonthPost(int year, int month, int page) throws ValidationException, PostServiceException;
+
+    /** The years an archive month may have: those a DATETIME column holds */
+    int MIN_YEAR = 1000;
+    int MAX_YEAR = 9999;
 
     /** Page {@code page} of the published posts in this category (by slug); empty if there is no such page */
     Optional<Page<Post>> getCategoryPost(String categorySlug, int page)
@@ -47,7 +75,7 @@ public interface PostService {
      * published flag and that user's comments on it; drafts included, which the
      * caller filters with {@code PostVisibility}
      */
-    List<Post> getWithUserComment(String login) throws ValidationException, PostServiceException;
+    List<Post> getWithUserComment(long userId) throws ValidationException, PostServiceException;
 
     /**
      * Page {@code page} of every post of the user, drafts included, newest first (a draft by its
@@ -68,6 +96,28 @@ public interface PostService {
     List<TagCount> getTagIndex() throws PostServiceException;
 
     Optional<Post> getBySlug(String slug) throws ValidationException, PostServiceException;
+
+    /**
+     * What the sidebar shows, counting only the posts the public sees now (published, dated now or
+     * earlier): the categories with such posts, the {@link #SIDEBAR_TAGS} most used tags and the
+     * months with posts, each with its number of posts. Three queries, read anew for every page that
+     * shows it, so that it is never out of date (a scheduled post appears in it at its date).
+     */
+    Sidebar getSidebar() throws PostServiceException;
+
+    /** How many tags the sidebar lists at most; the tag index lists them all */
+    int SIDEBAR_TAGS = 10;
+
+    /**
+     * Up to {@link #RELATED_POSTS} posts related to the post with this id, newest first: visible to
+     * the public (published, dated now or earlier), in its category or sharing at least one of its
+     * tags, the post itself left out; in one query. Each has its title, slug, author, category and
+     * dates, but no tags or comments.
+     */
+    List<Post> getRelated(long postId) throws ValidationException, PostServiceException;
+
+    /** How many related posts are shown under a post at most */
+    int RELATED_POSTS = 5;
 
     /** The post with this id, with its author, category, tags and comments; empty if there is none */
     Optional<Post> getById(long postId) throws ValidationException, PostServiceException;

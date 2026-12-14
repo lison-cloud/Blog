@@ -99,14 +99,11 @@ public final class FakeTagRepository
         return where(t -> isLinked(t.getId(), post));
     }
 
-    @Override
-    public long add(String title) throws TagRepositoryException {
+    /** Stores a tag with this title, as a test's starting data, and returns its id */
+    public long insert(String title) throws RepositoryException {
         Tag tag = new Tag();
         tag.setTitle(title);
-        if (getByTitle(title).isPresent()) {
-            throw new TagRepositoryException("Duplicate entry '" + title + "' for key 'tag.t_title'");
-        }
-        return idOf(insert(tag));
+        return add(tag);
     }
 
     /** Like the unique key on t_title, which compares without case */
@@ -143,11 +140,6 @@ public final class FakeTagRepository
     }
 
     @Override
-    public void removePostTag(Object tagId, Object postId) throws TagRepositoryException {
-        this.postTags.remove(Arrays.asList(((Number) tagId).longValue(), ((Number) postId).longValue()));
-    }
-
-    @Override
     public void removePostTagByPostId(Object postId) throws TagRepositoryException {
         long post = ((Number) postId).longValue();
         this.postTags.removeIf(pt -> pt.get(1) == post);
@@ -174,6 +166,14 @@ public final class FakeTagRepository
                 .collect(Collectors.toSet());
         return this.postTags.stream().filter(pt -> tagIds.contains(pt.get(0))).map(pt -> pt.get(1))
                 .collect(Collectors.toList());
+    }
+
+    /** The titles, in lower case, of the tags linked to the post; tags are one per title without case */
+    Set<String> titlesOf(long postId) {
+        Set<Long> tagIds = this.postTags.stream().filter(pt -> pt.get(1) == postId).map(pt -> pt.get(0))
+                .collect(Collectors.toSet());
+        return where(t -> tagIds.contains(t.getId())).stream().map(t -> t.getTitle().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
     }
 
 }

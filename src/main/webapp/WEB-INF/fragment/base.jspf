@@ -5,8 +5,11 @@
 <%@ taglib prefix="template" tagdir="/WEB-INF/tags/template" %>
 <%@ taglib prefix="format" tagdir="/WEB-INF/tags/format" %>
 
-<%-- The page's language, from the session (LocaleFilter accepts only en and ru); error pages can be
-     reached without LocaleFilter, so lang may be unset. <html lang> uses pageLang too. --%>
-<c:set var="pageLang" value="${sessionScope.lang == 'ru' ? 'ru' : 'en'}" />
+<%-- The page's language (en or ru, chosen through LocaleFilter; en without a session) and the
+     logged-in user (a SessionUser, or nothing), read from the session without creating one: pages
+     are compiled with session="false" (sessionless.jspf), so they cannot read sessionScope and an
+     anonymous reader gets no cookie. <html lang> uses pageLang too; the views read ${account}. --%>
+<c:set var="pageLang" value="${blog:language(pageContext.request)}" />
+<c:set var="account" value="${blog:account(pageContext.request)}" />
 <fmt:setLocale value="${pageLang}"/>
 <fmt:setBundle basename="Blog-messages" />

@@ -154,6 +154,16 @@ class UserServiceImplTest {
     }
 
     @Test
+    void testRegisterRejectsALoginOrEmailTakenInAnotherCase() {
+        assertThrows(LoginTakenException.class,
+                () -> this.service.register("other@example.com", "Anna", "secret"));
+        assertThrows(EmailTakenException.class,
+                () -> this.service.register("ANNA@example.com", "someoneelse", "secret"));
+
+        assertEquals(1, this.users.rows().size());
+    }
+
+    @Test
     void testRegisterRejectsInvalidInputAndStoresNothing() {
         assertThrows(ValidationException.class, () -> this.service.register("not-an-email", "boris", "secret"));
         assertThrows(ValidationException.class, () -> this.service.register(null, "boris", "secret"));
@@ -226,19 +236,19 @@ class UserServiceImplTest {
     @Test
     void testGetByLoginOfUnknownUserGivesEmpty() throws Exception {
         assertFalse(this.service.getByLogin("nobody").isPresent());
-        assertFalse(this.service.getByLogin("Anna").isPresent());
+    }
+
+    @Test
+    void testGetByLoginIgnoresCaseAsMySqlDoes() throws Exception {
+        // utf8mb4_unicode_ci: "Anna" and "anna" are one login (review H8)
+        assertEquals("anna", this.service.getByLogin("Anna").get().getLogin());
+        assertEquals("anna", this.service.getByLogin("ANNA").get().getLogin());
     }
 
     @Test
     void testGetByLoginRejectsInvalidLogin() {
         assertThrows(ValidationException.class, () -> this.service.getByLogin(null));
         assertThrows(ValidationException.class, () -> this.service.getByLogin(""));
-    }
-
-    @Test
-    void testGetByEmailFindsUserOrGivesEmpty() throws Exception {
-        assertEquals("anna", this.service.getByEmail("anna@example.com").get().getLogin());
-        assertFalse(this.service.getByEmail("nobody@example.com").isPresent());
     }
 
     @Test
@@ -272,108 +282,6 @@ class UserServiceImplTest {
         info.setRegisteredAt(stored.getUserInfo().getRegisteredAt());
         user.setUserInfo(info);
         return user;
-    }
-
-    @Test
-    void testUpdateChangesEmailLoginRoleAndNameButKeepsHashAndRegistrationDate() throws Exception {
-        String hash = this.anna.getPasswordHash();
-        User user = annaView();
-        user.setEmail("anna.k@example.com");
-        user.setLogin("annak");
-        user.setUserRole("admin");
-        user.getUserInfo().setName("Anna");
-        user.getUserInfo().setSurname("Karenina");
-        user.getUserInfo().setRegisteredAt(null);
-
-        this.service.update(user);
-
-        UserEntity stored = this.users.find(this.anna.getId()).get();
-        assertEquals("anna.k@example.com", stored.getEmail());
-        assertEquals("annak", stored.getLogin());
-        assertEquals(FakeUserRoleRepository.ADMIN, stored.getUserRoleId());
-        assertEquals(hash, stored.getPasswordHash());
-        UserInfo info = this.userInfos.find(stored.getUserInfoId()).get();
-        assertEquals("Karenina", info.getSurname());
-        assertEquals(Timestamp.valueOf("2026-01-02 03:04:05"), info.getRegisteredAt());
-        assertEquals(1, this.transactions.calls());
-        assertTrue(this.service.authenticate("anna.k@example.com", "anna-dev").isPresent());
-    }
-
-    @Test
-    void testUpdateWritesOnlyTheUsersOwnInfoRow() throws Exception {
-        UserInfo other = new UserInfo();
-        other.setName("Boris");
-        this.userInfos.insert(other);
-        User user = annaView();
-        user.getUserInfo().setId(other.getId());
-        user.getUserInfo().setName("Hacked");
-
-        this.service.update(user);
-
-        assertEquals("Boris", this.userInfos.find(other.getId()).get().getName());
-        assertEquals("Hacked", this.userInfos.find(this.anna.getUserInfoId()).get().getName());
-    }
-
-    @Test
-    void testUpdateCreatesAnInfoRowForAUserWithoutOne() throws Exception {
-        UserEntity admin = this.users.insert(entity("admin@example.com", "admin", "x", FakeUserRoleRepository.ADMIN,
-                null));
-        User user = this.service.getByLogin("admin").get();
-        UserInfo info = new UserInfo();
-        info.setName("Site");
-        user.setUserInfo(info);
-
-        this.service.update(user);
-
-        Long infoId = this.users.find(admin.getId()).get().getUserInfoId();
-        assertEquals("Site", this.userInfos.find(infoId).get().getName());
-        assertNotNull(this.userInfos.find(infoId).get().getRegisteredAt());
-    }
-
-    @Test
-    void testUpdateOfLoginRenamesTheUsersComments() throws Exception {
-        PostCommentEntity comment = new PostCommentEntity();
-        comment.setUserLogin("anna");
-        comment.setText("mine");
-        this.comments.insert(comment);
-        User user = annaView();
-        user.setLogin("annak");
-
-        this.service.update(user);
-
-        assertEquals("annak", this.comments.rows().get(0).getUserLogin());
-    }
-
-    @Test
-    void testUpdateRejectsTakenLoginOrEmailOfAnotherUser() throws Exception {
-        this.service.register("boris@example.com", "boris", "boris-dev");
-        User login = annaView();
-        login.setLogin("boris");
-        User email = annaView();
-        email.setEmail("boris@example.com");
-
-        assertThrows(LoginTakenException.class, () -> this.service.update(login));
-        assertThrows(EmailTakenException.class, () -> this.service.update(email));
-        assertEquals("anna", this.users.find(this.anna.getId()).get().getLogin());
-    }
-
-    @Test
-    void testUpdateKeepingOwnLoginAndEmailIsAllowed() throws Exception {
-        User user = annaView();
-        user.getUserInfo().setName("Anya");
-
-        this.service.update(user);
-
-        assertEquals("Anya", this.service.getByLogin("anna").get().getUserInfo().getName());
-    }
-
-    @Test
-    void testUpdateRejectsInvalidInput() throws Exception {
-        assertThrows(ValidationException.class, () -> this.service.update(null));
-        User user = annaView();
-        user.setEmail("not-an-email");
-        assertThrows(ValidationException.class, () -> this.service.update(user));
-        assertEquals("anna@example.com", this.users.find(this.anna.getId()).get().getEmail());
     }
 
     @Test
@@ -423,7 +331,7 @@ class UserServiceImplTest {
     @Test
     void testDeleteRefusesUserWithComments() throws Exception {
         PostCommentEntity comment = new PostCommentEntity();
-        comment.setUserLogin("anna");
+        comment.setUserId(this.anna.getId());
         comment.setText("mine");
         this.comments.insert(comment);
 
@@ -488,9 +396,9 @@ class UserServiceImplTest {
     }
 
     @Test
-    void testChangeAccountChangesEmailAndLoginAndRenamesTheComments() throws Exception {
+    void testChangeAccountChangesEmailAndLoginAndTheCommentsShowTheNewLogin() throws Exception {
         PostCommentEntity comment = new PostCommentEntity();
-        comment.setUserLogin("anna");
+        comment.setUserId(this.anna.getId());
         comment.setText("mine");
         this.comments.insert(comment);
 
@@ -498,7 +406,8 @@ class UserServiceImplTest {
 
         assertEquals("anna.k@example.com", this.anna.getEmail());
         assertEquals("annak", this.anna.getLogin());
-        assertEquals("annak", comment.getUserLogin());
+        assertEquals(this.anna.getId(), comment.getUserId());
+        assertEquals("annak", this.comments.getRow(comment.getId()).get().getUserLogin());
         assertEquals(FakeUserRoleRepository.WRITER, this.anna.getUserRoleId());
         assertTrue(this.service.authenticate("anna.k@example.com", "anna-dev").isPresent());
     }
@@ -545,7 +454,7 @@ class UserServiceImplTest {
         this.users.withInfos(this.userInfos);
         UserEntity boris = this.users.insert(entity("boris@example.com", "boris", "x", FakeUserRoleRepository.USER, null));
         PostCommentEntity comment = new PostCommentEntity();
-        comment.setUserLogin("boris");
+        comment.setUserId(boris.getId());
         comment.setText("hi");
         this.comments.insert(comment);
         PostEntity post = new PostEntity();

@@ -61,8 +61,9 @@ public final class RssFeed {
             if (post.getPublishedAt() != null) {
                 element(xml, "pubDate", date(post.getPublishedAt()));
             }
-            if (post.getCategory() != null && post.getCategory().getTitle() != null) {
-                element(xml, "category", post.getCategory().getTitle());
+            // the English title, whatever the channel's language: feed readers fetch without a session
+            if (post.getCategory() != null && post.getCategory().getTitleEn() != null) {
+                element(xml, "category", post.getCategory().getTitleEn());
             }
             element(xml, "description", Markdown.excerpt(post.getContent(), EXCERPT_LENGTH));
             xml.append("</item>\n");

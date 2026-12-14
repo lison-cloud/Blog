@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -69,7 +70,7 @@ class SettingsActionTest {
         return request;
     }
 
-    private static String run(Action action, FakeHttpServletRequest request) throws Exception {
+    private static ActionResult run(Action action, FakeHttpServletRequest request) throws Exception {
         return action.execute(request.proxy(), new FakeHttpServletResponse().proxy());
     }
 
@@ -87,7 +88,7 @@ class SettingsActionTest {
 
     @Test
     void testTheProfileFormSavesTheNameAndRedirectsWithANotice() throws Exception {
-        String view = run(new UpdateProfileAction(this.userService), post("name", "Анна", "surname", "Каренина"));
+        ActionResult view = run(new UpdateProfileAction(this.userService), post("name", "Анна", "surname", "Каренина"));
 
         assertEquals(SettingsAction.PAGE, view);
         assertEquals("Каренина", this.infos.find(this.anna.getUserInfoId()).get().getSurname());
@@ -118,7 +119,7 @@ class SettingsActionTest {
 
     @Test
     void testAChangedLoginReachesTheSessionOnTheNextRequest() throws Exception {
-        String view = run(new UpdateAccountAction(this.userService),
+        ActionResult view = run(new UpdateAccountAction(this.userService),
                 post("email", "anna.k@example.com", "login", "annak", "password", "anna-dev"));
         assertEquals(SettingsAction.PAGE, view);
         assertEquals("annak", this.anna.getLogin());
@@ -172,7 +173,7 @@ class SettingsActionTest {
         FakeHttpSession other = new FakeHttpSession().with(SessionUser.ATTRIBUTE, this.session.attribute(SessionUser.ATTRIBUTE));
         String before = this.session.id();
 
-        String view = run(new ChangePasswordAction(this.userService),
+        ActionResult view = run(new ChangePasswordAction(this.userService),
                 post("password", "anna-dev", "newPassword", "новый", "passwordRepeat", "новый"));
 
         assertEquals(SettingsAction.PAGE, view);

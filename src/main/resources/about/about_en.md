@@ -1,0 +1,21 @@
+Blog is a small multi-author blog about software development, system administration and design. Its writers publish articles in English and in Russian, and its readers discuss them in the comments.
+
+# Who writes here
+
+Posts are written by the blog's writers; each post links to its author's page, which lists everything they have published. Accounts are made writers by the blog's administrators.
+
+# Taking part
+
+Anyone can read every published post without an account. To comment, [sign up](controller?action=signUp) with an email address and a password, then [log in](controller?action=login). If you would like to write for the blog, ask an administrator, for example in a comment.
+
+# Finding posts
+
+The feed starts with the posts the administrators have pinned, followed by the newest ones. You can also browse by category, by tag, by month in the archive, or search titles and texts. The [RSS feed](controller?action=rss) brings new posts to your feed reader.
+
+# Privacy
+
+The blog loads nothing from other servers: its fonts and styles come from the blog itself. Reading sets no cookie; a session cookie is set only when you choose a language, log in or open a form. Your email address is never shown to other readers.
+
+# Contact
+
+The blog is run by its [administrator](controller?action=userProfile&userLogin=admin). Each post belongs to its author.

@@ -16,6 +16,8 @@ public class Post
     private boolean published;
     /** Published, but with a publication date still in the future: shown only to its author and admins */
     private boolean scheduled;
+    /** Pinned by an admin: the feed lists it first while it is visible */
+    private boolean pinned;
     private Timestamp publishedAt;
     private Timestamp createdAt;
     private Timestamp updatedAt;
@@ -27,6 +29,9 @@ public class Post
     private List<String> tags;
 
     private List<PostComment> comments;
+
+    /** How many comments the post has; set on the posts of a list page, whose comments are not read */
+    private long commentCount;
 
     public Post() {
 
@@ -82,6 +87,14 @@ public class Post
 
     public void setScheduled(boolean scheduled) {
         this.scheduled = scheduled;
+    }
+
+    public boolean isPinned() {
+        return pinned;
+    }
+
+    public void setPinned(boolean pinned) {
+        this.pinned = pinned;
     }
 
     public Timestamp getPublishedAt() {
@@ -140,11 +153,19 @@ public class Post
         this.comments = comments;
     }
 
+    public long getCommentCount() {
+        return commentCount;
+    }
+
+    public void setCommentCount(long commentCount) {
+        this.commentCount = commentCount;
+    }
+
     @Override
     public String toString() {
         return "Post [category=" + category + ", comments=" + comments + ", content=" + content + ", createdAt="
-                + createdAt + ", id=" + id + ", published=" + published + ", scheduled=" + scheduled + ", publishedAt=" + publishedAt + ", slug="
-                + slug + ", tags=" + tags + ", title=" + title + ", updatedAt=" + updatedAt + ", userLogin=" + userLogin
+                + createdAt + ", id=" + id + ", published=" + published + ", scheduled=" + scheduled + ", pinned=" + pinned + ", publishedAt=" + publishedAt + ", slug="
+                + slug + ", commentCount=" + commentCount + ", tags=" + tags + ", title=" + title + ", updatedAt=" + updatedAt + ", userLogin=" + userLogin
                 + "]";
     }
 

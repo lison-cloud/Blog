@@ -16,10 +16,12 @@ import java.util.Map;
 import by.bsuir.blog.action.Action;
 import by.bsuir.blog.action.ActionFactory;
 import by.bsuir.blog.action.RegisteredAction;
+import by.bsuir.blog.action.impl.AboutAction;
 import by.bsuir.blog.action.impl.ActionFactoryImpl;
 import by.bsuir.blog.action.impl.AdminCategoriesAction;
 import by.bsuir.blog.action.impl.AdminTagsAction;
 import by.bsuir.blog.action.impl.AdminUsersAction;
+import by.bsuir.blog.action.impl.ArchiveAction;
 import by.bsuir.blog.action.impl.CreateCategoryAction;
 import by.bsuir.blog.action.impl.DeleteCategoryAction;
 import by.bsuir.blog.action.impl.RenameCategoryAction;
@@ -35,6 +37,7 @@ import by.bsuir.blog.action.impl.EditPostAction;
 import by.bsuir.blog.action.impl.LoginAction;
 import by.bsuir.blog.action.impl.LogoutAction;
 import by.bsuir.blog.action.impl.MergeTagAction;
+import by.bsuir.blog.action.impl.PinPostAction;
 import by.bsuir.blog.action.impl.PostDetailAction;
 import by.bsuir.blog.action.impl.RelatedPostAction;
 import by.bsuir.blog.action.impl.RssAction;
@@ -89,7 +92,9 @@ import by.bsuir.blog.service.impl.TagServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
 import by.bsuir.blog.service.util.PasswordGenerator;
 import by.bsuir.blog.service.util.impl.AuthenticationUtilImpl;
+import by.bsuir.blog.view.AboutText;
 import by.bsuir.blog.view.NavigationMenu;
+import by.bsuir.blog.view.SidebarContent;
 
 /**
  * Builds the application's objects and connects them: the one place that decides which
@@ -98,7 +103,8 @@ import by.bsuir.blog.view.NavigationMenu;
  * repositories, services, actions, action factory. Each object is created once and shared.
  * <p>
  * {@code PersistenceListener} calls it once at startup. Nothing here connects to the database, so
- * the application starts even when the database is down.
+ * the application starts even when the database is down; it reads the about page's text from the
+ * class path.
  */
 public final class CompositionRoot {
 
@@ -142,7 +148,7 @@ public final class CompositionRoot {
                 postRepository, postCommentRepository, new AuthenticationUtilImpl(), transactions);
         TagService tagService = new TagServiceImpl(tagRepository, transactions);
         CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
-        PostCommentService postCommentService = new PostCommentServiceImpl(postRepository, postCommentRepository);
+        PostCommentService postCommentService = new PostCommentServiceImpl(postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
                 tagRepository, postCommentRepository, postCommentService, transactions, Clock.systemUTC());
 
@@ -150,14 +156,18 @@ public final class CompositionRoot {
         // rule the controller checks before running it: who may run it and with which HTTP methods
         // (GET for pages that only show something, POST for everything that changes state)
         Map<String, RegisteredAction> actions = new HashMap<>();
-        Action home = new DefaultAction(postService);
+        // the sidebar of the reading pages, read for each of them (SidebarContent says why)
+        SidebarContent sidebar = new SidebarContent(postService);
+        Action home = new DefaultAction(postService, sidebar);
         register(actions, "", get(ANYONE), home);
         register(actions, "latestpost", get(ANYONE), home);
-        register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService));
-        register(actions, "relatedpost", get(ANYONE), new RelatedPostAction(postService, categoryService, tagService));
+        register(actions, "postdetail", get(ANYONE), new PostDetailAction(postService, sidebar));
+        register(actions, "relatedpost", get(ANYONE), new RelatedPostAction(postService, categoryService, tagService, sidebar));
         register(actions, "search", get(ANYONE), new SearchAction(postService));
-        register(actions, "tags", get(ANYONE), new TagIndexAction(postService));
+        register(actions, "archive", get(ANYONE), new ArchiveAction(postService, sidebar));
+        register(actions, "tags", get(ANYONE), new TagIndexAction(postService, sidebar));
         register(actions, "rss", get(ANYONE), new RssAction(postService));
+        register(actions, "about", get(ANYONE), new AboutAction(AboutText.fromClassPath(), sidebar));
         register(actions, "userprofile", get(ANYONE), new UserProfileAction(userService));
         register(actions, "userpost", get(ANYONE), new UserPostAction(postService, userService));
         register(actions, "usercomment", get(ANYONE), new UserCommentAction(postService, userService));
@@ -189,6 +199,9 @@ public final class CompositionRoot {
         register(actions, "renametag", post(ADMIN), new RenameTagAction(tagService));
         register(actions, "deletetag", post(ADMIN), new DeleteTagAction(tagService));
         register(actions, "mergetag", post(ADMIN), new MergeTagAction(tagService));
+        // pinning a post to the top of the feed
+        register(actions, "pinpost", post(ADMIN), new PinPostAction(postService, true));
+        register(actions, "unpinpost", post(ADMIN), new PinPostAction(postService, false));
         register(actions, "resetpassword", post(ADMIN),
                 new ResetPasswordAction(userService, new PasswordGenerator(new SecureRandom())));
 

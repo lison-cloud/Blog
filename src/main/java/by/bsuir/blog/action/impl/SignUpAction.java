@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
@@ -28,15 +29,15 @@ public class SignUpAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         if (SessionUser.of(request).isPresent()) {
-            return "/blog";
+            return ActionResult.home();
         }
 
         // GET shows the form; only a POST creates an account
         if (!AccessRule.POST.equals(request.getMethod())) {
-            return "/WEB-INF/pages/signUp.jsp";
+            return ActionResult.forward("/WEB-INF/pages/signUp.jsp");
         }
 
         String email = (String) request.getParameter(EMAIL_PARAM);
@@ -72,12 +73,12 @@ public class SignUpAction
         }
         SessionUser.logIn(request, account.get());
         // a visitor who went from the log-in page to sign up goes back where the log-in would have
-        return AccessControl.takeTarget(request.getSession());
+        return AccessControl.takeTarget(request.getSession()).map(ActionResult::redirect).orElse(ActionResult.home());
     }
 
-    private String failure(HttpServletRequest request, String messageKey) {
+    private ActionResult failure(HttpServletRequest request, String messageKey) {
         request.setAttribute("signup_failure", true);
         request.setAttribute("failure_message", messageKey);
-        return "/WEB-INF/pages/signUp.jsp";
+        return ActionResult.forward("/WEB-INF/pages/signUp.jsp");
     }
 }

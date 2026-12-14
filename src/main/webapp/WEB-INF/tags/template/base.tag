@@ -3,7 +3,8 @@
               required="true" %>
 <%@ include file="/WEB-INF/fragment/base.jspf" %>
 <%-- The layout of every page but log-in and sign-up: skip link, header (banner), navbar (nav), the
-     page's content in <main id="main">, footer (contentinfo). htmlTitle is the page's own name, shown
+     page's content in <main id="main">, on a reading page the sidebar (complementary), footer
+     (contentinfo). htmlTitle is the page's own name, shown
      in the window's title before the blog's name; the page prints its one <h1> itself. --%>
 <c:set var="pageTitle" value="${fn:trim(htmlTitle)}" />
 <!DOCTYPE html>
@@ -15,13 +16,29 @@
         <%@ include file="/WEB-INF/fragment/skipLink.jspf" %>
         <%@ include file="/WEB-INF/fragment/header.jspf" %>
         <%@ include file="/WEB-INF/fragment/navbar.jspf" %>
-        <main id="main" class="container site-main" tabindex="-1">
-            <jsp:doBody />
-        </main>
+        <c:choose>
+            <%-- a reading page: the sidebar (fragment/sidebar.jspf) after the content, beside it on a wide screen --%>
+            <c:when test="${not empty sidebar}">
+                <div class="container page-columns">
+                    <main id="main" class="site-main" tabindex="-1">
+                        <jsp:doBody />
+                    </main>
+                    <%@ include file="/WEB-INF/fragment/sidebar.jspf" %>
+                </div>
+            </c:when>
+            <c:otherwise>
+                <main id="main" class="container site-main" tabindex="-1">
+                    <jsp:doBody />
+                </main>
+            </c:otherwise>
+        </c:choose>
         <footer class="site-footer">
             <div class="container footer-bar">
                 <a href="<c:url value='/' />" class="footer-name"><fmt:message key="blog.name" /></a>
-                <a href="<c:url value='/controller'><c:param name='action' value='rss' /></c:url>" class="footer-rss" type="application/rss+xml"><fmt:message key="blog.rss" /></a>
+                <ul class="footer-links">
+                    <li><a href="<c:url value='/controller'><c:param name='action' value='about' /></c:url>" class="footer-link" ${fn:toLowerCase(param.action) == 'about' ? 'aria-current="page"' : ''}><fmt:message key="blog.about" /></a></li>
+                    <li><a href="<c:url value='/controller'><c:param name='action' value='rss' /></c:url>" class="footer-rss" type="application/rss+xml"><fmt:message key="blog.rss" /></a></li>
+                </ul>
             </div>
         </footer>
     </body>

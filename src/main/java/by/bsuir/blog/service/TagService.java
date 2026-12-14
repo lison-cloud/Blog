@@ -10,19 +10,7 @@ import by.bsuir.blog.service.exception.TitleTakenException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 public interface TagService {
-    List<Tag> getAll() throws TagServiceException;
-
-    List<Tag> getPostTag(long postId) throws ValidationException, TagServiceException;
-
-    List<Tag> addPostTag(long postId, List<String> list) throws ValidationException, TagServiceException;
-
-    void save(Tag tag) throws ValidationException, TagServiceException;
-
-    Optional<Tag> save(String title) throws ValidationException, TagServiceException;
-
     Optional<Tag> getByTitle(String title) throws ValidationException, TagServiceException;
-
-    void update(Tag tag) throws ValidationException, TagServiceException;
 
     /** Removes the tag's links to posts and then the tag, in one transaction; nothing for an unknown id */
     void delete(long tagId) throws ValidationException, TagServiceException;

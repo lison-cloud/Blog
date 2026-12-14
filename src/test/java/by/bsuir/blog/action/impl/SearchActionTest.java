@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -76,7 +77,7 @@ class SearchActionTest {
     void testAPagePastTheLastIsNotFound() throws Exception {
         FakeHttpServletRequest request = search("pools", null).param(Action.PAGE_PARAM, "2");
 
-        assertEquals("/WEB-INF/pages/notFound.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
     }
 }

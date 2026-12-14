@@ -1,10 +1,14 @@
-<%-- A list of posts (DefaultAction: the feed; RelatedPostAction: a category or a tag). Request
-     attributes: posts and postPage (PostList), and listCategory or listTag for a category or tag list.
+<%-- A list of posts (DefaultAction: the feed; RelatedPostAction: a category or a tag; ArchiveAction: a
+     month). Request attributes: posts and postPage (PostList), and listCategory, listTag or
+     archiveYear and archiveMonth for a category, tag or month.
      The heading names the list; the window's title is the blog's name on the feed. --%>
 <c:choose>
     <c:when test="${not empty listCategory}">
-        <fmt:message key="blog.category.${listCategory.slug}" var="translated" />
-        <c:set var="listTitle" value="${fn:startsWith(translated, '???') ? listCategory.title : translated}" />
+        <c:set var="listTitle" value="${listCategory.titleIn(pageLang)}" />
+        <c:set var="windowTitle" value="${listTitle}" />
+    </c:when>
+    <c:when test="${not empty archiveMonth}">
+        <fmt:message key="blog.archiveheading" var="listTitle"><fmt:param value="${blog:monthName(archiveYear, archiveMonth, pageLang)}" /></fmt:message>
         <c:set var="windowTitle" value="${listTitle}" />
     </c:when>
     <c:when test="${not empty listTag}">

@@ -2,11 +2,15 @@ package by.bsuir.blog.service.impl;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -15,8 +19,10 @@ import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.dto.Sidebar;
 import by.bsuir.blog.dto.TagCount;
-import by.bsuir.blog.entities.PostCommentEntity;
+import by.bsuir.blog.entities.CommentCountRow;
+import by.bsuir.blog.entities.PostCommentRow;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
@@ -99,41 +105,24 @@ public class PostServiceImpl
         return published && publishedAt != null && publishedAt.after(now);
     }
 
-    @Override
-    public List<Post> getAll() throws PostServiceException {
-        List<Post> posts = new ArrayList<>();
-        try {
-            for (PostEntity p : this.postRepository.getAll()) {
-                Post post = this.convertToPost(p);
-                post.setUserLogin(
-                        this.userRepository.find(p.getUserId())
-                                .orElseThrow(PostServiceException::new).getLogin());
-                posts.add(post);
-            }
-        } catch (RepositoryException | ValidationException e) {
-            throw new PostServiceException(e);
-        }
-        return posts;
-    }
-
     /**
      * In two queries whatever the number of posts and comments: the posts with their authors (one
      * join), and all of the user's comments, which are then given to their posts (none for a user who
      * commented on nothing)
      */
     @Override
-    public List<Post> getWithUserComment(String login) throws ValidationException, PostServiceException {
-        ValidationUtil.isValidLogin(login);
+    public List<Post> getWithUserComment(long userId) throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(userId);
 
         Timestamp now = now();
         List<Post> posts = new ArrayList<>();
         try {
-            List<PostRow> rows = this.postRepository.getPostWithUserComment(login);
+            List<PostRow> rows = this.postRepository.getPostWithUserComment(userId);
             if (rows.isEmpty()) {
                 return posts;
             }
             Map<Long, List<PostComment>> comments = new HashMap<>();
-            for (PostCommentEntity entity : this.postCommentRepository.getByUserLogin(login)) {
+            for (PostCommentRow entity : this.postCommentRepository.getByUserId(userId)) {
                 comments.computeIfAbsent(entity.getPostId(), id -> new ArrayList<>()).add(toComment(entity));
             }
             for (PostRow row : rows) {
@@ -148,11 +137,12 @@ public class PostServiceImpl
         return posts;
     }
 
-    private static PostComment toComment(PostCommentEntity entity) {
+    private static PostComment toComment(PostCommentRow entity) {
         PostComment comment = new PostComment();
         comment.setId(entity.getId());
         comment.setText(entity.getText());
         comment.setPublishedAt(entity.getPublishedAt());
+        comment.setUserId(entity.getUserId());
         comment.setUserLogin(entity.getUserLogin());
         return comment;
     }
@@ -166,11 +156,44 @@ public class PostServiceImpl
         }
     }
 
+    /** The tags by their number of visible posts, the most first; the tag index's query, sorted again */
+    private static final Comparator<TagCount> MOST_USED = Comparator.comparingLong(TagCount::getPosts).reversed()
+            .thenComparing(tag -> tag.getTitle().toLowerCase(Locale.ROOT));
+
+    @Override
+    public Sidebar getSidebar() throws PostServiceException {
+        Timestamp now = now();
+        try {
+            List<TagCount> tags = new ArrayList<>(this.tagRepository.getWithPostCounts(now));
+            tags.sort(MOST_USED);
+            return new Sidebar(this.categoryRepository.getWithPostCounts(now),
+                    tags.subList(0, Math.min(SIDEBAR_TAGS, tags.size())), this.postRepository.getMonthCounts(now));
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
+
     @Override
     public Optional<Post> getBySlug(String slug) throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(slug);
         try {
             return this.toFullPost(this.postRepository.getBySlug(slug));
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
+
+    @Override
+    public List<Post> getRelated(long postId) throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(postId);
+        Timestamp now = now();
+        try {
+            List<Post> related = new ArrayList<>();
+            for (PostRow row : this.postRepository.getPage(PostFilter.published(now).relatedTo(postId), 0,
+                    RELATED_POSTS)) {
+                related.add(convertToPost(row, Collections.<String>emptyList(), now));
+            }
+            return related;
         } catch (RepositoryException e) {
             throw new PostServiceException(e);
         }
@@ -375,6 +398,7 @@ public class PostServiceImpl
 
         post.setPublished(entity.isPublished());
         post.setScheduled(isScheduled(entity.isPublished(), entity.getPublishedAt(), now()));
+        post.setPinned(entity.isPinned());
         post.setPublishedAt(entity.getPublishedAt());
         post.setUpdatedAt(entity.getUpdatedAt());
         post.setCreatedAt(entity.getCreatedAt());
@@ -423,6 +447,28 @@ public class PostServiceImpl
     }
 
     @Override
+    public Optional<Page<Post>> getFeed(int page) throws PostServiceException {
+        return this.page(PostFilter.published(now()).pinnedFirst(), page);
+    }
+
+    /** Load, modify, save: only the pinned column is written, so an edit at the same time keeps its changes */
+    @Override
+    public boolean setPinned(long postId, boolean pinned) throws ValidationException, PostServiceException {
+        ValidationUtil.isZeroOrLess(postId);
+        try {
+            Optional<PostEntity> stored = this.postRepository.find(postId);
+            if (!stored.isPresent()) {
+                return false;
+            }
+            stored.get().setPinned(pinned);
+            this.postRepository.updatePinned(stored.get());
+            return true;
+        } catch (RepositoryException e) {
+            throw new PostServiceException(e);
+        }
+    }
+
+    @Override
     public Optional<Page<Post>> getTagPost(String tag, int page) throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(tag);
         return this.page(PostFilter.published(now()).withTag(tag), page);
@@ -433,6 +479,21 @@ public class PostServiceImpl
             throws ValidationException, PostServiceException {
         ValidationUtil.isZeroLength(categorySlug);
         return this.page(PostFilter.published(now()).withCategory(categorySlug), page);
+    }
+
+    @Override
+    public Optional<Page<Post>> getMonthPost(int year, int month, int page)
+            throws ValidationException, PostServiceException {
+        if (year < MIN_YEAR || year > MAX_YEAR || month < 1 || month > 12) {
+            throw new ValidationException("no such month: " + year + "-" + month);
+        }
+        YearMonth archived = YearMonth.of(year, month);
+        YearMonth next = archived.plusMonths(1);
+        Timestamp from = Timestamp.from(archived.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+        // no upper bound after December 9999: DATETIME ends there, and MySQL would refuse the year 10000
+        Timestamp before = next.getYear() > MAX_YEAR ? null
+                : Timestamp.from(next.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+        return this.page(PostFilter.published(now()).publishedBetween(from, before), page);
     }
 
     @Override
@@ -462,9 +523,10 @@ public class PostServiceImpl
     }
 
     /**
-     * Page {@code number} of the posts that pass the filter, in three queries whatever the page size
-     * (review G1): the count, the posts with their authors and categories, and the tags of those
-     * posts. A page that does not exist costs only the count.
+     * Page {@code number} of the posts that pass the filter, in four queries whatever the page size
+     * (review G1): the count, the posts with their authors and categories, the tags of those posts
+     * and their numbers of comments. A page that does not exist costs only the count, an empty one
+     * only the count and the posts.
      */
     private Optional<Page<Post>> page(PostFilter filter, int number) throws PostServiceException {
         if (number < 1) {
@@ -480,14 +542,20 @@ public class PostServiceImpl
             List<PostRow> rows = total == 0 ? Collections.<PostRow>emptyList()
                     : this.postRepository.getPage(filter, Page.offset(number), Page.SIZE);
 
+            List<Long> ids = rows.stream().map(PostRow::getId).collect(Collectors.toList());
             Map<Long, List<String>> tags = new HashMap<>();
-            for (PostTagRow tag : this.tagRepository.getByPostIds(
-                    rows.stream().map(PostRow::getId).collect(Collectors.toList()))) {
+            for (PostTagRow tag : this.tagRepository.getByPostIds(ids)) {
                 tags.computeIfAbsent(tag.getPostId(), id -> new ArrayList<>()).add(tag.getTagTitle());
+            }
+            Map<Long, Long> commentCounts = new HashMap<>();
+            for (CommentCountRow count : this.postCommentRepository.countByPostIds(ids)) {
+                commentCounts.put(count.getPostId(), count.getTotal());
             }
             List<Post> posts = new ArrayList<>();
             for (PostRow row : rows) {
-                posts.add(convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>()), now));
+                Post post = convertToPost(row, tags.getOrDefault(row.getId(), new ArrayList<>()), now);
+                post.setCommentCount(commentCounts.getOrDefault(row.getId(), 0L));
+                posts.add(post);
             }
             return Optional.of(new Page<>(posts, number, total));
         } catch (RepositoryException e) {
@@ -504,13 +572,15 @@ public class PostServiceImpl
         post.setContent(row.getContent());
         post.setPublished(row.isPublished());
         post.setScheduled(isScheduled(row.isPublished(), row.getPublishedAt(), now));
+        post.setPinned(row.isPinned());
         post.setPublishedAt(row.getPublishedAt());
         post.setUpdatedAt(row.getUpdatedAt());
         post.setCreatedAt(row.getCreatedAt());
         post.setUserLogin(row.getUserLogin());
         Category category = new Category();
         category.setId(row.getCategoryId());
-        category.setTitle(row.getCategoryTitle());
+        category.setTitleEn(row.getCategoryTitleEn());
+        category.setTitleRu(row.getCategoryTitleRu());
         category.setSlug(row.getCategorySlug());
         post.setCategory(category);
         post.setTags(tags);

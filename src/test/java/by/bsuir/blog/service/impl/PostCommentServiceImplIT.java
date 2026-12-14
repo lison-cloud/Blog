@@ -1,8 +1,8 @@
 package by.bsuir.blog.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
-import java.sql.Timestamp;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +13,6 @@ import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
-import by.bsuir.blog.repository.impl.PostRepositoryImpl;
 import by.bsuir.blog.service.PostCommentService;
 
 /** {@link PostCommentServiceImpl} on the real repositories and MySQL */
@@ -27,8 +26,7 @@ class PostCommentServiceImplIT {
     void setUp() throws Exception {
         this.db = IntegrationDatabase.fresh();
         this.comments = new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata());
-        this.service = new PostCommentServiceImpl(new PostRepositoryImpl(this.db.entityManager(), this.db.metadata()),
-                this.comments);
+        this.service = new PostCommentServiceImpl(this.comments);
     }
 
     @AfterEach
@@ -37,30 +35,28 @@ class PostCommentServiceImplIT {
     }
 
     @Test
-    void testSaveBySlugStoresTheCommentOnThatPost() throws Exception {
+    void testSaveStoresTheCommentOnThatPost() throws Exception {
         PostComment comment = new PostComment();
-        comment.setUserLogin("alexey");
+        comment.setUserId(3);
         comment.setText("Спасибо");
 
-        this.service.save(comment, "599503");
+        this.service.save(comment, 2);
 
-        PostCommentEntity stored = this.comments.getByPostIdAndUserLogin(2, "alexey").get(0);
+        PostCommentEntity stored = this.comments.getByPostId(2).get(0);
         assertEquals("Спасибо", stored.getText());
+        assertEquals(3, stored.getUserId());
+        PostComment shown = this.service.getPostComment(2).get(0);
+        assertEquals("alexey", shown.getUserLogin());
+        assertEquals(3, shown.getUserId());
     }
 
     @Test
-    void testUpdateChangesTheTextAndKeepsPostAuthorAndDate() throws Exception {
-        PostComment edited = new PostComment();
-        edited.setId(2);
-        edited.setText("Edited");
+    void testGetByIdGivesTheAuthorsIdAndLogin() throws Exception {
+        PostComment comment = this.service.getById(3).get();
 
-        this.service.update(edited);
-
-        PostCommentEntity stored = this.comments.find(2).get();
-        assertEquals("Edited", stored.getText());
-        assertEquals(3, stored.getPostId());
-        assertEquals("Andrey2008", stored.getUserLogin());
-        assertEquals(Timestamp.valueOf("2022-01-02 10:15:00"), stored.getPublishedAt());
+        assertEquals(2, comment.getUserId());
+        assertEquals("writer", comment.getUserLogin());
+        assertFalse(this.service.getById(999).isPresent());
     }
 
 }

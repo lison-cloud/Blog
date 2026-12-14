@@ -16,20 +16,8 @@ import by.bsuir.blog.mapper.exception.CriteriaUpdateException;
 public class CriteriaBuilderImpl
         implements CriteriaBuilder {
 
-    private static CriteriaBuilder instance;
-
-    private CriteriaBuilderImpl() {
-    }
-
-    public static CriteriaBuilder newInstance() {
-        if (instance == null) {
-            synchronized (CriteriaBuilderImpl.class) {
-                if (instance == null) {
-                    instance = new CriteriaBuilderImpl();
-                }
-            }
-        }
-        return instance;
+    /** It keeps no state, so each entity manager can have its own */
+    public CriteriaBuilderImpl() {
     }
 
     @Override

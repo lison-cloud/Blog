@@ -17,7 +17,7 @@ import by.bsuir.blog.mapper.exception.CriteriaSelectException;
 
 class CriteriaSelectImplTest {
 
-    private final Table table = new BookMetadata();
+    private final Table table = BookMetadata.book();
 
     @Test
     void testCriteriaRejectsNullTable() {

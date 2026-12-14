@@ -9,6 +9,8 @@ public class PostComment
     private long id;
     private String text;
     private Timestamp publishedAt;
+    /** The author's id, which ownership checks compare; the login is only for showing */
+    private long userId;
     private String userLogin;
 
     public PostComment() {
@@ -39,6 +41,14 @@ public class PostComment
         this.publishedAt = publishedAt;
     }
 
+    public long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(long userId) {
+        this.userId = userId;
+    }
+
     public String getUserLogin() {
         return userLogin;
     }
@@ -49,7 +59,7 @@ public class PostComment
 
     @Override
     public String toString() {
-        return "PostComment [id=" + id + ", stamp=" + publishedAt + ", text=" + text + ", userLogin=" + userLogin
+        return "PostComment [id=" + id + ", stamp=" + publishedAt + ", text=" + text + ", userId=" + userId + ", userLogin=" + userLogin
                 + "]";
     }
 

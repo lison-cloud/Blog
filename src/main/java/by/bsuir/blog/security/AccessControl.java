@@ -20,16 +20,13 @@ public final class AccessControl {
      */
     public static final String TARGET_ATTRIBUTE = "target";
 
-    /** Where to go after logging in when no target is remembered, or the one remembered is refused */
-    public static final String HOME = "/blog";
-
     /**
-     * A target to come back to: an address of the controller of this application (context path
-     * {@code /blog}), with an optional query string of URL-safe and percent-encoded characters only. No
-     * scheme, host, {@code //}, backslash, space or line break can get through, so a target cannot send
-     * the browser to another site, or put anything into the {@code Location} header but this address.
+     * A target to come back to, as a path inside the application: the controller, with an optional
+     * query string of URL-safe and percent-encoded characters only. No scheme, host, {@code //},
+     * backslash, space or line break can get through, so a target cannot send the browser to another
+     * site, or put anything into the {@code Location} header but an address of this application.
      */
-    private static final Pattern SAFE_TARGET = Pattern.compile("/blog/controller(\\?[A-Za-z0-9._~%&=+-]*)?");
+    private static final Pattern SAFE_TARGET = Pattern.compile("/controller(\\?[A-Za-z0-9._~%&=+-]*)?");
 
     /** What the controller does with a request */
     public enum Verdict {
@@ -48,29 +45,43 @@ public final class AccessControl {
     private AccessControl() {
     }
 
-    /** The target if it is a safe address to come back to after logging in (see {@link #SAFE_TARGET}) */
-    public static Optional<String> safeTarget(String target) {
-        return target != null && SAFE_TARGET.matcher(target).matches() ? Optional.of(target) : Optional.empty();
+    /**
+     * The target as a path inside the application, if it is a safe address to come back to after
+     * logging in: the request's context path followed by a path that {@link #SAFE_TARGET} accepts,
+     * as a browser addresses the page ({@code /blog/controller?action=postDetail&postSlug=a} under
+     * the context path {@code /blog} gives {@code /controller?action=postDetail&postSlug=a})
+     */
+    public static Optional<String> safeTarget(HttpServletRequest request, String target) {
+        String contextPath = request.getContextPath();
+        if (target == null || !target.startsWith(contextPath)) {
+            return Optional.empty();
+        }
+        return insideApp(target.substring(contextPath.length()));
+    }
+
+    /** The path inside the application if {@link #SAFE_TARGET} accepts it */
+    private static Optional<String> insideApp(String path) {
+        return path != null && SAFE_TARGET.matcher(path).matches() ? Optional.of(path) : Optional.empty();
     }
 
     /**
-     * Remembers in the session where to go after logging in, if the target is safe; an unsafe one
-     * is ignored. The controller remembers the page of a GET it sent to log in; {@code LoginAction}
-     * remembers the page that the log-in link names, such as the post whose "log in to comment" link
-     * was followed.
+     * Remembers in the session where to go after logging in, as a path inside the application, if
+     * the target is safe ({@link #safeTarget}); an unsafe one is ignored. The controller remembers the
+     * page of a GET it sent to log in; {@code LoginAction} remembers the page that the log-in link
+     * names, such as the post whose "log in to comment" link was followed.
      */
-    public static void rememberTarget(HttpSession session, String target) {
-        safeTarget(target).ifPresent(safe -> session.setAttribute(TARGET_ATTRIBUTE, safe));
+    public static void rememberTarget(HttpServletRequest request, String target) {
+        safeTarget(request, target).ifPresent(safe -> request.getSession().setAttribute(TARGET_ATTRIBUTE, safe));
     }
 
     /**
-     * The remembered target, removed from the session, if it is safe; else {@link #HOME}. Called after
-     * a successful log-in or sign-up.
+     * The remembered target, a path inside the application, removed from the session; empty if none
+     * is remembered or the one remembered is not safe. Called after a successful log-in or sign-up.
      */
-    public static String takeTarget(HttpSession session) {
+    public static Optional<String> takeTarget(HttpSession session) {
         Object target = session.getAttribute(TARGET_ATTRIBUTE);
         session.removeAttribute(TARGET_ATTRIBUTE);
-        return safeTarget(target instanceof String ? (String) target : null).orElse(HOME);
+        return insideApp(target instanceof String ? (String) target : null);
     }
 
     public static Verdict check(AccessRule rule, HttpServletRequest request) {

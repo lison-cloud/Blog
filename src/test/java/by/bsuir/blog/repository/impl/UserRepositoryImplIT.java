@@ -23,6 +23,7 @@ import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.UserInfoRepository;
 import by.bsuir.blog.repository.UserRepository;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
 /** {@link UserRepositoryImpl} and {@link UserInfoRepositoryImpl} on MySQL, starting from create.sql's seed */
@@ -64,6 +65,19 @@ class UserRepositoryImplIT {
         assertEquals(Long.valueOf(2), writer.getUserInfoId());
         assertTrue(writer.getPasswordHash().startsWith("$2a$10$"));
         assertEquals(2, this.users.getByEmail("writer@example.com").get().getId());
+    }
+
+    @Test
+    void testLoginAndEmailAreComparedWithoutCase() throws Exception {
+        // what FakeUserRepository imitates (review H8)
+        assertEquals(2, this.users.getByLogin("WRITER").get().getId());
+        assertEquals(2, this.users.getByEmail("Writer@Example.com").get().getId());
+        UserEntity sameLogin = user("Writer", null);
+        UserEntity sameEmail = user("someone", null);
+        sameEmail.setEmail("WRITER@example.com");
+
+        assertThrows(DuplicateKeyException.class, () -> this.users.add(sameLogin));
+        assertThrows(DuplicateKeyException.class, () -> this.users.add(sameEmail));
     }
 
     @Test

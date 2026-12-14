@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -22,7 +23,7 @@ import by.bsuir.blog.security.SessionUser;
 class UserCommentActionTest {
 
     private final ActionFixture blog = new ActionFixture();
-    private final Action action = new UserCommentAction(this.blog.postService, ActionFixture.userService());
+    private final Action action = new UserCommentAction(this.blog.postService, this.blog.userService());
 
     private final FakeHttpServletResponse response = new FakeHttpServletResponse();
 
@@ -41,7 +42,7 @@ class UserCommentActionTest {
                 ? FakeHttpServletRequest.get().session(new FakeHttpSession())
                 : ActionFixture.request("GET", viewer);
         request.param(Action.USER_LOGIN, login);
-        assertEquals("/WEB-INF/pages/userComment.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/userComment.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         assertEquals(login, ((User) request.attribute("user")).getLogin());
         return (List<Post>) request.attribute("posts");
     }
@@ -85,7 +86,7 @@ class UserCommentActionTest {
         FakeHttpServletRequest request = FakeHttpServletRequest.get().session(new FakeHttpSession())
                 .param(Action.USER_LOGIN, "nobody");
 
-        assertEquals("/WEB-INF/pages/notFound.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
     }
 }

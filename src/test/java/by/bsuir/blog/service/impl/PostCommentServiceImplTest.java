@@ -16,22 +16,25 @@ import org.junit.jupiter.api.Test;
 import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.repository.FakeCategoryRepository;
 import by.bsuir.blog.repository.FakePostCommentRepository;
 import by.bsuir.blog.repository.FakePostRepository;
 import by.bsuir.blog.repository.FakeTagRepository;
 import by.bsuir.blog.repository.FakeUserRepository;
 import by.bsuir.blog.service.PostCommentService;
-import by.bsuir.blog.service.exception.PostCommentServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
 
 class PostCommentServiceImplTest {
 
+    private final FakeUserRepository users = new FakeUserRepository();
     private final FakePostCommentRepository comments = new FakePostCommentRepository();
-    private final FakePostRepository posts = new FakePostRepository(new FakeUserRepository(), new FakeCategoryRepository(),
+    private final FakePostRepository posts = new FakePostRepository(this.users, new FakeCategoryRepository(),
             new FakeTagRepository(), this.comments);
+    private final UserEntity anna = user("anna");
+    private final UserEntity boris = user("boris");
 
-    private final PostCommentService service = new PostCommentServiceImpl(this.posts, this.comments);
+    private final PostCommentService service = new PostCommentServiceImpl(this.comments);
 
     private final PostEntity pools = post("pools");
     private final PostEntity drafts = post("drafts");
@@ -44,9 +47,17 @@ class PostCommentServiceImplTest {
         return this.posts.insert(post);
     }
 
-    private static PostComment comment(String login, String text) {
+    private UserEntity user(String login) {
+        UserEntity user = new UserEntity();
+        user.setLogin(login);
+        user.setEmail(login + "@example.com");
+        return this.users.insert(user);
+    }
+
+    /** A comment as SendCommentAction makes it: the author by id */
+    private PostComment comment(String login, String text) {
         PostComment comment = new PostComment();
-        comment.setUserLogin(login);
+        comment.setUserId("anna".equals(login) ? this.anna.getId() : this.boris.getId());
         comment.setText(text);
         return comment;
     }
@@ -56,12 +67,12 @@ class PostCommentServiceImplTest {
     }
 
     @Test
-    void testSaveBySlugStoresCommentOnThatPostWithADate() throws Exception {
-        this.service.save(comment("anna", "Nice post"), "pools");
+    void testSaveStoresCommentOnThatPostWithADate() throws Exception {
+        this.service.save(comment("anna", "Nice post"), this.pools.getId());
 
         PostCommentEntity stored = this.comments.rows().get(0);
         assertEquals(this.pools.getId(), stored.getPostId());
-        assertEquals("anna", stored.getUserLogin());
+        assertEquals(this.anna.getId(), stored.getUserId());
         assertEquals("Nice post", stored.getText());
         assertNotNull(stored.getPublishedAt());
     }
@@ -75,68 +86,50 @@ class PostCommentServiceImplTest {
 
     @Test
     void testUserMayCommentMoreThanOnce() throws Exception {
-        this.service.save(comment("anna", "first"), "pools");
-        this.service.save(comment("anna", "second"), "pools");
-        this.service.save(comment("anna", "elsewhere"), "drafts");
+        this.service.save(comment("anna", "first"), this.pools.getId());
+        this.service.save(comment("anna", "second"), this.pools.getId());
+        this.service.save(comment("anna", "elsewhere"), this.drafts.getId());
 
         assertEquals(3, this.comments.rows().size());
     }
 
     @Test
-    void testSaveOnUnknownPostSlugStoresNothingAndSaysSo() throws Exception {
-        assertFalse(this.service.save(comment("anna", "Nice post"), "no-such-post"));
-        assertTrue(this.comments.rows().isEmpty());
-        assertTrue(this.service.save(comment("anna", "Nice post"), "pools"));
-    }
-
-    @Test
     void testSaveRejectsInvalidInput() {
-        assertThrows(ValidationException.class, () -> this.service.save(null, "pools"));
-        assertThrows(ValidationException.class, () -> this.service.save(comment("anna", "x"), ""));
+        assertThrows(ValidationException.class, () -> this.service.save(null, this.pools.getId()));
         assertThrows(ValidationException.class, () -> this.service.save(comment("anna", "x"), 0));
-        assertThrows(ValidationException.class, () -> this.service.save(comment("anna", " \n"), "pools"));
-        assertThrows(ValidationException.class, () -> this.service.save(comment("anna", null), "pools"));
+        assertThrows(ValidationException.class, () -> this.service.save(comment("anna", " \n"), this.pools.getId()));
+        assertThrows(ValidationException.class, () -> this.service.save(comment("anna", null), this.pools.getId()));
         assertThrows(ValidationException.class, () -> this.service.save(comment("anna", ""), this.drafts.getId()));
+        PostComment anonymous = comment("anna", "no author");
+        anonymous.setUserId(0);
+        assertThrows(ValidationException.class, () -> this.service.save(anonymous, this.pools.getId()));
         assertTrue(this.comments.rows().isEmpty());
     }
 
     @Test
     void testPostCommentsAreThatPostsInOrder() throws Exception {
-        this.service.save(comment("anna", "first"), "pools");
-        this.service.save(comment("boris", "other post"), "drafts");
-        this.service.save(comment("boris", "second"), "pools");
+        this.service.save(comment("anna", "first"), this.pools.getId());
+        this.service.save(comment("boris", "other post"), this.drafts.getId());
+        this.service.save(comment("boris", "second"), this.pools.getId());
 
         List<PostComment> comments = this.service.getPostComment(this.pools.getId());
 
         assertEquals(Arrays.asList("first", "second"), texts(comments));
         assertEquals("boris", comments.get(1).getUserLogin());
+        assertEquals(this.boris.getId(), comments.get(1).getUserId());
         assertNotNull(comments.get(1).getPublishedAt());
         assertTrue(this.service.getPostComment(999).isEmpty());
     }
 
     @Test
-    void testPostUserCommentsAreThatUsersOnThatPost() throws Exception {
-        this.service.save(comment("anna", "first"), "pools");
-        this.service.save(comment("boris", "by boris"), "pools");
-        this.service.save(comment("anna", "elsewhere"), "drafts");
-        this.service.save(comment("anna", "second"), "pools");
-
-        assertEquals(Arrays.asList("first", "second"),
-                texts(this.service.getPostUserComment(this.pools.getId(), "anna")));
-        assertTrue(this.service.getPostUserComment(this.drafts.getId(), "boris").isEmpty());
-    }
-
-    @Test
     void testLookupsRejectInvalidInput() {
         assertThrows(ValidationException.class, () -> this.service.getPostComment(0));
-        assertThrows(ValidationException.class, () -> this.service.getPostUserComment(0, "anna"));
-        assertThrows(ValidationException.class, () -> this.service.getPostUserComment(1, null));
     }
 
     @Test
     void testDeleteRemovesOnlyThatComment() throws Exception {
-        this.service.save(comment("anna", "kept"), "pools");
-        this.service.save(comment("anna", "deleted"), "pools");
+        this.service.save(comment("anna", "kept"), this.pools.getId());
+        this.service.save(comment("anna", "deleted"), this.pools.getId());
         long deleted = this.comments.rows().get(1).getId();
 
         this.service.delete(deleted);
@@ -149,54 +142,12 @@ class PostCommentServiceImplTest {
     @Test
     void testCommentDateIsTheTimeOfSaving() throws Exception {
         Timestamp before = new Timestamp(System.currentTimeMillis());
-        this.service.save(comment("anna", "now"), "pools");
+        this.service.save(comment("anna", "now"), this.pools.getId());
         Timestamp after = new Timestamp(System.currentTimeMillis());
 
         Timestamp saved = this.comments.rows().get(0).getPublishedAt();
         assertFalse(saved.before(before));
         assertFalse(saved.after(after));
-    }
-
-    @Test
-    void testUpdateChangesTheTextOnlyAndKeepsPostAuthorAndDate() throws Exception {
-        this.service.save(comment("anna", "Nice post"), "pools");
-        PostCommentEntity stored = this.comments.rows().get(0);
-        Timestamp date = stored.getPublishedAt();
-        // as an edit form sends it: id and text, nothing else
-        PostComment edited = new PostComment();
-        edited.setId(stored.getId());
-        edited.setText("Very nice post");
-
-        this.service.update(edited);
-
-        PostCommentEntity updated = this.comments.find(stored.getId()).get();
-        assertEquals("Very nice post", updated.getText());
-        // review D1: the post id used to be written as 0
-        assertEquals(this.pools.getId(), updated.getPostId());
-        assertEquals("anna", updated.getUserLogin());
-        assertEquals(date, updated.getPublishedAt());
-        assertEquals(1, this.comments.rows().size());
-    }
-
-    @Test
-    void testUpdateOfUnknownCommentFails() {
-        PostComment edited = comment("anna", "text");
-        edited.setId(999);
-
-        assertThrows(PostCommentServiceException.class, () -> this.service.update(edited));
-    }
-
-    @Test
-    void testUpdateRejectsInvalidInput() throws Exception {
-        this.service.save(comment("anna", "Nice post"), "pools");
-        PostComment noId = comment("anna", "text");
-        PostComment noText = comment("anna", "");
-        noText.setId(this.comments.rows().get(0).getId());
-
-        assertThrows(ValidationException.class, () -> this.service.update(null));
-        assertThrows(ValidationException.class, () -> this.service.update(noId));
-        assertThrows(ValidationException.class, () -> this.service.update(noText));
-        assertEquals("Nice post", this.comments.rows().get(0).getText());
     }
 
 }

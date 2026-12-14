@@ -1,6 +1,7 @@
 package by.bsuir.blog.metadata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,7 +15,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,17 +25,24 @@ import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Tag;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.dto.UserRole;
+import by.bsuir.blog.dto.UserSummary;
+import by.bsuir.blog.entities.AccountRow;
+import by.bsuir.blog.entities.CountRow;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
+import by.bsuir.blog.entities.PostRow;
+import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.entities.UserEntity;
 import by.bsuir.blog.mapper.Field;
 import by.bsuir.blog.mapper.Table;
 
 /**
- * Checks the metadata classes against the schema in create.sql: the same columns, the same
- * nullability, and a Java field that can hold NULL wherever the column allows it (review D2).
+ * Checks the tables of {@link BlogMetadata} against the schema in create.sql: the same columns, the
+ * same nullability, and a Java field that can hold NULL wherever the column allows it (review D2);
+ * and that every column of a projection is a column of the schema or computed by its query.
  */
 class BlogMetadataTest {
 
@@ -40,6 +50,12 @@ class BlogMetadataTest {
 
     private static final List<Class<?>> PERSISTED_CLASSES = Arrays.asList(UserEntity.class, PostEntity.class,
             PostCommentEntity.class, UserRole.class, UserInfo.class, Tag.class, Category.class);
+
+    private static final List<Class<?>> PROJECTION_CLASSES = Arrays.asList(PostRow.class, PostTagRow.class,
+            CountRow.class, AccountRow.class, TagCount.class, UserSummary.class);
+
+    /** Result columns of the projections that are computed in the query, not read from a table */
+    private static final List<String> COMPUTED_COLUMNS = Arrays.asList("total", "posts", "comments");
 
     private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (\\w+) \\((.*?)\\) ENGINE",
             Pattern.DOTALL);
@@ -94,6 +110,34 @@ class BlogMetadataTest {
                 field.set(row, null);
                 assertNull(field.get(row), table.name() + "." + column);
             }
+        }
+    }
+
+    @Test
+    void testEveryTableHasAnIdColumnThatMayNotBeNull() {
+        for (Class<?> persisted : PERSISTED_CLASSES) {
+            Table table = new BlogMetadata().entityTable(persisted);
+            assertNotNull(table.id(), table.name());
+            assertTrue(table.columns().contains(table.id()), table.name());
+            assertFalse(table.get(table.id()).isNull(), table.name());
+        }
+    }
+
+    @Test
+    void testEveryProjectionColumnIsAColumnOfTheSchemaOrComputed() throws IOException {
+        // a misspelt column of a projection would otherwise show only when its query runs
+        Set<String> schemaColumns = new TreeSet<>();
+        for (Map<String, Boolean> columns : schema().values()) {
+            schemaColumns.addAll(columns.keySet());
+        }
+        for (Class<?> projection : PROJECTION_CLASSES) {
+            Table table = new BlogMetadata().entityTable(projection);
+            assertNull(table.id(), table.name() + " is read only");
+            for (String column : table.columns()) {
+                assertTrue(schemaColumns.contains(column) || COMPUTED_COLUMNS.contains(column),
+                        table.name() + "." + column);
+            }
+            assertNotNull(table.constructor().newInstance(), table.name());
         }
     }
 

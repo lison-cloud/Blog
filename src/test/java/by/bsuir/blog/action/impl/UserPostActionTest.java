@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -20,7 +21,7 @@ import by.bsuir.blog.security.SessionUser;
 class UserPostActionTest {
 
     private final ActionFixture blog = new ActionFixture();
-    private final Action action = new UserPostAction(this.blog.postService, ActionFixture.userService());
+    private final Action action = new UserPostAction(this.blog.postService, this.blog.userService());
 
     private final FakeHttpServletResponse response = new FakeHttpServletResponse();
 
@@ -38,7 +39,7 @@ class UserPostActionTest {
 
     @SuppressWarnings("unchecked")
     private List<String> shown(FakeHttpServletRequest request) throws Exception {
-        assertEquals("/WEB-INF/pages/userPost.jsp", this.action.execute(request.proxy(), this.response.proxy()));
+        assertEquals(ActionResult.forward("/WEB-INF/pages/userPost.jsp"), this.action.execute(request.proxy(), this.response.proxy()));
         return ((List<Post>) request.attribute("posts")).stream().map(Post::getSlug).collect(Collectors.toList());
     }
 
@@ -56,12 +57,12 @@ class UserPostActionTest {
 
     @Test
     void testAnUnknownUserOrPageIsNotFound() throws Exception {
-        assertEquals("/WEB-INF/pages/notFound.jsp",
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"),
                 this.action.execute(request("nobody", null).proxy(), this.response.proxy()));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, this.response.status());
 
         FakeHttpServletResponse second = new FakeHttpServletResponse();
-        assertEquals("/WEB-INF/pages/notFound.jsp",
+        assertEquals(ActionResult.forward("/WEB-INF/pages/notFound.jsp"),
                 this.action.execute(request("anna", null).param(Action.PAGE_PARAM, "2").proxy(), second.proxy()));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, second.status());
     }

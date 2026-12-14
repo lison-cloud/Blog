@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
@@ -27,7 +28,7 @@ import by.bsuir.blog.view.Notice;
 public class ResetPasswordAction
         implements Action {
 
-    static final String VIEW = "/WEB-INF/pages/adminPassword.jsp";
+    static final ActionResult VIEW = ActionResult.forward("/WEB-INF/pages/adminPassword.jsp");
 
     private final UserService userService;
     private final PasswordGenerator passwords;
@@ -38,7 +39,7 @@ public class ResetPasswordAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         long userId = Action.idParameter(request, USER_ID);
         if (userId == 0) {
             return Action.notFound(response);

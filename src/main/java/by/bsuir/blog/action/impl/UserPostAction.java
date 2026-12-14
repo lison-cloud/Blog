@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.security.SessionUser;
 import by.bsuir.blog.dto.Page;
@@ -30,7 +31,7 @@ public class UserPostAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String login = SessionUser.of(request).map(SessionUser::getLogin).orElse(null);
 
@@ -61,7 +62,7 @@ public class UserPostAction
         }
         request.setAttribute("user", user.get());
         PostList.show(request, page.get());
-        return "/WEB-INF/pages/userPost.jsp";
+        return ActionResult.forward("/WEB-INF/pages/userPost.jsp");
     }
 
 }

@@ -88,7 +88,7 @@ class TransactionManagerImplTest {
     private static final String INSERT = "INSERT INTO book(b_title,b_pages) VALUES (?,?)";
     private static final String UPDATE = "UPDATE book SET b_title=?,b_pages=? WHERE b_id=?";
 
-    private final Table table = new BookMetadata();
+    private final Table table = BookMetadata.book();
     private final RecordingPool pool = new RecordingPool();
     private final TransactionManagerImpl transactions = new TransactionManagerImpl(this.pool);
     private final EntityManager em = new EntityManagerImpl(new QueryExecutorImpl(this.pool, this.transactions));

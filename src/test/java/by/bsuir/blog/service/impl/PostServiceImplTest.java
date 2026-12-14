@@ -21,8 +21,9 @@ import org.junit.jupiter.api.Test;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
-import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.dto.PostComment;
+import by.bsuir.blog.dto.Sidebar;
+import by.bsuir.blog.dto.TagCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.UserEntity;
@@ -52,7 +53,7 @@ class PostServiceImplTest {
     private final FakeTransactions transactions = new FakeTransactions();
 
     private final PostService service = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
-            this.comments, new PostCommentServiceImpl(this.posts, this.comments), this.transactions, CLOCK);
+            this.comments, new PostCommentServiceImpl(this.comments), this.transactions, CLOCK);
 
     private final UserEntity anna = user("anna");
     private final UserEntity boris = user("boris");
@@ -69,7 +70,8 @@ class PostServiceImplTest {
 
     private Category category(String title, String slug) {
         Category category = new Category();
-        category.setTitle(title);
+        category.setTitleEn(title);
+        category.setTitleRu(title + " (ru)");
         category.setSlug(slug);
         return this.categories.insert(category);
     }
@@ -89,7 +91,7 @@ class PostServiceImplTest {
         this.posts.insert(post);
         for (String title : tagTitles) {
             long tagId = this.tags.getByTitle(title).isPresent() ? this.tags.getByTitle(title).get().getId()
-                    : this.tags.add(title);
+                    : this.tags.insert(title);
             this.tags.addPostTag(tagId, post.getId());
         }
         return post;
@@ -98,7 +100,7 @@ class PostServiceImplTest {
     private PostCommentEntity comment(PostEntity post, UserEntity author, String text) {
         PostCommentEntity comment = new PostCommentEntity();
         comment.setPostId(post.getId());
-        comment.setUserLogin(author.getLogin());
+        comment.setUserId(author.getId());
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
         return this.comments.insert(comment);
@@ -125,7 +127,7 @@ class PostServiceImplTest {
 
     @Test
     void testSaveStoresPublishedPostWithAuthorCategoryAndTags() throws Exception {
-        long existingTag = this.tags.add("java");
+        long existingTag = this.tags.insert("java");
         Post post = new Post();
         post.setUserLogin("anna");
         post.setTitle("Connection pools");
@@ -379,7 +381,7 @@ class PostServiceImplTest {
         comment(second, this.boris, "by boris on second");
         comment(first, this.boris, "again by boris on first");
 
-        List<Post> commented = this.service.getWithUserComment("boris");
+        List<Post> commented = this.service.getWithUserComment(this.boris.getId());
 
         // each commented post once (review F2), newest first
         assertEquals(Arrays.asList("second", "first"), slugs(commented));
@@ -387,7 +389,7 @@ class PostServiceImplTest {
                 commented.get(0).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
         assertEquals(Arrays.asList("by boris on first", "again by boris on first"),
                 commented.get(1).getComments().stream().map(PostComment::getText).collect(Collectors.toList()));
-        assertTrue(this.service.getWithUserComment("nobody").isEmpty());
+        assertTrue(this.service.getWithUserComment(999).isEmpty());
     }
 
     @Test
@@ -398,7 +400,7 @@ class PostServiceImplTest {
             comment(post, this.boris, "on p" + i);
         }
 
-        List<Post> commented = this.service.getWithUserComment("boris");
+        List<Post> commented = this.service.getWithUserComment(this.boris.getId());
 
         assertEquals(5, commented.size());
         assertEquals(1, this.posts.commentedQueries);
@@ -622,24 +624,49 @@ class PostServiceImplTest {
     }
 
     @Test
-    void testAPageCostsACountAPageAndATagQueryWhateverItsSize() throws Exception {
+    void testAPageCostsACountAPageATagAndACommentCountQueryWhateverItsSize() throws Exception {
         seedMany(25);
 
         this.service.getLatestPost(1);
         assertEquals(1, this.posts.countQueries);
         assertEquals(1, this.posts.pageQueries);
         assertEquals(1, this.tags.postIdsQueries);
+        assertEquals(1, this.comments.countQueries);
 
         this.service.getCategoryPost("java", 3);
         assertEquals(2, this.posts.countQueries);
         assertEquals(2, this.posts.pageQueries);
         assertEquals(2, this.tags.postIdsQueries);
+        assertEquals(2, this.comments.countQueries);
 
         // a page that does not exist stops after the count
         this.service.getTagPost("java", 4);
         assertEquals(3, this.posts.countQueries);
         assertEquals(2, this.posts.pageQueries);
         assertEquals(2, this.tags.postIdsQueries);
+        assertEquals(2, this.comments.countQueries);
+    }
+
+    @Test
+    void testListedPostsCarryTheirNumberOfComments() throws Exception {
+        seedFeed();
+        PostEntity newest = this.posts.getBySlug("newest").get();
+        PostEntity middle = this.posts.getBySlug("middle").get();
+        comment(newest, this.anna, "one");
+        comment(newest, this.boris, "two");
+        comment(newest, this.anna, "three");
+        comment(middle, this.boris, "only");
+
+        List<Post> feed = items(this.service.getLatestPost(1));
+
+        assertEquals(Arrays.asList("newest", "middle", "old"), slugs(feed));
+        assertEquals(3, feed.get(0).getCommentCount());
+        assertEquals(1, feed.get(1).getCommentCount());
+        assertEquals(0, feed.get(2).getCommentCount());
+        // the same in every list, the author's own with drafts too
+        assertEquals(3, items(this.service.getTagPost("jdbc", 1)).get(0).getCommentCount());
+        assertEquals(1, items(this.service.getUserPost("anna", 1)).stream()
+                .filter(p -> p.getSlug().equals("middle")).findFirst().get().getCommentCount());
     }
 
     @Test
@@ -656,7 +683,7 @@ class PostServiceImplTest {
     /** A service whose clock says it is this UTC time */
     private PostService serviceAt(String utc) {
         return new PostServiceImpl(this.posts, this.users, this.categories, this.tags, this.comments,
-                new PostCommentServiceImpl(this.posts, this.comments), this.transactions,
+                new PostCommentServiceImpl(this.comments), this.transactions,
                 Clock.fixed(Instant.parse(utc), ZoneOffset.UTC));
     }
 
@@ -840,6 +867,207 @@ class PostServiceImplTest {
         assertEquals(Arrays.asList("java", "jdbc", "upcoming"),
                 later.stream().map(TagCount::getTitle).collect(Collectors.toList()));
         assertEquals(3, later.get(0).getPosts());
+    }
+
+
+    private long idOf(String slug) throws Exception {
+        return this.posts.getBySlug(slug).get().getId();
+    }
+
+    @Test
+    void testRelatedPostsShareTheCategoryOrATagNewestFirstWithoutThePostItself() throws Exception {
+        seedFeed();
+
+        // newest is in java with java and jdbc: old is in java, middle (in life) has jdbc
+        assertEquals(Arrays.asList("middle", "old"), slugs(this.service.getRelated(idOf("newest"))));
+        // middle is in life with jdbc: only newest shares the tag; boris-draft in life is a draft
+        assertEquals(Arrays.asList("newest"), slugs(this.service.getRelated(idOf("middle"))));
+        Post related = this.service.getRelated(idOf("old")).get(0);
+        assertEquals("newest", related.getSlug());
+        assertEquals("boris", related.getUserLogin());
+        assertEquals("java", related.getCategory().getSlug());
+    }
+
+    @Test
+    void testRelatedPostsLeaveOutDraftsAndScheduledPostsUntilTheirDate() throws Exception {
+        seedScheduled();
+
+        // anna-draft (java, java) and later (java, scheduled) are related to old but hidden
+        assertEquals(Arrays.asList("newest"), slugs(this.service.getRelated(idOf("old"))));
+        assertEquals(Arrays.asList("later", "newest"),
+                slugs(serviceAt("2026-07-01T09:00:00Z").getRelated(idOf("old"))));
+        // a draft's page lists the posts the public sees
+        assertEquals(Arrays.asList("newest", "old"), slugs(this.service.getRelated(idOf("anna-draft"))));
+    }
+
+    @Test
+    void testRelatedPostsAreAtMostFiveAndCostOneQuery() throws Exception {
+        seedMany(8);
+        int pages = this.posts.pageQueries;
+
+        List<Post> related = this.service.getRelated(idOf("p1"));
+
+        assertEquals(PostService.RELATED_POSTS, related.size());
+        assertEquals(Arrays.asList("p8", "p7", "p6", "p5", "p4"), slugs(related));
+        assertEquals(pages + 1, this.posts.pageQueries);
+        assertEquals(0, this.posts.countQueries);
+    }
+
+    @Test
+    void testAPostWithNothingRelatedHasAnEmptyList() throws Exception {
+        PostEntity alone = post("alone", this.anna, this.life, "2026-01-01 10:00:00", "2026-01-01 10:00:00", "solo");
+        post("other", this.anna, this.java, "2026-01-02 10:00:00", "2026-01-02 10:00:00", "java");
+
+        assertTrue(this.service.getRelated(alone.getId()).isEmpty());
+        assertThrows(ValidationException.class, () -> this.service.getRelated(0));
+    }
+
+
+    @Test
+    void testTheFeedListsPinnedVisiblePostsFirstAndCountsEveryPostOnce() throws Exception {
+        seedMany(12);
+        this.posts.getBySlug("p2").get().setPinned(true);
+        this.posts.getBySlug("p5").get().setPinned(true);
+        // pinned but hidden: a draft
+        this.posts.getBySlug("draft").get().setPinned(true);
+
+        Page<Post> first = this.service.getFeed(1).get();
+        Page<Post> second = this.service.getFeed(2).get();
+
+        assertEquals(Arrays.asList("p5", "p2", "p12", "p11", "p10", "p9", "p8", "p7", "p6", "p4"),
+                slugs(first.getItems()));
+        assertTrue(first.getItems().get(0).isPinned());
+        assertFalse(first.getItems().get(2).isPinned());
+        assertEquals(Arrays.asList("p3", "p1"), slugs(second.getItems()));
+        assertEquals(12, first.getTotal());
+        // the other lists keep their order
+        assertEquals("p12", items(this.service.getLatestPost(1)).get(0).getSlug());
+        assertEquals("p12", items(this.service.getTagPost("java", 1)).get(0).getSlug());
+    }
+
+    @Test
+    void testAPinnedScheduledPostJoinsTheTopOfTheFeedAtItsDate() throws Exception {
+        seedScheduled();
+        this.posts.getBySlug("later").get().setPinned(true);
+
+        assertEquals("newest", items(this.service.getFeed(1)).get(0).getSlug());
+        assertEquals("later", items(serviceAt("2026-07-01T09:00:00Z").getFeed(1)).get(0).getSlug());
+    }
+
+    @Test
+    void testSetPinnedChangesOnlyTheFlagAndSaysWhetherThePostExists() throws Exception {
+        PostEntity post = post("p", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-01 10:00:00", "java");
+
+        assertTrue(this.service.setPinned(post.getId(), true));
+        assertTrue(this.posts.getBySlug("p").get().isPinned());
+        assertTrue(this.service.getBySlug("p").get().isPinned());
+        assertTrue(this.service.setPinned(post.getId(), false));
+        assertFalse(this.posts.getBySlug("p").get().isPinned());
+        assertEquals(2, this.posts.pinnedUpdates);
+
+        assertFalse(this.service.setPinned(999, true));
+        assertEquals(2, this.posts.pinnedUpdates);
+        assertThrows(ValidationException.class, () -> this.service.setPinned(0, true));
+    }
+
+    @Test
+    void testUpdatingAPostKeepsItsPin() throws Exception {
+        PostEntity stored = post("p", this.anna, this.java, "2026-01-01 10:00:00", "2026-01-01 10:00:00", "java");
+        stored.setPinned(true);
+        Post post = this.service.getBySlug("p").get();
+        post.setTitle("Another title");
+
+        this.service.update(post);
+
+        assertTrue(this.posts.getBySlug("p").get().isPinned());
+    }
+
+
+    @Test
+    void testAMonthListsTheVisiblePostsPublishedInIt() throws Exception {
+        seedScheduled();
+        post("march-first", this.anna, this.life, "2026-02-20 10:00:00", "2026-03-01 00:00:00");
+        post("february-last", this.anna, this.life, "2026-02-20 10:00:00", "2026-02-28 23:59:59");
+
+        // newest (03-02) and march-first; the draft created in March has no publication date
+        assertEquals(Arrays.asList("newest", "march-first"), slugs(items(this.service.getMonthPost(2026, 3, 1))));
+        assertEquals(Arrays.asList("february-last", "middle"), slugs(items(this.service.getMonthPost(2026, 2, 1))));
+        // later is scheduled for July
+        assertEquals(0, this.service.getMonthPost(2026, 7, 1).get().getTotal());
+        assertEquals(Arrays.asList("later"),
+                slugs(items(serviceAt("2026-07-01T09:00:00Z").getMonthPost(2026, 7, 1))));
+        assertFalse(this.service.getMonthPost(2026, 3, 2).isPresent());
+    }
+
+    @Test
+    void testAMonthOutOfRangeIsAValidationError() {
+        for (int[] month : new int[][] { { 2026, 0 }, { 2026, 13 }, { 999, 1 }, { 10000, 1 }, { -1, 5 } }) {
+            assertThrows(ValidationException.class, () -> this.service.getMonthPost(month[0], month[1], 1),
+                    Arrays.toString(month));
+        }
+    }
+
+    @Test
+    void testTheLastMonthOfTheRangeHasNoUpperBound() throws Exception {
+        assertEquals(0, this.service.getMonthPost(PostService.MAX_YEAR, 12, 1).get().getTotal());
+        assertEquals(0, this.service.getMonthPost(PostService.MIN_YEAR, 1, 1).get().getTotal());
+    }
+
+
+    @Test
+    void testTheSidebarCountsOnlyThePostsThePublicSees() throws Exception {
+        seedScheduled();
+
+        Sidebar sidebar = this.service.getSidebar();
+
+        // java: old and newest (anna-draft and later hidden); life: middle (boris-draft hidden)
+        assertEquals(Arrays.asList("java", "life"),
+                sidebar.getCategories().stream().map(Category::getSlug).collect(Collectors.toList()));
+        assertEquals(2, sidebar.getCategories().get(0).getPosts());
+        assertEquals(1, sidebar.getCategories().get(1).getPosts());
+        assertEquals("Java (ru)", sidebar.getCategories().get(0).titleIn("ru"));
+        // jdbc: newest and middle; java: old and newest; equal counts by title
+        assertEquals(Arrays.asList("java", "jdbc"),
+                sidebar.getTags().stream().map(TagCount::getTitle).collect(Collectors.toList()));
+        assertEquals(Arrays.asList("2026-3 1", "2026-2 1", "2026-1 1"), sidebar.getMonths().stream()
+                .map(m -> m.getYear() + "-" + m.getMonth() + " " + m.getPosts()).collect(Collectors.toList()));
+
+        // at its date the scheduled post is counted: java, jdbc, July
+        Sidebar later = serviceAt("2026-07-01T09:00:00Z").getSidebar();
+        assertEquals(3, later.getCategories().get(0).getPosts());
+        assertEquals(2026, later.getMonths().get(0).getYear());
+        assertEquals(7, later.getMonths().get(0).getMonth());
+        assertEquals(3, later.getTags().get(0).getPosts());
+    }
+
+    @Test
+    void testTheSidebarListsTheTenMostUsedTagsInThreeQueries() throws Exception {
+        for (int i = 1; i <= 12; i++) {
+            String[] tags = new String[i];
+            for (int t = 0; t < i; t++) {
+                tags[t] = "tag" + (char) ('a' + t);
+            }
+            post("p" + i, this.anna, this.java, "2026-01-01 10:00:00", "2026-01-0" + (1 + i % 9) + " 10:00:00", tags);
+        }
+
+        Sidebar sidebar = this.service.getSidebar();
+
+        // taga is on 12 posts, tagb on 11, ... tagl on 1
+        assertEquals(PostService.SIDEBAR_TAGS, sidebar.getTags().size());
+        assertEquals("taga", sidebar.getTags().get(0).getTitle());
+        assertEquals(12, sidebar.getTags().get(0).getPosts());
+        assertEquals("tagj", sidebar.getTags().get(9).getTitle());
+        assertEquals(1, this.categories.countQueries);
+        assertEquals(1, this.posts.monthQueries);
+    }
+
+    @Test
+    void testAnEmptyBlogHasAnEmptySidebar() throws Exception {
+        Sidebar sidebar = this.service.getSidebar();
+
+        assertTrue(sidebar.getCategories().isEmpty());
+        assertTrue(sidebar.getTags().isEmpty());
+        assertTrue(sidebar.getMonths().isEmpty());
     }
 
 }

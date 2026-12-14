@@ -41,7 +41,7 @@ class CompositionRootTest {
             "userProfile", "userPost", "userComment", "userHome", "writePost", "sendPost", "sendComment",
             "deleteComment", "editPost", "updatePost", "deletePost", "relatedPost", "settings", "updateProfile",
             "updateAccount", "changePassword", "tags", "adminUsers", "changeRole", "resetPassword", "deleteUser", "adminCategories", "createCategory", "renameCategory",
-            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag" };
+            "deleteCategory", "adminTags", "renameTag", "deleteTag", "mergeTag", "pinPost", "unpinPost", "archive", "about" };
 
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -55,8 +55,10 @@ class CompositionRootTest {
         expect("postdetail", ANYONE, GET);
         expect("relatedpost", ANYONE, GET);
         expect("search", ANYONE, GET);
+        expect("archive", ANYONE, GET);
         expect("tags", ANYONE, GET);
         expect("rss", ANYONE, GET);
+        expect("about", ANYONE, GET);
         expect("userprofile", ANYONE, GET);
         expect("userpost", ANYONE, GET);
         expect("usercomment", ANYONE, GET);
@@ -87,12 +89,14 @@ class CompositionRootTest {
         expect("renametag", ADMIN, POST);
         expect("deletetag", ADMIN, POST);
         expect("mergetag", ADMIN, POST);
+        expect("pinpost", ADMIN, POST);
+        expect("unpinpost", ADMIN, POST);
     }
 
     /** The admin area: every action in it is for admins only */
     private static final List<String> ADMIN_ACTIONS = Arrays.asList("adminusers", "changerole", "resetpassword", "deleteuser",
             "admincategories", "createcategory", "renamecategory", "deletecategory",
-            "admintags", "renametag", "deletetag", "mergetag");
+            "admintags", "renametag", "deletetag", "mergetag", "pinpost", "unpinpost");
 
     private static final class Expected {
         final Access access;

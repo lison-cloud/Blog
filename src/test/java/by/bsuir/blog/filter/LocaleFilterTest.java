@@ -93,6 +93,34 @@ class LocaleFilterTest {
         assertNull(request.session());
     }
 
+    /** The language links name the page they are on, so a reader without a session comes back to it */
+    @Test
+    void testASwitchGoesBackToTheSafePageTheLinkNames() throws Exception {
+        FakeHttpServletRequest request = FakeHttpServletRequest.get().param("language", "ru")
+                .param("target", "/blog/controller?action=postDetail&postSlug=pools");
+        FakeHttpServletResponse response = new FakeHttpServletResponse();
+
+        new LocaleFilter().doFilter(request.proxy(), response.proxy(), (req, resp) -> {
+            throw new AssertionError("a language switch redirects instead of going on");
+        });
+
+        assertEquals("/blog/controller?action=postDetail&postSlug=pools", response.redirectedTo());
+        assertEquals("ru", request.session().attribute("lang"));
+    }
+
+    @Test
+    void testAnUnsafeTargetIsIgnored() throws Exception {
+        for (String target : new String[] { "https://evil.example/", "//evil.example/blog/controller",
+                "/blog/controller?x=\r\nSet-Cookie:%20a=b", "/other/controller" }) {
+            FakeHttpSession session = new FakeHttpSession().with("latest", LATEST);
+            FakeHttpServletResponse response = new FakeHttpServletResponse();
+            new LocaleFilter().doFilter(FakeHttpServletRequest.get().session(session).param("language", "ru")
+                    .param("target", target).proxy(), response.proxy(), (req, resp) -> {
+                    });
+            assertEquals(LATEST, response.redirectedTo(), target);
+        }
+    }
+
     @Test
     void testChoosingALanguageCreatesTheSession() throws Exception {
         FakeHttpServletRequest request = FakeHttpServletRequest.get().param("language", "ru");

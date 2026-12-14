@@ -1,17 +1,28 @@
 package by.bsuir.blog.repository;
 
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import by.bsuir.blog.dto.Category;
+import by.bsuir.blog.dto.MonthCount;
 import by.bsuir.blog.entities.PostCommentEntity;
 import by.bsuir.blog.entities.PostEntity;
 import by.bsuir.blog.entities.PostRow;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.PostRepositoryException;
+import by.bsuir.blog.repository.exception.RepositoryException;
 
 /**
  * The {@code post} table in memory. Its queries filter and order as the SQL in
@@ -29,6 +40,10 @@ public final class FakePostRepository
     private static final Comparator<PostEntity> NEWEST_FIRST_THEN_ID = NEWEST_FIRST
             .thenComparing(PostEntity::getId, Comparator.reverseOrder());
 
+    /** ORDER BY p_pinned DESC, COALESCE(p_publishedAt, p_createdAt) DESC, p_id DESC */
+    private static final Comparator<PostEntity> PINNED_FIRST = Comparator
+            .comparing(PostEntity::isPinned, Comparator.reverseOrder()).thenComparing(NEWEST_FIRST_THEN_ID);
+
     private final FakeUserRepository users;
     private final FakeCategoryRepository categories;
     private final FakeTagRepository tags;
@@ -42,6 +57,7 @@ public final class FakePostRepository
         this.comments = comments;
         tags.usedBy(this);
         users.usedBy(this, comments);
+        comments.usedBy(users);
         categories.usedBy(this);
     }
 
@@ -53,6 +69,28 @@ public final class FakePostRepository
     @Override
     protected void setId(PostEntity row, long id) {
         row.setId(id);
+    }
+
+    /** Like the unique keys on p_title and p_slug, which compare without case */
+    @Override
+    public long add(PostEntity post) throws RepositoryException {
+        checkTitleAndSlugFree(post);
+        return super.add(post);
+    }
+
+    @Override
+    public void update(PostEntity post) throws RepositoryException {
+        checkTitleAndSlugFree(post);
+        super.update(post);
+    }
+
+    private void checkTitleAndSlugFree(PostEntity post) throws DuplicateKeyException {
+        if (first(p -> p.getId() != post.getId() && p.getTitle().equalsIgnoreCase(post.getTitle())).isPresent()) {
+            throw new DuplicateKeyException("Duplicate entry '" + post.getTitle() + "' for key 'post.p_title'");
+        }
+        if (first(p -> p.getId() != post.getId() && p.getSlug().equalsIgnoreCase(post.getSlug())).isPresent()) {
+            throw new DuplicateKeyException("Duplicate entry '" + post.getSlug() + "' for key 'post.p_slug'");
+        }
     }
 
     @Override
@@ -71,9 +109,9 @@ public final class FakePostRepository
 
     /** Each post the user commented on once, newest first, as the real query's IN subquery gives them */
     @Override
-    public List<PostRow> getPostWithUserComment(String login) throws PostRepositoryException {
+    public List<PostRow> getPostWithUserComment(long userId) throws PostRepositoryException {
         this.commentedQueries++;
-        List<Long> commented = this.comments.rows().stream().filter(c -> c.getUserLogin().equals(login))
+        List<Long> commented = this.comments.rows().stream().filter(c -> c.getUserId() == userId)
                 .map(PostCommentEntity::getPostId).collect(Collectors.toList());
         return where(p -> commented.contains(p.getId())).stream().sorted(NEWEST_FIRST_THEN_ID).map(this::row)
                 .collect(Collectors.toList());
@@ -92,8 +130,42 @@ public final class FakePostRepository
     @Override
     public List<PostRow> getPage(PostFilter filter, long offset, int limit) throws PostRepositoryException {
         this.pageQueries++;
-        return matching(filter).stream().sorted(NEWEST_FIRST_THEN_ID).skip(offset).limit(limit).map(this::row)
-                .collect(Collectors.toList());
+        return matching(filter).stream().sorted(filter.isPinnedFirst() ? PINNED_FIRST : NEWEST_FIRST_THEN_ID)
+                .skip(offset).limit(limit).map(this::row).collect(Collectors.toList());
+    }
+
+    /** Counts the calls of {@link #getMonthCounts} */
+    public int monthQueries;
+
+    /** As GROUP BY YEAR(p_publishedAt), MONTH(p_publishedAt) over the visible posts, newest first */
+    @Override
+    public List<MonthCount> getMonthCounts(Timestamp liveAt) throws PostRepositoryException {
+        this.monthQueries++;
+        Map<YearMonth, Long> counts = new TreeMap<>(Comparator.reverseOrder());
+        for (PostEntity post : where(p -> p.isPublished() && !p.getPublishedAt().after(liveAt))) {
+            // the stored DATETIME is UTC
+            LocalDateTime at = post.getPublishedAt().toInstant().atOffset(ZoneOffset.UTC).toLocalDateTime();
+            counts.merge(YearMonth.from(at), 1L, Long::sum);
+        }
+        List<MonthCount> months = new ArrayList<>();
+        counts.forEach((month, posts) -> {
+            MonthCount count = new MonthCount();
+            count.setYear(month.getYear());
+            count.setMonth(month.getMonthValue());
+            count.setPosts(posts);
+            months.add(count);
+        });
+        return months;
+    }
+
+    /** Counts the calls of {@link #updatePinned} */
+    public int pinnedUpdates;
+
+    /** Like UPDATE post SET p_pinned = ? WHERE p_id = ?: only the stored row's flag changes */
+    @Override
+    public void updatePinned(PostEntity post) throws PostRepositoryException {
+        this.pinnedUpdates++;
+        first(p -> p.getId() == post.getId()).ifPresent(p -> p.setPinned(post.isPinned()));
     }
 
     @Override
@@ -126,6 +198,21 @@ public final class FakePostRepository
             condition = condition.and(p -> p.getTitle().toLowerCase(Locale.ROOT).contains(text)
                     || (p.getContent() != null && p.getContent().toLowerCase(Locale.ROOT).contains(text)));
         }
+        if (filter.getPublishedFrom() != null) {
+            condition = condition.and(p -> p.getPublishedAt() != null && !p.getPublishedAt().before(filter.getPublishedFrom()));
+        }
+        if (filter.getPublishedBefore() != null) {
+            condition = condition.and(p -> p.getPublishedAt() != null && p.getPublishedAt().before(filter.getPublishedBefore()));
+        }
+        if (filter.getRelatedTo() > 0) {
+            // p_id <> ? AND (the same category OR a shared tag)
+            long id = filter.getRelatedTo();
+            Optional<PostEntity> post = first(p -> p.getId() == id);
+            Set<String> ownTags = this.tags.titlesOf(id);
+            condition = condition.and(p -> p.getId() != id && post.isPresent()
+                    && (p.getCategoryId() == post.get().getCategoryId()
+                            || this.tags.titlesOf(p.getId()).stream().anyMatch(ownTags::contains)));
+        }
         return where(condition);
     }
 
@@ -148,6 +235,7 @@ public final class FakePostRepository
         row.setTitle(post.getTitle());
         row.setSlug(post.getSlug());
         row.setPublished(post.isPublished());
+        row.setPinned(post.isPinned());
         String content = post.getContent();
         row.setContent(content == null || content.length() <= LIST_CONTENT_LENGTH ? content
                 : content.substring(0, LIST_CONTENT_LENGTH));
@@ -156,7 +244,8 @@ public final class FakePostRepository
         row.setPublishedAt(post.getPublishedAt());
         row.setUserLogin(loginOf(post));
         Category category = categoryOf(post);
-        row.setCategoryTitle(category.getTitle());
+        row.setCategoryTitleEn(category.getTitleEn());
+        row.setCategoryTitleRu(category.getTitleRu());
         row.setCategorySlug(category.getSlug());
         return row;
     }

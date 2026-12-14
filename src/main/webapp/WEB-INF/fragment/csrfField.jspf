@@ -1,3 +1,5 @@
 <%-- The session's CSRF token, which the controller checks on every POST; include it in every
-     form with method="post" --%>
-<input type="hidden" name="csrf" value="<c:out value='${blog:csrfToken(pageContext.session)}' />">
+     form with method="post". It creates the session if there is none (pages themselves open none);
+     the controller has made it already for the pages of actions that accept POST (log-in, sign-up),
+     and every other POST form is shown only to logged-in users, who have one. --%>
+<input type="hidden" name="csrf" value="<c:out value='${blog:csrfToken(pageContext.request)}' />">

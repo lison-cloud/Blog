@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.User;
@@ -36,7 +37,7 @@ public class UserCommentAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String userLogin = (String) request.getParameter(USER_LOGIN);
 
@@ -48,7 +49,7 @@ public class UserCommentAction
                 return Action.notFound(response);
             // drafts only for the viewers who may open them; the others would get 404 from the link
             Optional<SessionUser> viewer = SessionUser.of(request);
-            posts = this.postService.getWithUserComment(userLogin).stream()
+            posts = this.postService.getWithUserComment(user.get().getId()).stream()
                     .filter(post -> PostVisibility.isVisible(post, viewer))
                     .collect(Collectors.toList());
         } catch (ValidationException e) {
@@ -59,6 +60,6 @@ public class UserCommentAction
 
         request.setAttribute("user", user.get());
         request.setAttribute("posts", posts);
-        return "/WEB-INF/pages/userComment.jsp";
+        return ActionResult.forward("/WEB-INF/pages/userComment.jsp");
     }
 }

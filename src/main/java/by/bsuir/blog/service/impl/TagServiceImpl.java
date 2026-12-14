@@ -34,51 +34,6 @@ public class TagServiceImpl
         this.transactions = transactions;
     }
 
-    @Override
-    public List<Tag> getAll() throws TagServiceException {
-        try {
-            return this.tagRepository.getAll();
-        } catch (RepositoryException e) {
-            throw new TagServiceException(e);
-        }
-    }
-
-    @Override
-    public List<Tag> getPostTag(long postId) throws ValidationException, TagServiceException {
-        ValidationUtil.isZeroOrLess(postId);
-        try {
-            return this.tagRepository.getByPostId(postId);
-        } catch (TagRepositoryException e) {
-            throw new TagServiceException(e);
-        }
-    }
-
-    /** @throws ValidationException also if another tag has the title (compared without case) */
-    @Override
-    public void save(Tag tag) throws ValidationException, TagServiceException {
-        ValidationUtil.isPresented(tag);
-        try {
-            this.tagRepository.add(tag);
-        } catch (DuplicateKeyException e) {
-            throw new ValidationException("tag title is taken", e);
-        } catch (RepositoryException e) {
-            throw new TagServiceException(e);
-        }
-    }
-
-    /** @throws ValidationException also if another tag has the title (compared without case) */
-    @Override
-    public void update(Tag tag) throws ValidationException, TagServiceException {
-        ValidationUtil.isPresented(tag);
-        try {
-            this.tagRepository.update(tag);
-        } catch (DuplicateKeyException e) {
-            throw new ValidationException("tag title is taken", e);
-        } catch (RepositoryException e) {
-            throw new TagServiceException(e);
-        }
-    }
-
     /** Removes the tag's links to posts and then the tag, in one transaction */
     @Override
     public void delete(long tagId) throws ValidationException, TagServiceException {
@@ -161,21 +116,6 @@ public class TagServiceImpl
     }
 
     /**
-     * Links the post to a tag of each title, creating the tags that do not exist yet, in one
-     * transaction: if anything fails, no tag is created and no link is added.
-     */
-    @Override
-    public List<Tag> addPostTag(long postId, List<String> titles) throws ValidationException, TagServiceException {
-        ValidationUtil.isZeroOrLess(postId);
-        List<String> valid = validTitles(titles);
-        try {
-            return this.transactions.inTransaction(() -> linkTags(this.tagRepository, postId, valid));
-        } catch (RepositoryException e) {
-            throw new TagServiceException(e);
-        }
-    }
-
-    /**
      * The titles to tag a post with: empty and blank entries (from splitting a form field on
      * whitespace) are left out, the others are trimmed
      *
@@ -234,23 +174,6 @@ public class TagServiceImpl
         } catch (TagRepositoryException e) {
             throw new TagServiceException(e);
         }
-    }
-
-    /** @throws ValidationException also if a tag with the title exists (compared without case) */
-    @Override
-    public Optional<Tag> save(String title) throws ValidationException, TagServiceException {
-        ValidationUtil.isZeroLength(title);
-
-        Tag tag = new Tag();
-        tag.setTitle(title);
-        try {
-            tag.setId(this.tagRepository.add(tag));
-        } catch (DuplicateKeyException e) {
-            throw new ValidationException("tag title is taken", e);
-        } catch (RepositoryException e) {
-            throw new TagServiceException(e);
-        }
-        return Optional.ofNullable(tag);
     }
 
 }

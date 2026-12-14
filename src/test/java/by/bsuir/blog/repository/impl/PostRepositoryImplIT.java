@@ -25,6 +25,7 @@ import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.PostFilter;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.TagRepository;
+import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
 /**
@@ -98,6 +99,22 @@ class PostRepositoryImplIT {
     }
 
     @Test
+    void testSlugAndTitleAreComparedWithoutCase() throws Exception {
+        // what FakePostRepository imitates (review H8)
+        long id = this.posts.getBySlug("599503").get().getId();
+        assertEquals(id, this.posts.getByTitle("THE MOST INTERESTING C# / .NET BLOGS AND WEBSITES").get().getId());
+        PostEntity sameTitle = post("other", false, "2026-11-01 10:00:00", null);
+        sameTitle.setTitle("the most interesting c# / .net blogs and websites");
+        PostEntity sameSlug = post("other", false, "2026-11-01 10:00:00", null);
+        sameSlug.setSlug("BUY-NOW");
+        PostEntity buyNow = post("buy-now", false, "2026-11-01 10:00:00", null);
+
+        assertThrows(DuplicateKeyException.class, () -> this.posts.add(sameTitle));
+        this.posts.add(buyNow);
+        assertThrows(DuplicateKeyException.class, () -> this.posts.add(sameSlug));
+    }
+
+    @Test
     void testGetByTitleFindsPost() throws Exception {
         assertEquals(4, this.posts.getByTitle("Японский дизайн — больше, чем минимализм").get().getId());
     }
@@ -122,7 +139,8 @@ class PostRepositoryImplIT {
         assertEquals(4, row.getId());
         assertEquals("designer", row.getUserLogin());
         assertEquals(3, row.getCategoryId());
-        assertEquals("Design", row.getCategoryTitle());
+        assertEquals("Design", row.getCategoryTitleEn());
+        assertEquals("Дизайн", row.getCategoryTitleRu());
         assertEquals("design", row.getCategorySlug());
         assertEquals("Японский дизайн — больше, чем минимализм", row.getTitle());
         assertEquals(Timestamp.valueOf("2022-01-01 11:43:00"), row.getPublishedAt());
@@ -300,14 +318,14 @@ class PostRepositoryImplIT {
     void testGetPostWithUserCommentListsEachCommentedPostOnceNewestFirst() throws Exception {
         PostCommentEntity again = new PostCommentEntity();
         again.setPostId(1);
-        again.setUserLogin("Andrey2008");
+        again.setUserId(6); // Andrey2008
         again.setText("Still cool");
         again.setPublishedAt(Timestamp.valueOf("2026-11-20 10:00:00"));
         new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata()).add(again);
 
-        assertEquals(Arrays.asList(3L, 1L), ids(this.posts.getPostWithUserComment("Andrey2008")));
-        assertEquals(Arrays.asList(4L), ids(this.posts.getPostWithUserComment("writer")));
-        assertTrue(this.posts.getPostWithUserComment("alexey").isEmpty());
+        assertEquals(Arrays.asList(3L, 1L), ids(this.posts.getPostWithUserComment(6)));
+        assertEquals(Arrays.asList(4L), ids(this.posts.getPostWithUserComment(2)));
+        assertTrue(this.posts.getPostWithUserComment(3).isEmpty());
     }
 
     @Test

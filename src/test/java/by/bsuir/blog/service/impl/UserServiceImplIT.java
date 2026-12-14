@@ -2,11 +2,10 @@ package by.bsuir.blog.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -14,24 +13,30 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.dto.Post;
+import by.bsuir.blog.dto.PostComment;
 import by.bsuir.blog.dto.User;
-import by.bsuir.blog.dto.UserInfo;
 import by.bsuir.blog.repository.Failing;
 import by.bsuir.blog.repository.IntegrationDatabase;
 import by.bsuir.blog.repository.UserInfoRepository;
-import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.UserRepository;
+import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostRepositoryImpl;
+import by.bsuir.blog.repository.impl.TagRepositoryImpl;
 import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRepositoryImpl;
 import by.bsuir.blog.repository.impl.UserRoleRepositoryImpl;
+import by.bsuir.blog.security.SessionUser;
+import by.bsuir.blog.service.PostCommentService;
+import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.exception.LoginTakenException;
 import by.bsuir.blog.service.exception.UserHasContentException;
@@ -74,6 +79,15 @@ class UserServiceImplIT {
         return service(users());
     }
 
+    private PostService posts() {
+        PostCommentRepositoryImpl comments = new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata());
+        return new PostServiceImpl(new PostRepositoryImpl(this.db.entityManager(), this.db.metadata()), users(),
+                new CategoryRepositoryImpl(this.db.entityManager(), this.db.metadata()),
+                new TagRepositoryImpl(this.db.entityManager(), this.db.metadata()), comments,
+                new PostCommentServiceImpl(comments),
+                new TransactionsImpl(this.db.entityManagerFactory().transactionManager()), Clock.systemUTC());
+    }
+
     @Test
     void testRegisteredUserIsStoredWithInfoRowAndCanLogIn() throws Exception {
         User user = service().register("boris@example.com", "Борис", "пароль");
@@ -101,37 +115,6 @@ class UserServiceImplIT {
     }
 
     @Test
-    void testUpdateChangesProfileAndRenamesComments() throws Exception {
-        User user = service().getByLogin("Andrey2008").get();
-        user.setLogin("Andrey");
-        user.getUserInfo().setSurname("Petrov");
-
-        service().update(user);
-
-        User stored = service().getByLogin("Andrey").get();
-        assertEquals("Andrey", stored.getUserInfo().getName());
-        assertEquals("Petrov", stored.getUserInfo().getSurname());
-        assertEquals(Timestamp.valueOf("2014-08-01 20:00:00"), stored.getUserInfo().getRegisteredAt());
-        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey'"));
-        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey2008'"));
-        assertTrue(service().authenticate("andrey2008@example.com", "Andrey2008-dev").isPresent());
-    }
-
-    @Test
-    void testUpdateThatFailsLeavesInfoRowAndCommentsUnchanged() throws Exception {
-        UserService failing = service(Failing.on(UserRepository.class, users(), "update", 1));
-        User user = service().getByLogin("Andrey2008").get();
-        user.setLogin("Andrey");
-        user.getUserInfo().setSurname("Petrov");
-
-        assertThrows(UserServiceException.class, () -> failing.update(user));
-
-        UserInfo info = service().getByLogin("Andrey2008").get().getUserInfo();
-        assertNull(info.getSurname());
-        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey2008'"));
-    }
-
-    @Test
     void testSettingsChangeNameLoginAndPasswordOnMySql() throws Exception {
         long id = service().getByLogin("Andrey2008").get().getId();
 
@@ -142,27 +125,53 @@ class UserServiceImplIT {
         User stored = service().getByLogin("андрей").get();
         assertEquals("Петров", stored.getUserInfo().getSurname());
         assertEquals("user", stored.getUserRole());
-        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Андрей'"));
+        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_id = ?", id));
         assertTrue(service().authenticate("andrey@example.com", "новый пароль").isPresent());
         assertThrows(WrongPasswordException.class, () -> service().changePassword(id, "Andrey2008-dev", "x"));
     }
 
     @Test
-    void testChangeAccountThatFailsAtTheCommentsLeavesTheLoginUnchanged() throws Exception {
-        UserService failing = new UserServiceImpl(users(),
-                new UserRoleRepositoryImpl(this.db.entityManager(), this.db.metadata()),
-                new UserInfoRepositoryImpl(this.db.entityManager(), this.db.metadata()),
-                new PostRepositoryImpl(this.db.entityManager(), this.db.metadata()),
-                Failing.on(PostCommentRepository.class,
-                        new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata()), "updateUserLogin", 1),
-                new AuthenticationUtilImpl(), new TransactionsImpl(this.db.entityManagerFactory().transactionManager()));
+    void testLoginChangeLeavesTheCommentsWithTheirAuthorUnderTheNewLogin() throws Exception {
         long id = service().getByLogin("Andrey2008").get().getId();
+        PostCommentService comments = new PostCommentServiceImpl(
+                new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata()));
 
-        assertThrows(UserServiceException.class,
-                () -> failing.changeAccount(id, "Andrey2008-dev", "andrey@example.com", "Andrey"));
+        service().changeAccount(id, "Andrey2008-dev", "andrey2008@example.com", "Andrey");
 
-        assertTrue(service().getByLogin("Andrey2008").isPresent());
-        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_login = 'Andrey2008'"));
+        assertEquals(2, this.db.count("SELECT COUNT(*) FROM blog.post_comment WHERE pc_u_id = ?", id));
+        PostComment comment = comments.getById(1).get();
+        assertEquals("Andrey", comment.getUserLogin());
+        assertEquals(id, comment.getUserId());
+        assertTrue(new SessionUser(id, "Andrey", "user").mayDelete(comment.getUserId()));
+        assertEquals(2, posts().getWithUserComment(id).size());
+        // a user with comments is still not deleted
+        assertThrows(UserHasContentException.class, () -> service().delete(service().getByLogin("Andrey").get()));
+    }
+
+    /**
+     * Review G3: a comment request that read the session before a login change and stores its comment
+     * after the change committed. It used to store the old login, which no user had; it now stores the
+     * author's id, which the change does not touch.
+     */
+    @Test
+    void testACommentStoredAfterALoginChangeStillBelongsToItsAuthor() throws Exception {
+        SessionUser before = new SessionUser(6, "Andrey2008", "user");
+        PostCommentService comments = new PostCommentServiceImpl(
+                new PostCommentRepositoryImpl(this.db.entityManager(), this.db.metadata()));
+
+        service().changeAccount(before.getId(), "Andrey2008-dev", "andrey2008@example.com", "Andrey");
+        PostComment late = new PostComment();
+        late.setUserId(before.getId());
+        late.setText("sent while the login changed");
+        comments.save(late, 2);
+
+        PostComment stored = comments.getPostComment(2).get(0);
+        assertEquals("Andrey", stored.getUserLogin());
+        assertTrue(new SessionUser(6, "Andrey", "user").mayDelete(stored.getUserId()));
+        assertEquals(Arrays.asList(3L, 2L, 1L), posts().getWithUserComment(6).stream().map(Post::getId)
+                .collect(Collectors.toList()));
+        assertEquals(0, this.db.count("SELECT COUNT(*) FROM blog.post_comment c LEFT JOIN blog.user u"
+                + " ON u.u_id = c.pc_u_id WHERE u.u_id IS NULL"));
     }
 
     @Test

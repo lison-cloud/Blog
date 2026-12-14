@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.security.AccessRule;
@@ -26,7 +27,7 @@ import by.bsuir.blog.service.exception.ValidationException;
 public class DeletePostAction
         implements Action {
 
-    static final String CONFIRM_VIEW = "/WEB-INF/pages/postDelete.jsp";
+    static final ActionResult CONFIRM_VIEW = ActionResult.forward("/WEB-INF/pages/postDelete.jsp");
 
     private final PostService postService;
 
@@ -35,7 +36,7 @@ public class DeletePostAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         SessionUser user = SessionUser.current(request);
         boolean confirmed = AccessRule.POST.equals(request.getMethod());
 
@@ -70,9 +71,10 @@ public class DeletePostAction
             throw new ActionException(e);
         }
         if (user.isAuthor(post.get().getUserLogin())) {
-            return "/blog/controller?action=userPost&" + USER_LOGIN + "=" + PostEditor.encode(user.getLogin());
+            return ActionResult.redirect(
+                    "/controller?action=userPost&" + USER_LOGIN + "=" + PostEditor.encode(user.getLogin()));
         }
-        return "/blog";
+        return ActionResult.home();
     }
 
 }

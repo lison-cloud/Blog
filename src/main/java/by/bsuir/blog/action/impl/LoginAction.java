@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Account;
 import by.bsuir.blog.dto.User;
@@ -26,16 +27,16 @@ public class LoginAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         if (SessionUser.of(request).isPresent()) {
-            return "/blog";
+            return ActionResult.home();
         }
 
         // GET shows the form, and remembers the page the link asks to come back to; only a POST logs in
         if (!AccessRule.POST.equals(request.getMethod())) {
-            AccessControl.rememberTarget(request.getSession(), request.getParameter(TARGET_PARAM));
-            return "/WEB-INF/pages/login.jsp";
+            AccessControl.rememberTarget(request, request.getParameter(TARGET_PARAM));
+            return ActionResult.forward("/WEB-INF/pages/login.jsp");
         }
 
         String email = (String) request.getParameter(EMAIL_PARAM);
@@ -62,12 +63,12 @@ public class LoginAction
             // the same message for an unknown email, a wrong password and an empty field
             request.setAttribute("login_failure", true);
             request.setAttribute("failure_message", "blog.loginfailed");
-            return "/WEB-INF/pages/login.jsp";
+            return ActionResult.forward("/WEB-INF/pages/login.jsp");
         }
 
         SessionUser.logIn(request, account.get());
         // the page the user asked for before being sent here, or the post they want to comment on
-        return AccessControl.takeTarget(request.getSession());
+        return AccessControl.takeTarget(request.getSession()).map(ActionResult::redirect).orElse(ActionResult.home());
     }
 
 }

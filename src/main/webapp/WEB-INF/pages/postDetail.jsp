@@ -1,6 +1,8 @@
-<%-- A post with its comments (PostDetailAction). Request attributes: post; comment_failure,
-     failure_message and commentText after a refused comment. The post's title is the page's <h1>. --%>
+<%-- A post with its related posts and its comments (PostDetailAction). Request attributes: post,
+     relatedPosts; comment_failure, failure_message and commentText after a refused comment. The
+     post's title is the page's <h1>. --%>
 <template:base htmlTitle="${post.title}">
+    <%@ include file="/WEB-INF/fragment/notice.jspf" %>
     <article class="post card post-full">
         <div class="meta-info">
             <a href="<c:url value=''><c:param name='action' value='userProfile' /><c:param name='userLogin' value='${post.userLogin}' /></c:url>" class="user-login-link"><c:out value="${post.userLogin}" /></a>
@@ -17,19 +19,43 @@
             <c:if test="${post.scheduled}">
                 <span class="post-draft post-scheduled"><fmt:message key="blog.scheduled" /></span>
             </c:if>
+            <c:if test="${post.pinned}">
+                <span class="post-draft post-pinned"><fmt:message key="blog.pinned" /></span>
+            </c:if>
         </div>
         <h1 class="post-title"><c:out value="${post.title}" /></h1>
         <%-- Markdown, rendered with raw HTML escaped and unsafe links refused (view.Markdown) --%>
         <div class="post-content-body post-markdown">
             ${blog:markdown(post.content)}
         </div>
-        <%-- Edit for the author; Delete for the author and admins. The actions check it again. --%>
+        <%-- Edit for the author; Delete for the author and admins. The actions check it again. Their
+             accessible names say which post (review B13). --%>
         <c:if test="${not empty account and (account.login == post.userLogin or account.admin)}">
             <div class="post-manage">
                 <c:if test="${account.login == post.userLogin}">
-                    <a href="<c:url value=''><c:param name='action' value='editPost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link"><fmt:message key="blog.edit" /></a>
+                    <fmt:message key="blog.a11y.editpost" var="editLabel"><fmt:param value="${post.title}" /></fmt:message>
+                    <a href="<c:url value=''><c:param name='action' value='editPost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${editLabel}' />"><fmt:message key="blog.edit" /></a>
                 </c:if>
-                <a href="<c:url value=''><c:param name='action' value='deletePost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link"><fmt:message key="blog.delete" /></a>
+                <fmt:message key="blog.a11y.deletepost" var="deleteLabel"><fmt:param value="${post.title}" /></fmt:message>
+                <a href="<c:url value=''><c:param name='action' value='deletePost' /><c:param name='postSlug' value='${post.slug}' /></c:url>" class="post-manage-link" aria-label="<c:out value='${deleteLabel}' />"><fmt:message key="blog.delete" /></a>
+                <%-- admins pin a post to the top of the feed, or unpin it (PinPostAction) --%>
+                <c:if test="${account.admin}">
+                    <c:set var="pinAction" value="${post.pinned ? 'unpinPost' : 'pinPost'}" />
+                    <form class="inline-form" action="<c:url value=''><c:param name='action' value='${pinAction}' /></c:url>" method="post">
+                        <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
+                        <input type="hidden" name="postId" value="<c:out value='${post.id}' />">
+                        <c:choose>
+                            <c:when test="${post.pinned}">
+                                <fmt:message key="blog.a11y.unpinpost" var="pinLabel"><fmt:param value="${post.title}" /></fmt:message>
+                                <button type="submit" class="link-button post-manage-link" aria-label="<c:out value='${pinLabel}' />"><fmt:message key="blog.unpin" /></button>
+                            </c:when>
+                            <c:otherwise>
+                                <fmt:message key="blog.a11y.pinpost" var="pinLabel"><fmt:param value="${post.title}" /></fmt:message>
+                                <button type="submit" class="link-button post-manage-link" aria-label="<c:out value='${pinLabel}' />"><fmt:message key="blog.pin" /></button>
+                            </c:otherwise>
+                        </c:choose>
+                    </form>
+                </c:if>
             </div>
         </c:if>
         <div class="post-content-footer">
@@ -42,6 +68,21 @@
             </div>
         </div>
     </article>
+    <%-- up to five visible posts in the same category or with a shared tag, newest first (relatedPosts,
+         PostDetailAction); nothing when there are none --%>
+    <c:if test="${not empty relatedPosts}">
+        <section class="related-posts card" aria-labelledby="related-heading">
+            <h2 id="related-heading" class="section-title"><fmt:message key="blog.relatedposts" /></h2>
+            <ul class="related-list">
+                <c:forEach items="${relatedPosts}" var="related">
+                    <li>
+                        <a href="<c:url value=''><c:param name='action' value='postDetail' /><c:param name='postSlug' value='${related.slug}' /></c:url>" class="related-link"><c:out value="${related.title}" /></a>
+                        <span class="related-meta"><c:out value="${related.userLogin}" />, <format:date value="${related.publishedAt}" /></span>
+                    </li>
+                </c:forEach>
+            </ul>
+        </section>
+    </c:if>
     <section class="content-comment card" aria-labelledby="comments-heading">
         <h2 id="comments-heading" class="section-title"><fmt:message key="blog.comments" />: ${fn:length(post.comments)}</h2>
         <div class="write-comment">
@@ -89,12 +130,15 @@
                                 ${blog:paragraphs(comment.text)}
                             </div>
                             <%-- its author and admins; DeleteCommentAction checks it again --%>
-                            <c:if test="${not empty account and (account.admin or account.login == comment.userLogin)}">
+                            <c:if test="${not empty account and (account.admin or account.id == comment.userId)}">
                                 <form class="inline-form" action="<c:url value=''><c:param name='action' value='deleteComment' /></c:url>" method="post">
                                     <%@ include file="/WEB-INF/fragment/csrfField.jspf" %>
                                     <input type="hidden" name="commentId" value="<c:out value='${comment.id}' />">
                                     <input type="hidden" name="postSlug" value="<c:out value='${post.slug}' />">
-                                    <button type="submit" class="link-button"><fmt:message key="blog.delete" /></button>
+                                    <%-- the accessible name says whose comment of when (review B13) --%>
+                                    <fmt:formatDate value="${comment.publishedAt}" type="both" dateStyle="long" timeStyle="short" timeZone="UTC" var="commentDate" />
+                                    <fmt:message key="blog.a11y.deletecomment" var="deleteCommentLabel"><fmt:param value="${comment.userLogin}" /><fmt:param value="${commentDate}" /></fmt:message>
+                                    <button type="submit" class="link-button" aria-label="<c:out value='${deleteCommentLabel}' />"><fmt:message key="blog.delete" /></button>
                                 </form>
                             </c:if>
                         </article>

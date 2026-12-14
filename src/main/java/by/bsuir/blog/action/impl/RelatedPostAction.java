@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Category;
 import by.bsuir.blog.dto.Page;
@@ -16,6 +17,7 @@ import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.exception.ServiceException;
 import by.bsuir.blog.service.exception.ValidationException;
+import by.bsuir.blog.view.SidebarContent;
 
 /**
  * A page of the published posts in a category ({@code category}, a slug) or with a tag ({@code tag}, a
@@ -33,15 +35,18 @@ public class RelatedPostAction
     private final PostService postService;
     private final CategoryService categoryService;
     private final TagService tagService;
+    private final SidebarContent sidebar;
 
-    public RelatedPostAction(PostService postService, CategoryService categoryService, TagService tagService) {
+    public RelatedPostAction(PostService postService, CategoryService categoryService, TagService tagService,
+            SidebarContent sidebar) {
         this.postService = postService;
         this.categoryService = categoryService;
         this.tagService = tagService;
+        this.sidebar = sidebar;
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         String categoryTitle = (String) request.getParameter(CATEGORY_SLUG);
         String tagTitle = (String) request.getParameter(TAG_TITLE);
@@ -74,7 +79,8 @@ public class RelatedPostAction
             return Action.notFound(response);
         }
         PostList.show(request, page.get());
-        return "/WEB-INF/pages/main.jsp";
+        this.sidebar.addTo(request);
+        return ActionResult.forward("/WEB-INF/pages/main.jsp");
     }
 
 }

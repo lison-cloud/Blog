@@ -8,9 +8,9 @@ import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Page;
 import by.bsuir.blog.dto.Post;
@@ -18,6 +18,7 @@ import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.exception.PostServiceException;
 import by.bsuir.blog.view.RssFeed;
 import by.bsuir.blog.view.SiteUrl;
+import by.bsuir.blog.view.ViewSession;
 
 /**
  * The RSS 2.0 feed of the newest published posts (the first page of the feed; scheduled posts and
@@ -37,7 +38,7 @@ public class RssAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         Optional<Page<Post>> page;
         try {
             page = this.postService.getLatestPost(1);
@@ -45,8 +46,7 @@ public class RssAction
             throw new ActionException("Can't get posts", e);
         }
         // a feed reader has no session, and the feed does not create one
-        HttpSession session = request.getSession(false);
-        String language = session != null && "ru".equals(session.getAttribute("lang")) ? "ru" : "en";
+        String language = ViewSession.language(request);
         ResourceBundle messages = ResourceBundle.getBundle("Blog-messages", new Locale(language));
         String xml = RssFeed.of(SiteUrl.base(request), messages.getString("blog.name"),
                 messages.getString("blog.rssdescription"), language,
@@ -59,6 +59,6 @@ public class RssAction
         } catch (IOException e) {
             throw new ActionException("Can't write the feed", e);
         }
-        return RESPONSE_WRITTEN;
+        return ActionResult.written();
     }
 }

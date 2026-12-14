@@ -10,7 +10,8 @@ public class PostCommentEntity
     private String text;
     private Timestamp publishedAt;
 
-    private String userLogin;
+    /** The author's {@code user.u_id}; the author's login is read with a join ({@link PostCommentRow}) */
+    private long userId;
 
     private long postId;
 
@@ -41,12 +42,12 @@ public class PostCommentEntity
         this.publishedAt = publishedAt;
     }
 
-    public String getUserLogin() {
-        return userLogin;
+    public long getUserId() {
+        return userId;
     }
 
-    public void setUserLogin(String userLogin) {
-        this.userLogin = userLogin;
+    public void setUserId(long userId) {
+        this.userId = userId;
     }
 
     public long getPostId() {

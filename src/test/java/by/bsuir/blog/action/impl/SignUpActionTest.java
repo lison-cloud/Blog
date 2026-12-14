@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -39,7 +40,7 @@ class SignUpActionTest {
         return repeat == null ? request : request.param(Action.PASSWD_REPEAT_PARAM, repeat);
     }
 
-    private String run(FakeHttpServletRequest request) throws Exception {
+    private ActionResult run(FakeHttpServletRequest request) throws Exception {
         return this.action.execute(request.proxy(), new FakeHttpServletResponse().proxy());
     }
 
@@ -47,7 +48,7 @@ class SignUpActionTest {
     void testMatchingPasswordsCreateTheAccountAndLogIn() throws Exception {
         FakeHttpServletRequest request = signUp("dora-dev", "dora-dev");
 
-        assertEquals("/blog", run(request));
+        assertEquals(ActionResult.home(), run(request));
 
         assertEquals(1, this.users.rows().size());
         assertEquals("dora", ((SessionUser) request.session().attribute(SessionUser.ATTRIBUTE)).getLogin());
@@ -57,7 +58,7 @@ class SignUpActionTest {
     void testDifferentPasswordsShowTheFormAgainAndCreateNothing() throws Exception {
         for (FakeHttpServletRequest request : new FakeHttpServletRequest[] { signUp("dora-dev", "dora-deV"),
                 signUp("dora-dev", null), signUp("dora-dev", "") }) {
-            assertEquals("/WEB-INF/pages/signUp.jsp", run(request));
+            assertEquals(ActionResult.forward("/WEB-INF/pages/signUp.jsp"), run(request));
             assertEquals(true, request.attribute("signup_failure"));
             assertEquals("blog.passwordmismatch", request.attribute("failure_message"));
             assertNull(request.session().attribute(SessionUser.ATTRIBUTE));

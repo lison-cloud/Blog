@@ -20,7 +20,7 @@ class CriteriaDeleteImplTest {
 
     @Test
     void testWhereDeletesMatchingRows() throws Exception {
-        Statement st = CriteriaDeleteImpl.criteria(new BookMetadata())
+        Statement st = CriteriaDeleteImpl.criteria(BookMetadata.book())
                 .where(PredicateImpl.getPredicate("b_id", 7L, "="))
                 .statement();
 

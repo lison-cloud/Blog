@@ -31,7 +31,7 @@ public class CriteriaSelectImpl<T>
     private static class SelectRoot
             extends AbstractRoot {
 
-        private static Comparator<String> c = new StatementPatternComparator() {
+        private static final Comparator<String> c = new StatementPatternComparator() {
             {
                 pattern.put(SQLStatement.SELECT, 1);
                 pattern.put(SQLStatement.FROM, 2);

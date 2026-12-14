@@ -13,7 +13,7 @@
                     <c:forEach items="${tags}" var="tag">
                         <li>
                             <a href="<c:url value=''><c:param name='action' value='relatedPost' /><c:param name='tag' value='${tag.title}' /></c:url>" class="post-tag-link"><c:out value="${tag.title}" /></a>${' '}
-                            <span class="tag-index-count"><fmt:message key="blog.postcount"><fmt:param value="${tag.posts}" /></fmt:message></span>
+                            <span class="tag-index-count"><fmt:message key="${blog:plural('blog.postcount', tag.posts, pageLang)}"><fmt:param value="${tag.posts}" /></fmt:message></span>
                         </li>
                     </c:forEach>
                 </ul>

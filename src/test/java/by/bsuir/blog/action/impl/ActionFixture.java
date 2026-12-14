@@ -5,7 +5,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Optional;
 
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -28,6 +27,7 @@ import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
+import by.bsuir.blog.view.SidebarContent;
 
 /**
  * The real post, comment and category services on the in-memory repositories, with two writers
@@ -45,10 +45,12 @@ final class ActionFixture {
     final FakeUserRepository users = new FakeUserRepository();
     final FakePostRepository posts = new FakePostRepository(this.users, this.categories, this.tags, this.comments);
 
-    final PostCommentService postCommentService = new PostCommentServiceImpl(this.posts, this.comments);
+    final PostCommentService postCommentService = new PostCommentServiceImpl(this.comments);
     final PostService postService = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
             this.comments, this.postCommentService, new FakeTransactions(), CLOCK);
     final CategoryService categoryService = new CategoryServiceImpl(this.categories);
+    /** The sidebar of the reading pages, on the post service */
+    final SidebarContent sidebar = new SidebarContent(this.postService);
 
     final SessionUser anna = user("anna", "writer");
     final SessionUser boris = user("boris", "writer");
@@ -67,9 +69,11 @@ final class ActionFixture {
         return new SessionUser(user.getId(), login, role);
     }
 
+    /** A category whose Russian title is the English one with " (ru)" after it */
     private Category category(String title, String slug) {
         Category category = new Category();
-        category.setTitle(title);
+        category.setTitleEn(title);
+        category.setTitleRu(title + " (ru)");
         category.setSlug(slug);
         return this.categories.insert(category);
     }
@@ -112,24 +116,25 @@ final class ActionFixture {
     PostCommentEntity comment(PostEntity post, SessionUser author, String text) {
         PostCommentEntity comment = new PostCommentEntity();
         comment.setPostId(post.getId());
-        comment.setUserLogin(author.getLogin());
+        comment.setUserId(author.getId());
         comment.setText(text);
         comment.setPublishedAt(Timestamp.valueOf("2026-05-01 12:00:00"));
         return this.comments.insert(comment);
     }
 
-    /** A user service that knows the fixture's logins and answers nothing but {@code getByLogin} */
-    static UserService userService() {
+    /** A user service that knows the fixture's users (id and login) and answers nothing but {@code getByLogin} */
+    UserService userService() {
         return (UserService) Proxy.newProxyInstance(ActionFixture.class.getClassLoader(),
                 new Class<?>[] { UserService.class }, (proxy, method, args) -> {
                     if ("getByLogin".equals(method.getName())) {
                         String login = (String) args[0];
-                        if (!login.matches("anna|boris|carl|admin")) {
-                            return Optional.empty();
-                        }
-                        User user = new User();
-                        user.setLogin(login);
-                        return Optional.of(user);
+                        return this.users.rows().stream().filter(u -> u.getLogin().equals(login)).findFirst()
+                                .map(u -> {
+                                    User user = new User();
+                                    user.setId(u.getId());
+                                    user.setLogin(u.getLogin());
+                                    return user;
+                                });
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });

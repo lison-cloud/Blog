@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Tag;
 import by.bsuir.blog.service.TagService;
@@ -31,7 +32,7 @@ public class MergeTagAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         long from = Action.idParameter(request, ITEM_ID);
         long into = Action.idParameter(request, INTO_PARAM);
         if (from == 0 || into == 0) {

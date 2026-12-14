@@ -38,9 +38,10 @@ async function widePng(browser) {
   return widePngCache;
 }
 
-async function newContext(browser, [width, height]) {
+// A context with this window size; options go to browser.newContext (e.g. javaScriptEnabled: false)
+async function newContext(browser, [width, height], options = {}) {
   const png = await widePng(browser);
-  const ctx = await browser.newContext({ viewport: { width, height } });
+  const ctx = await browser.newContext({ ...options, viewport: { width, height } });
   const blogHost = new URL(BASE).hostname;
   await ctx.route(`https://${IMAGE_HOST}/**`, r => r.fulfill({ body: png, contentType: 'image/png' }));
   ctx.on('request', req => {

@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.Test;
 
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.controller.FakeHttpServletRequest;
 import by.bsuir.blog.controller.FakeHttpServletResponse;
 import by.bsuir.blog.controller.FakeHttpSession;
@@ -27,7 +28,7 @@ class AdminUsersActionTest {
         Notice.flash(FakeHttpServletRequest.get().session(session).proxy(), Notice.success("blog.admin.rolechanged", "carl"));
         FakeHttpServletRequest request = FakeHttpServletRequest.get().session(session);
 
-        String view = new AdminUsersAction(this.admin.userService).execute(request.proxy(),
+        ActionResult view = new AdminUsersAction(this.admin.userService).execute(request.proxy(),
                 new FakeHttpServletResponse().proxy());
 
         assertEquals(AdminUsersAction.VIEW, view);

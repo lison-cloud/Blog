@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.dto.Post;
 import by.bsuir.blog.dto.PostComment;
@@ -33,7 +34,7 @@ public class SendCommentAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
 
         SessionUser user = SessionUser.current(request);
 
@@ -49,7 +50,7 @@ public class SendCommentAction
 
             PostComment postComment = new PostComment();
             postComment.setText(commentContent);
-            postComment.setUserLogin(user.getLogin());
+            postComment.setUserId(user.getId());
             try {
                 this.postCommentService.save(postComment, post.get().getId());
             } catch (ValidationException e) {
@@ -61,14 +62,14 @@ public class SendCommentAction
             throw new ActionException(e);
         }
 
-        return "/blog/controller?action=postDetail&" + SLUG_PARAM + "=" + PostEditor.encode(postSlug);
+        return ActionResult.redirect("/controller?action=postDetail&" + SLUG_PARAM + "=" + PostEditor.encode(postSlug));
     }
 
-    private String showPostWithFailure(HttpServletRequest request, Post post, String commentContent) {
+    private ActionResult showPostWithFailure(HttpServletRequest request, Post post, String commentContent) {
         request.setAttribute("post", post);
         request.setAttribute("comment_failure", true);
         request.setAttribute("failure_message", "blog.commentinvalid");
         request.setAttribute("commentText", commentContent);
-        return "/WEB-INF/pages/postDetail.jsp";
+        return ActionResult.forward("/WEB-INF/pages/postDetail.jsp");
     }
 }

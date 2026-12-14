@@ -31,9 +31,11 @@ class CategoryRepositoryImplIT {
         this.db.close();
     }
 
+    /** A category whose Russian title is the English one with " (ru)" after it */
     private static Category category(String title, String slug) {
         Category category = new Category();
-        category.setTitle(title);
+        category.setTitleEn(title);
+        category.setTitleRu(title + " (ru)");
         category.setSlug(slug);
         return category;
     }
@@ -43,24 +45,48 @@ class CategoryRepositoryImplIT {
         Category develop = this.categories.getBySlug("develop").get();
 
         assertEquals(1, develop.getId());
-        assertEquals("Development", develop.getTitle());
+        assertEquals("Development", develop.getTitleEn());
+        assertEquals("Разработка", develop.getTitleRu());
         assertFalse(this.categories.getBySlug("cooking").isPresent());
     }
 
     @Test
     void testAddUpdateAndRemoveACategory() throws Exception {
         long id = this.categories.add(category("Cooking", "cooking"));
-        assertEquals("Cooking", this.categories.getBySlug("cooking").get().getTitle());
+        assertEquals("Cooking", this.categories.getBySlug("cooking").get().getTitleEn());
 
         Category renamed = category("Food", "food");
         renamed.setId(id);
         this.categories.update(renamed);
-        assertEquals("Food", this.categories.find(id).get().getTitle());
+        assertEquals("Food", this.categories.find(id).get().getTitleEn());
+        assertEquals("Food (ru)", this.categories.find(id).get().getTitleRu());
         assertFalse(this.categories.getBySlug("cooking").isPresent());
 
         this.categories.removeById(id);
         assertFalse(this.categories.find(id).isPresent());
         assertEquals(3, this.categories.getAll().size());
+    }
+
+    @Test
+    void testGetByTitleFindsEitherLanguageWithoutCase() throws Exception {
+        assertEquals("develop", this.categories.getByTitleEn("development").get().getSlug());
+        assertEquals("develop", this.categories.getByTitleRu("РАЗРАБОТКА").get().getSlug());
+        assertFalse(this.categories.getByTitleEn("Разработка").isPresent());
+        assertFalse(this.categories.getByTitleRu("Development").isPresent());
+    }
+
+    @Test
+    void testATakenTitleInEitherLanguageIsADuplicateKey() throws Exception {
+        Category english = category("DESIGN", "design-2");
+        assertThrows(DuplicateKeyException.class, () -> this.categories.add(english));
+        Category russian = category("Drawing", "drawing");
+        russian.setTitleRu("дизайн");
+        assertThrows(DuplicateKeyException.class, () -> this.categories.add(russian));
+        // one category's English title may be another's Russian one
+        Category crossed = category("Дизайн", "dizain");
+        crossed.setTitleRu("Design");
+        this.categories.add(crossed);
+        assertEquals(4, this.categories.getAll().size());
     }
 
     @Test

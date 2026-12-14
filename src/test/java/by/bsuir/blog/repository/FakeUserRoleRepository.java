@@ -32,7 +32,7 @@ public final class FakeUserRoleRepository
 
     @Override
     public Optional<UserRole> getByRole(String role) throws UserRoleRepositoryException {
-        return first(r -> r.getRole().equals(role));
+        return first(r -> r.getRole().equalsIgnoreCase(role));
     }
 
 }

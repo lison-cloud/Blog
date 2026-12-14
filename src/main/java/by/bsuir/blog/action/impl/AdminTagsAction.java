@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import by.bsuir.blog.action.Action;
+import by.bsuir.blog.action.ActionResult;
 import by.bsuir.blog.action.exception.ActionException;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.exception.TagServiceException;
@@ -17,9 +18,9 @@ import by.bsuir.blog.view.Notice;
 public class AdminTagsAction
         implements Action {
 
-    static final String VIEW = "/WEB-INF/pages/adminTags.jsp";
+    static final ActionResult VIEW = ActionResult.forward("/WEB-INF/pages/adminTags.jsp");
     /** Where the tag actions go back to */
-    static final String PAGE = "/blog/controller?action=adminTags";
+    static final ActionResult PAGE = ActionResult.redirect("/controller?action=adminTags");
 
     private final TagService tagService;
 
@@ -28,7 +29,7 @@ public class AdminTagsAction
     }
 
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
+    public ActionResult execute(HttpServletRequest request, HttpServletResponse response) throws ActionException {
         try {
             request.setAttribute("tags", this.tagService.getAllWithCounts());
         } catch (TagServiceException e) {

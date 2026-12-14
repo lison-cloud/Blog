@@ -18,6 +18,7 @@ import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
 import by.bsuir.blog.mapper.exception.MapperException;
 import by.bsuir.blog.mapper.util.QueryUtils;
+import by.bsuir.blog.metadata.BlogMetadata;
 import by.bsuir.blog.repository.AbstractBaseRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.exception.TagRepositoryException;
@@ -80,21 +81,12 @@ public class TagRepositoryImpl
     }
 
     @Override
-    public long add(String title) throws TagRepositoryException {
-        try {
-            return this.entityManager.createQuery("INSERT INTO tag(t_title) VALUES (?);", title).generatedKey();
-        } catch (MapperException e) {
-            throw new TagRepositoryException(e);
-        }
-    }
-
-    @Override
     public Optional<Tag> getByTitle(String title) throws TagRepositoryException {
         CriteriaBuilder cb = this.entityManager.criteriaBuilder();
         CriteriaSelect<Tag> cs = cb.createSelect(this.table);
         try {
             return Optional.ofNullable(this.entityManager.createQuery(
-                    cs.select(cs.where(cb.equal(this.table.getColumn("t_title"), title)))).getSingleResult());
+                    cs.select(cs.where(cb.equal(this.table.getColumn(BlogMetadata.T_TITLE), title)))).getSingleResult());
         } catch (MapperException e) {
             throw new TagRepositoryException(e);
         }
@@ -105,16 +97,6 @@ public class TagRepositoryImpl
         List<Object> vals = Arrays.asList(tagId, postId);
         try {
             this.entityManager.createQuery("INSERT INTO post_tag(pt_t_id, pt_p_id) VALUES (?,?)", vals);
-        } catch (MapperException e) {
-            throw new TagRepositoryException(e);
-        }
-    }
-
-    @Override
-    public void removePostTag(Object tagId, Object postId) throws TagRepositoryException {
-        List<Object> vals = Arrays.asList(tagId, postId);
-        try {
-            this.entityManager.createQuery("DELETE FROM post_tag WHERE pt_t_id=? AND pt_p_id=?", vals);
         } catch (MapperException e) {
             throw new TagRepositoryException(e);
         }
