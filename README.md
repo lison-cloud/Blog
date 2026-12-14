@@ -74,6 +74,10 @@ BLOG_DB_USERNAME=blog BLOG_DB_PASSWORD='…' BLOG_DB_MAX_CONNECTIONS=20 \
 
 Give real credentials that way (on a standalone Tomcat, for example in `bin/setenv.sh`), never in `db.properties`. The application starts even if the database is not reachable yet; until it is, pages that need it show an error page, and it connects by itself once the database is up.
 
+The URL must keep `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true` and `characterEncoding=UTF-8` (dates are stored in UTC, text as utf8mb4). Without them the application does not start: the log says which parameters `BLOG_DB_URL` lacks (never its values), and Tomcat reports "One or more listeners failed to start" and leaves the application stopped (404 at every address). The migration runner applies the same rule to `BLOG_MIGRATE_URL`.
+
+**Logs.** Locally the application writes `${catalina.base}/logs/blog.log` (Cargo: `target/cargo/configurations/tomcat11x/logs/`) and warnings to the console. When the environment variable `K_SERVICE` is set, as Cloud Run sets it, it writes one JSON object per line to standard output instead, which Cloud Logging reads as structured entries (severity, time, message with the stack trace in it, logger, thread); try it with `K_SERVICE=blog ./mvnw verify cargo:run`. The migration runner does the same in a Cloud Run job (`CLOUD_RUN_JOB`). Tomcat's own messages stay plain text.
+
 ### Run locally
 
 ```bash
