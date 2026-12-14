@@ -4,7 +4,7 @@
 
 *The owner decided the open questions the same day (section 2): billing through the owner's account in Poland, the Warsaw region, a load balancer at `blog.crutches.cloud`, a hand-written session store, and every optional extra except a highly available database.*
 
-*The container image in appendix A was built and run here, and the OpenTofu configuration in appendix B passed `tofu validate`. Facts marked **[unverified]** could not be confirmed from a current source and are to be checked in the phase named.*
+*The container image of appendix A, now the repository's `Dockerfile` (phase B item 11), was built and run here, and the OpenTofu configuration in appendix B passed `tofu validate`. Phase B was finished on 2026-12-14. Facts marked **[unverified]** could not be confirmed from a current source and are to be checked in the phase named.*
 
 ## 1. Goal and constraints
 
@@ -108,7 +108,7 @@ flowchart LR
 - **The image:** the WAR runs as `ROOT.war`, so the blog is at `https://blog.crutches.cloud/`, where crawlers look for `robots.txt`. The image is `tomcat:11.0.29-jre17-temurin`, pinned by digest, and runs as a non-root user.
 - **Configuration:** Cloud Run passes `BLOG_DB_URL`, `BLOG_DB_USERNAME` and `BLOG_DB_PASSWORD` to the app; the password comes from Secret Manager, and the server CA's trust store is mounted as a file. The URL names the instance's DNS name (`<id>.europe-central2.sql.goog`), which the private zone resolves to the PSC endpoint.
 - **Instances:** production runs at least 1 and at most 2, with concurrency 80 and no session affinity; staging scales from 0.
-- **Connections:** at most 2 instances × `maxConnections` 10, plus 1 for the migration job, is 21 connections. That is far below what Cloud SQL allows; check the limit in phase C with `SHOW VARIABLES LIKE 'max_connections'`.
+- **Connections:** at most 2 instances × `maxConnections` 10, plus 1 for the migration job and 2 for an administrator, is 23 connections. Google's documentation publishes no figure per tier ("The amount of available memory determines the connection limits for the instance", <https://docs.cloud.google.com/sql/docs/mysql/quotas>, read 2026-12-14); the 250 often quoted for `db-f1-micro` is not on its current pages **[unverified]**, so read the limit in phase C with `SHOW VARIABLES LIKE 'max_connections'`. The pool size is the service's `BLOG_DB_MAX_CONNECTIONS`; CLAUDE.md and README ("Environment variables") state the rule.
 - **Probes:** the startup probe is `GET /health/ready`, which borrows a connection, so a revision that cannot reach the database never gets traffic. The liveness probe is `GET /health/live`, which skips the database, so an outage does not restart instances; the app shows its 500 page and recovers by itself.
   - **Settings (from the measurements of phase B part 5):** `/health/ready` takes milliseconds when the database answers or refuses the connection, but when the server accepts connections and does not answer (or the network drops packets) it lasts as long as the pool does: up to `validationTimeoutSeconds` (2 s) for each idle connection it checks, then the new connection's `connectTimeout` (5 s) or, once connected, the handshake's `socketTimeout` (10 s; with TLS, the driver's close can wait once more, `doc/review.md` C6). Measured with a paused MySQL container: 14 s for the first probe (two idle connections), 10 s for the next ones. A probe that times out counts as a failure, which is the right answer, so the timeout need not cover that case; it only must cover a healthy check with the first TLS connection of a cold instance.
   - **Startup probe:** `httpGet.path: /health/ready`, `periodSeconds: 5`, `timeoutSeconds: 5` (Cloud Run requires timeout ≤ period), `failureThreshold: 24`, so a revision gets 2 minutes for Tomcat's start and the first connection before it is given up. A timed-out probe leaves its request thread waiting in the pool for up to 14–20 s; with one probe every 5 s that is at most four threads, far below Tomcat's 200.
@@ -301,19 +301,21 @@ Each item is a commit with tests, in this order.
 10. **Category cache.** **Done on 2026-12-14** (472bac9). `CategoryServiceImpl`'s cache gets a TTL of 60 seconds from the injected `Clock`, so a change on one instance reaches the other.
     - As built: `CategoryServiceImpl.CACHE_TTL`; the age counts from before the query (so a list never outlives what it shows by more than a minute), the version number still keeps a list loaded during a local change from being used after it, and a clock set back makes the list stale. `CompositionRoot` passes `Clock.systemUTC()`; the tests a `MovingClock`.
     - `./mvnw clean verify -Pit`: 966 unit and 183 integration tests pass.
-    - **Browser checks for items 8–10 were skipped** by the owner's decision, since these items change no page. A run started on a fresh database was stopped while WebKit was in progress; by then Chromium and Firefox had finished (192 page views each, 0 failures). This is not a full pass.
-11. **Container image.**
-    - Add a `Dockerfile` and a `.dockerignore` (appendix A), and a `compose.yaml` service `app` that runs the image against `db`, with two instances behind a local proxy to show that sessions are shared.
-    - `ci.yml` gets a job that builds the image without pushing it.
-12. **Docs.**
-    - CLAUDE.md and the README describe the image, the environment variables, the session store, the migrations rule (a schema change is a new `Vnnn` script, never an edit of an applied one), the health checks, the headers, and the pool × instances rule.
-    - `doc/arch.md`, `doc/stack.md` and `doc/review.md` follow.
+    - **Browser checks for items 8–12 were skipped** by the owner's decision, since these items change no page (still to do: phase B's "Done when"). A run started on a fresh database was stopped while WebKit was in progress; by then Chromium and Firefox had finished (192 page views each, 0 failures). This is not a full pass.
+11. **Container image.** **Done on 2026-12-14** (0abbf30, 6555d4f, 5ff0663; how it works: CLAUDE.md, "The container image" and "The Compose profile `app`", README, "Container image").
+    - `Dockerfile` and `.dockerignore` (appendix A now points to them). **Corrections of the appendix:** both base images pinned by index digest (`eclipse-temurin:17.0.21.1_2-jdk`, `tomcat:11.0.29-jre17-temurin`, both of 2026-12-02); no `# syntax=` line (it would pull an unpinned frontend image; the built-in frontend handles the heredoc); the WAR unpacked into `webapps/ROOT` at build time (the root context, and the runner's class path) with `unpackWARs` and `autoDeploy` off; besides the shutdown port, the `AccessLogValve` removed, an `ErrorReportValve` with `showReport` and `showServerInfo` false, and `logging.properties` replaced by a console-only `OneLineFormatter` one (the image's routed `[localhost]`, where a listener's failure is logged, to a file only); each `server.xml` edit checked in the same `RUN`, so a changed base image fails the build; uid and gid 10001 owning only `logs`, `temp` and `work` (the appendix's `useradd` gave the group another id), and `conf/Catalina/localhost` made in advance, so a read-only root file system works without a warning; `JAVA_OPTS` with `MaxRAMPercentage=70` (not 75: about 300 MiB stay for metaspace, threads and Cloud Run's in-memory `temp` and `work`) and `UseSerialGC`; `.dockerignore` as an allow-list (`mvnw`, `pom.xml`, `.mvn/`, `src/main/`).
+    - `compose.yaml`, profile `app`: `migrate` (the runner from the image as `blog-migrate`, `service_completed_successfully` before the instances), `app1` and `app2` (1 CPU, 1 GiB, read-only with tmpfs, `K_SERVICE` set, no published port) and `proxy`, nginx 1.30.9 (pinned by digest; released 2026-12-09) on `127.0.0.1:8081` with `docker/proxy.conf`: round robin, no stickiness, `$upstream_addr` in its log. **Found while testing:** without `zone` in the `upstream` block each nginx worker rotated on its own, and four requests of one client all reached app1; with it they alternate. And `X-Forwarded-Proto: http` made `RemoteIpValve` set the port to its `httpServerPort` (80), so `robots.txt` said `http://127.0.0.1/sitemap.xml` without the 8081; the proxy therefore removes the header (it terminates no TLS) and replaces `X-Forwarded-For` with the client's address (appending would let a client choose it, since the proxy is trusted).
+    - `ci.yml`: a job `image` (plain `docker build`, no new action, nothing pushed) that starts the image read-only without a database and expects `/health/live` 200, `/health/ready` 503, uid 10001 and the runner's refusal of missing settings (exit 1). actionlint 1.7.12 (with shellcheck) passes; the job's commands were run locally (on another port).
+    - **Measured on 2026-12-14:** image 487 MB; `/health/live` 0.9 s after `docker run` without a database; with the database, `/health/ready` 200 2.4–2.6 s after `docker start` (three runs; Tomcat's "Server startup in [1300] milliseconds"); the first page afterwards 1.9 s (JSP compilation into `work`), the next 0.03 s; at idle 159–172 MiB per instance (`docker stats`, limit 1 GiB), nginx 13 MiB; `docker stop` 0.2 s, closing the pool. Precompiling the JSPs at build time would remove the first-page delay; not done (Cloud Run's startup CPU boost helps, and the startup probe waits for `/health/ready` only).
+    - **Observed:** Tomcat's 400 page for `GET /%zz` is the status alone (no version, no message); the Tomcat log is one line per record, and the application's JSON lines under `K_SERVICE`.
+12. **Docs.** **Done on 2026-12-14** (see `git log` for the docs commit after 5ff0663). CLAUDE.md and the README describe the image, the Compose profile and its ports, the environment variables in one table (README; the runner's own table merged into it), and the pool × instances rule with Google's source; the session store, the migrations rule, the health checks and the headers were already described and are not repeated. `doc/arch.md` (§6, "Deployment"), `doc/stack.md` (§2.7, §3.0) and `doc/review.md` ("Changed by cloud phase B": B7 fixed in full, A6 and H3 completed by the image) follow.
 
-**Done when:**
-- both test suites and the browser checks pass;
-- a session made on one Tomcat is used on another: log in on one, then post a comment through the other, with the same cookie and CSRF token;
-- `curl -H 'X-Forwarded-Proto: https'` shows `https://` addresses everywhere, a `Secure` cookie and the new headers;
-- the migration runner brings an empty database to the current schema, and a second run changes nothing.
+**Done when** (checked on 2026-12-14 with the Compose profile `app`, images built from 5ff0663):
+- [x] both test suites pass: `./mvnw clean verify -Pit` (JDK 25.0.5.1), 966 unit and 183 integration tests, no failure.
+- [ ] **the browser checks: not run.** The owner decided to skip them for items 8–12 (none of them changes a page; item 10's partial run is in its note). **Still to do:** run them once before phase C (against Cargo, since `checks.js` compares a few addresses with `/blog`), or against staging in phase C.
+- [x] a session made on one Tomcat is used on another. Through the proxy, with app2 stopped, `writer` logged in and opened a post (cookie and CSRF token from app1, 172.18.0.3 in the proxy's log); app2 started, app1 stopped, the comment sent with the same cookie and token was answered 302 by app2 (172.18.0.4) and stored (`pc_id` 8, approved, by user 2), and the post page, from app2, showed it and the member. With both running, four consecutive requests (log-in form, log-in, post page, comment) alternated app1, app2, app1, app2 and worked.
+- [x] `curl -H 'X-Forwarded-Proto: https'` from a trusted peer (app1 to app2, with `Host: blog.example.org`): `Sitemap: https://blog.example.org/sitemap.xml`, canonical link and `og:url` `https://blog.example.org/post/228603`, `Set-Cookie: BLOG_SESSION=…; Path=/; Secure; HttpOnly; SameSite=Lax`, and CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Permissions-Policy` and `Strict-Transport-Security: max-age=31536000`. Through the proxy, a client's own `X-Forwarded-Proto: https` is dropped (`http://127.0.0.1:8081/sitemap.xml`, no HSTS).
+- [x] the migration runner, run from the image against a throwaway MySQL 8.4.13 on which only `create.sql` had run (0 tables), applied V001 (15 statements) and V002 and exited 0 (13 tables, `schema_version` 1 and 2 successful); the second run said "The schema is up to date: nothing to apply", exit 0. With `CLOUD_RUN_JOB` set its lines are JSON. On the Compose `db` the `migrate` service applied nothing.
 
 ### Phase C: foundation and staging
 
@@ -428,46 +430,18 @@ So the whole setup costs **about $70–85 a month**. New accounts get $300 of cr
   - Cloud SQL's IAM sign-in with Connector/J's built-in `mysql_clear_password` (the driver's side is verified, phase B part 4), the IAM user's name and host, and the bootstrap's `WITH GRANT OPTION`;
   - Hostinger and NS records for a subdomain;
   - the Cloud Run free tier against an always-on instance;
-  - `max_connections` per tier.
+  - `max_connections` of `db-f1-micro` (Google publishes no figure; read it on the instance) against the pool × instances rule;
+  - how Cloud Logging rates Tomcat's plain lines, which JULI's `ConsoleHandler` writes to standard error;
+  - the browser checks, skipped for phase B items 8–12.
 
 ## Appendix A: container image (built and run here)
 
-The local model drafted this image, and it was corrected:
-- `.mvn` was copied wrongly;
-- the draft had a made-up digest;
-- it never switched to the non-root user.
+The image is the repository's `Dockerfile` since phase B item 11, which explains each choice in its comments; `.dockerignore` lets only `mvnw`, `pom.xml`, `.mvn/` and `src/main/` into the build. The first draft here was written by the local model and corrected (`.mvn` copied wrongly, a made-up digest, no switch to the non-root user); item 11 then corrected it further (its list of corrections). In short:
 
-The corrected image was built from this repository (484 MB) and run without a database:
-- it started in about 2 seconds, as user 10001;
-- it served `robots.txt`, and `/` showed the 500 page;
-- `docker stop` closed the pool and stopped at once.
-
-```dockerfile
-# syntax=docker/dockerfile:1
-# Build: the Maven wrapper needs unzip, or it fetches the .tar.gz and fails its SHA-256 check.
-FROM eclipse-temurin:17-jdk AS build
-RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
-WORKDIR /src
-COPY mvnw pom.xml ./
-COPY .mvn .mvn
-RUN ./mvnw -B -q dependency:go-offline
-COPY src src
-RUN ./mvnw -B -q -DskipTests package
-
-# Run: pin by digest in the real file (tomcat:11.0.29-jre17-temurin@sha256:...).
-FROM tomcat:11.0.29-jre17-temurin
-RUN rm -rf webapps/* webapps.dist \
- && sed -i 's/port="8005"/port="-1"/' conf/server.xml \
- && useradd --system --uid 10001 --home-dir /usr/local/tomcat blog \
- && chown -R blog:blog logs temp work webapps
-COPY --from=build --chown=blog:blog /src/target/blog.war webapps/ROOT.war
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Dorg.apache.tomcat.util.digester.PROPERTY_SOURCE=org.apache.tomcat.util.digester.EnvironmentPropertySource"
-USER 10001
-EXPOSE 8080
-CMD ["catalina.sh", "run"]
-```
-
-`.dockerignore`: `target/`, `.git/`, `.claude/`, `src/test/browser/node_modules/`.
+- build: `eclipse-temurin:17.0.21.1_2-jdk@sha256:1d0ac6d9…`, `unzip` for the wrapper, `dependency:go-offline` in its own layer, then `package` without tests and `jar xf` of the WAR;
+- run: `tomcat:11.0.29-jre17-temurin@sha256:06c71d68…`, four checked `server.xml` edits (shutdown port `-1`; `unpackWARs` and `autoDeploy` off; no `AccessLogValve`; an `ErrorReportValve` without report or server info), a console-only `logging.properties`, the default webapps removed, the WAR unpacked into `webapps/ROOT`, user 10001 owning `logs`, `temp` and `work`;
+- `JAVA_OPTS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Dorg.apache.tomcat.util.digester.PROPERTY_SOURCE=org.apache.tomcat.util.digester.EnvironmentPropertySource"`, port 8080, `CMD ["catalina.sh", "run"]`;
+- the Cloud Run job's command: `java -cp '/usr/local/tomcat/webapps/ROOT/WEB-INF/classes:/usr/local/tomcat/webapps/ROOT/WEB-INF/lib/*' by.bsuir.blog.migrate.Migrate`.
 
 ## Appendix B: network and database in OpenTofu (validated here)
 

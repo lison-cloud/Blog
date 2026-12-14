@@ -158,6 +158,14 @@ None of this needs a framework rewrite. The repository interfaces are a clean se
 |---|---|
 | Changed in form | G1 (a list page now costs four statements, the fourth for its comment counts; the sidebar adds three per reading page; still constant whatever the page size), B7 (a trap left by part 2 closed: the session for a POST form's CSRF token is made before the page renders; the new archive and about pages set no cookie either) |
 
+**Changed by cloud phase B** (7aa0dc3..5ff0663, 2026-12-14; `doc/cloud-plan.md`, phase B, records what was observed for each item):
+
+| Status after cloud phase B | Findings |
+|---|---|
+| Fixed in full | B7 (the last part: `LocaleFilter` keeps no `latest` URL, so no tab can send another one elsewhere; ca488a8) |
+| Completed in the container image | A6 (Tomcat's own error pages, for requests that never reach the application such as a malformed request's 400, show the status only, without Tomcat's version or a message: an `ErrorReportValve` with `showReport` and `showServerInfo` false, 0abbf30; a Tomcat set up by hand or by Cargo keeps Tomcat's default page there), H3 (the image holds no configuration: the database, the trusted proxies and the runner's settings are environment variables) |
+| Unchanged | H5's leftover: the file pattern of `log4j2.xml` still prints `%X{id}` and `%X{username}`, which nothing sets (the JSON pattern of cloud phase B item 8 has none) |
+
 ### A. Authentication, identity, security
 
 **A1. A failed sign-up still logs you in as the requested login, which allows account impersonation.** *Defect, high.*
