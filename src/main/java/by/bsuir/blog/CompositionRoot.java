@@ -182,7 +182,7 @@ public final class CompositionRoot {
         UserService userService = new UserServiceImpl(userRepository, userRoleRepository, userInfoRepository,
                 postRepository, postCommentRepository, new AuthenticationUtilImpl(), transactions);
         TagService tagService = new TagServiceImpl(tagRepository, transactions);
-        CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
+        CategoryService categoryService = new CategoryServiceImpl(categoryRepository, Clock.systemUTC());
         PostCommentService postCommentService = new PostCommentServiceImpl(postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
                 tagRepository, postCommentRepository, reactionRepository, postCommentService, transactions,
