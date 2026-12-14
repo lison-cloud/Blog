@@ -29,6 +29,9 @@
 //    the likes on the post and the cards, the language filter of the feed and the feed in Russian,
 //    the member's saved list and writer's (without the member's bookmarks), and press Like and Save
 //    for later twice each, checking the state, the number and the saved list after each press;
+//  - cloud phase B parts 5 to 7: the security headers on a page, a 404, a redirect and a static file,
+//    the static files' Cache-Control, the health checks, and no Content-Security-Policy violation in
+//    any page of any check (the securitypolicyviolation event and the engines' console);
 // and fails if any request left the machine. Results, screenshots and snapshots are written to
 // OUT (default target/browser-checks/); summary.json lists every failure.
 'use strict';
@@ -176,7 +179,7 @@ async function pages(browser, engine, slugs, failures) {
             views++;
             const { scrollWidth, innerWidth } = await lib.overflow(page);
             if (scrollWidth > innerWidth) failures.push(`${engine} ${view}: ${scrollWidth} px wide in a ${innerWidth}-px window`);
-            await page.screenshot({ path: path.join(shots, view + '.png'), fullPage: true });
+            await lib.shot(page, { path: path.join(shots, view + '.png'), fullPage: true });
             const problems = await lib.ariaSnapshot(page, aria, view, { layout: !WITHOUT_LAYOUT.includes(name) });
             problems.forEach(p => failures.push(`${engine} ${view}: ARIA ${p}`));
             const yaml = fs.readFileSync(path.join(aria, view + '.yml'), 'utf8');
@@ -293,7 +296,7 @@ async function forms(browser, engine, slugs, failures) {
     let described = [];
     try {
       await f.submit(page);
-      await page.screenshot({ path: path.join(dir, f.name + '.png'), fullPage: true });
+      await lib.shot(page, { path: path.join(dir, f.name + '.png'), fullPage: true });
       const info = await page.evaluate(i => {
         const err = document.getElementById(i);
         return {
@@ -371,7 +374,7 @@ async function keyboard(browser, engine, failures) {
         await page.goto(`${BASE}/tags`);
         const first = await tab();
         if (first.cls !== 'skip-link') fail(`the first Tab reached ${first.name}, not the skip link`);
-        await page.screenshot({ path: path.join(dir, `${label}-skiplink.png`) });
+        await lib.shot(page, { path: path.join(dir, `${label}-skiplink.png`) });
         await page.keyboard.press('Enter');
         const afterSkip = await focused(page);
         log.push(`${label}: Enter on the skip link -> focus ${afterSkip.name} #${afterSkip.id}`);
@@ -382,7 +385,7 @@ async function keyboard(browser, engine, failures) {
         await page.keyboard.press('Enter');
         if (!await page.evaluate(() => document.querySelector('.language-menu').open)) fail('Enter did not open the language menu');
         await tab();
-        await page.screenshot({ path: path.join(dir, `${label}-language-open.png`) });
+        await lib.shot(page, { path: path.join(dir, `${label}-language-open.png`) });
         const toRussian = await tab();
         const href = await page.evaluate(() => document.activeElement.getAttribute('href') || '');
         if (!href.includes('language=ru')) fail(`the second link of the language menu is ${toRussian.name}`);
@@ -407,7 +410,7 @@ async function keyboard(browser, engine, failures) {
           n++;
         } while (f.tag !== 'main' && f.cls !== 'post-tag-link' && n < 30);
         if (n >= 30) fail('Tab never left the navbar');
-        await page.screenshot({ path: path.join(dir, `${label}-after-nav.png`) });
+        await lib.shot(page, { path: path.join(dir, `${label}-after-nav.png`) });
 
         if (loggedIn) {
           await page.goto(`${BASE}/tags`);
@@ -416,7 +419,7 @@ async function keyboard(browser, engine, failures) {
             await page.keyboard.press('Enter');
           }
           await tabUntil(x => x.tag === 'button' && x.cls === 'nav-link', 'log-out');
-          await page.screenshot({ path: path.join(dir, `${label}-logout-focus.png`) });
+          await lib.shot(page, { path: path.join(dir, `${label}-logout-focus.png`) });
           await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
           const out = await page.locator('a.nav-link[href*="action=login"]').count() > 0;
           log.push(`${label}: Enter on log-out -> ${page.url().split('/blog')[1]}, log-in link ${out}`);
@@ -476,7 +479,7 @@ async function menus(browser, engine, failures) {
         ok(`language menu after Escape: ${afterEscape ? 'open' : 'closed'}, focus on ${focus}`);
         if (js && (afterEscape || !focus.includes('language-toggle'))) fail(`Escape left the menu ${afterEscape ? 'open' : 'closed'} and the focus on "${focus}"`);
         if (afterEscape) await page.click('.language-toggle');
-        await page.screenshot({ path: path.join(lib.mkdir(engine, 'menus'), `${label}-closed.png`) });
+        await lib.shot(page, { path: path.join(lib.mkdir(engine, 'menus'), `${label}-closed.png`) });
 
         if (vp[0] < 768) {
           await page.click('.nav-toggle-button');
@@ -490,7 +493,7 @@ async function menus(browser, engine, failures) {
           if (!both[1]) fail('the language menu did not open');
           if (js && both[0]) fail('opening the language menu did not close "Menu"');
           if (!js && !both[0]) fail('without JavaScript opening the language menu closed "Menu"');
-          await page.screenshot({ path: path.join(lib.mkdir(engine, 'menus'), `${label}-both.png`) });
+          await lib.shot(page, { path: path.join(lib.mkdir(engine, 'menus'), `${label}-both.png`) });
           if (!both[0]) await page.click('.nav-toggle-button');
           else if (both[1]) await page.click('.language-toggle');
           const other = [await isOpen('.nav-toggle'), await isOpen('.language-menu')];
@@ -583,7 +586,7 @@ async function copyLink(browser, engine, slugs, failures) {
         if (said !== c.expect) fail(`the live region says "${said}"`);
         if (role !== 'status') fail(`the region's role is ${role}`);
         if (copied !== address) fail(`copied ${copied}, not ${address}`);
-        await page.screenshot({ path: path.join(lib.mkdir(engine, 'copy-link'), `${c.label}.png`) });
+        await lib.shot(page, { path: path.join(lib.mkdir(engine, 'copy-link'), `${c.label}.png`) });
       }
     } catch (e) {
       fail(e.message.split('\n')[0]);
@@ -620,7 +623,7 @@ async function reactions(browser, engine, slugs, failures) {
       const count = await likes();
       if (count !== before + (state === 'true' ? 1 : 0)) fail(`${count} likes after pressing ${label} (${state})`);
       log.push(`${label.trim()} pressed=${state}: ${count} likes`);
-      if (state === 'true') await page.screenshot({ path: path.join(lib.mkdir(engine, 'reactions'), 'liked.png') });
+      if (state === 'true') await lib.shot(page, { path: path.join(lib.mkdir(engine, 'reactions'), 'liked.png') });
     }
     await lib.submit(page, 'button[aria-label^="Save for later: "]');
     if ((await pressed('Save for later: ')) !== 'true') fail('Save for later is not pressed');
@@ -654,6 +657,50 @@ function compareAria(engines) {
   return differ;
 }
 
+// Cloud phase B parts 5 to 7: what the server sends, as each engine receives it
+const POLICY = "default-src 'self'; img-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+async function headers(browser, engine, failures) {
+  const ctx = await lib.newContext(browser, [1280, 800]);
+  const page = await ctx.newPage();
+  const log = [];
+  const fail = msg => { failures.push(`${engine} headers ${msg}`); log.push(`FAIL ${msg}`); };
+  try {
+    const secure = BASE.startsWith('https:');
+    const responses = {
+      page: await page.goto(`${BASE}/tags`),
+      notfound: await page.goto(`${BASE}/post/no-such-post/x`),
+      css: await page.goto(`${BASE}/css/main.css`),
+      live: await page.request.get(`${BASE}/health/live`),
+      ready: await page.request.get(`${BASE}/health/ready`),
+    };
+    // a redirect (an old address, 301) as the browser's request sees it
+    const redirect = await page.request.get(`${BASE}/controller?action=tags`, { maxRedirects: 0 });
+    const all = { ...responses, redirect };
+    for (const [name, res] of Object.entries(all)) {
+      const h = res.headers();
+      if (h['content-security-policy'] !== POLICY) fail(`${name}: Content-Security-Policy ${h['content-security-policy']}`);
+      if (h['x-content-type-options'] !== 'nosniff') fail(`${name}: X-Content-Type-Options ${h['x-content-type-options']}`);
+      if (h['referrer-policy'] !== 'strict-origin-when-cross-origin') fail(`${name}: Referrer-Policy ${h['referrer-policy']}`);
+      if (secure !== ('strict-transport-security' in h)) fail(`${name}: Strict-Transport-Security ${h['strict-transport-security']}`);
+      if ('set-cookie' in h) fail(`${name}: sets a cookie`);
+      log.push(`${name}: ${res.status()} ${h['cache-control'] || '-'}`);
+    }
+    if (responses.page.status() !== 200 || responses.notfound.status() !== 404 || redirect.status() !== 301) {
+      fail(`statuses ${responses.page.status()}, ${responses.notfound.status()}, ${redirect.status()}`);
+    }
+    if (responses.css.headers()['cache-control'] !== 'public, max-age=86400') fail(`css: Cache-Control ${responses.css.headers()['cache-control']}`);
+    for (const name of ['page', 'notfound', 'redirect', 'live', 'ready']) {
+      if (/public|max-age/.test(all[name].headers()['cache-control'] || '')) fail(`${name} may be cached publicly`);
+    }
+    if (responses.live.status() !== 200 || (await responses.live.text()) !== 'live\n') fail('/health/live');
+    if (responses.ready.status() !== 200 || (await responses.ready.text()) !== 'ready\n') fail('/health/ready');
+  } catch (e) {
+    fail(e.message.split('\n')[0]);
+  }
+  await ctx.close();
+  return log;
+}
+
 async function main() {
   const named = process.argv.slice(2).filter(a => ENGINES.includes(a));
   const engines = named.length ? named : ENGINES;
@@ -671,15 +718,19 @@ async function main() {
     const menuLog = await menus(browser, engine, failures);
     const copyLog = await copyLink(browser, engine, slugs, failures);
     const reactionLog = await reactions(browser, engine, slugs, failures);
+    const headerLog = await headers(browser, engine, failures);
     await browser.close();
-    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys, menus: menuLog, copyLink: copyLog, reactions: reactionLog };
+    summary.engines[engine] = { version, views, failures: failures.length - before, forms: formResults, keyboard: keys, menus: menuLog, copyLink: copyLog, reactions: reactionLog, headers: headerLog };
     console.log(`${engine} ${version}: ${views} page views, ${failures.length - before} failures`);
   }
   summary.external = [...lib.external];
   summary.external.forEach(u => failures.push(`request left the machine: ${u}`));
+  summary.cspViolations = [...lib.cspViolations];
+  summary.cspViolations.forEach(v => failures.push(`Content-Security-Policy violation: ${v}`));
   summary.ariaDifferences = compareAria(engines);
   fs.writeFileSync(path.join(lib.mkdir(), 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
   console.log(`${summary.ariaDifferences.length} ARIA snapshots differ between engines`);
+  console.log(`${summary.cspViolations.length} Content-Security-Policy violations`);
   failures.forEach(f => console.log('FAIL ' + f));
   console.log(failures.length ? `${failures.length} failures (see ${lib.OUT}/summary.json)` : 'all checks passed');
   process.exitCode = failures.length ? 1 : 0;
