@@ -42,9 +42,13 @@ Give real credentials that way (on a standalone Tomcat, for example in `bin/sete
 ./mvnw verify cargo:run    # Tomcat 11.0.29 at http://localhost:8080/blog/
 ```
 
-Stop it with Ctrl-C. The first run downloads Tomcat from Maven Central into `target/cargo`. Cargo deploys under `/blog`; the application builds its redirects from the request's context path (since phase 7 part 1), so another one works too (`-Dblog.context=/journal`).
+Stop it with Ctrl-C. The first run downloads Tomcat from Maven Central into `target/cargo`. Another port: `-Dblog.port=8081`. Cargo deploys under `/blog`; the application builds its redirects from the request's context path (since phase 7 part 1), so another one works too (`-Dblog.context=/journal`).
 
 The reading pages have readable addresses (since phase 8 part 2): the feed at `/blog/` (`?page=2` for the next page; since part 4 `?lang=ru` or `?lang=en` on every list and on the RSS feed shows the posts in one language), a post at `/blog/post/<slug>`, `/blog/category/<slug>`, `/blog/tag/<title>`, an author at `/blog/author/<login>` (with `/posts` and `/comments`), `/blog/archive/2022/01`, `/blog/tags`, `/blog/about`, `/blog/search?q=…`, the RSS feed at `/blog/feed.xml`, and `/blog/sitemap.xml` and `/blog/robots.txt` for search engines (crawlers read `robots.txt` only at the root of a host, so deploy at the root context or copy it there). The old `/blog/controller?action=…` addresses of these pages redirect permanently (301) to them; forms, the editor, the settings and the admin area stay at `/blog/controller?action=…`.
+
+### Behind a proxy that terminates TLS
+
+`META-INF/context.xml` configures Tomcat's `RemoteIpValve`, so that behind a proxy such as Cloud Run's front end or a load balancer the application sees the browser's scheme (`https`, port 443) and the client's address, and writes `https://` into its canonical links, RSS feed, sitemap, `robots.txt` and share links and marks the session cookie `Secure`. It believes `X-Forwarded-Proto` and `X-Forwarded-For` only from a direct peer in a private, loopback or link-local range (Tomcat's default; Cloud Run's proxy comes from 169.254.0.0/16), so do not expose Tomcat directly on a network where untrusted hosts have such addresses. A load balancer in front of that proxy appends its own address to `X-Forwarded-For`; list it in the environment variable `BLOG_TRUSTED_PROXIES` (CIDR, comma-separated, e.g. `34.1.2.3/32, 2600:1901::1/128`), or every client appears as the load balancer. Tomcat reads environment variables into `context.xml` only when started with `-Dorg.apache.tomcat.util.digester.PROPERTY_SOURCE=org.apache.tomcat.util.digester.EnvironmentPropertySource` (in `JAVA_OPTS`; `cargo:run` sets it); otherwise give `-DBLOG_TRUSTED_PROXIES=…` as a system property. Unset, nothing further is trusted.
 
 ### Deploy to an existing Tomcat
 
