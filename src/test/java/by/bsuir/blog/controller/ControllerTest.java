@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -303,7 +304,7 @@ class ControllerTest {
         java.setSlug("java");
         categories.insert(java);
         Controller withMenu = new Controller(this.controller.factory(), null,
-                new NavigationMenu(new CategoryServiceImpl(categories)));
+                new NavigationMenu(new CategoryServiceImpl(categories, Clock.systemUTC())));
 
         FakeHttpServletRequest page = FakeHttpServletRequest.get().param("action", "page");
         withMenu.service(page.proxy(), new FakeHttpServletResponse().proxy());

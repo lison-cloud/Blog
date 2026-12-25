@@ -9,6 +9,7 @@ This document looks at the application as a product: what visitors and members c
 - `pages/`, `fragment/` and `tags/` mean `src/main/webapp/WEB-INF/pages/`, `.../fragment/` and `.../tags/template/`.
 - `css/` means `src/main/webapp/css/`, and `web.xml` means `src/main/webapp/WEB-INF/web.xml`.
 - `messages_en` and `messages_ru` mean `src/main/resources/Blog-messages_en.properties` and `..._ru.properties`. `create.sql` is in `src/main/sql/` (it moved there from `src/main/resources/` in 30f3756, so it is no longer packaged into the WAR).
+- **Since phase B part 4 of `doc/cloud-plan.md`** `create.sql` only drops and recreates the empty database and creates the development accounts; the DDL is in the migration scripts `src/main/resources/db/migrations/V001__schema.sql` and `V002__grants.sql`, and the seed data in `src/main/sql/seed-dev.sql`. Citations of `create.sql` lines here refer to the file before that change.
 
 **How to read the statements.**
 - A plain statement with a `path:line` citation was checked in the code.
@@ -462,7 +463,7 @@ The sizes assumed that review stage 1 was done: the seed loads, sign-up and log-
 - **Builds on:**
   - the `login` session attribute;
   - the navbar's logged-in branch (`navbar.jspf:25-52`);
-  - `LocaleFilter` already records the last visited URL in `latest` (`LocaleFilter.java:44`), which a return-to-page redirect can reuse.
+  - `LocaleFilter` already records the last visited URL in `latest` (`LocaleFilter.java:44`), which a return-to-page redirect can reuse (dropped in cloud phase B part 3: the language links and log-in links name their page in `target`).
 - **Size:** small (now only the return-to-page redirect).
 
 **U2. Registration that works, reports failures and checks input.**

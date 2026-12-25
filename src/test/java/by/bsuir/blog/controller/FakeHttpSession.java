@@ -2,7 +2,9 @@ package by.bsuir.blog.controller;
 
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -71,6 +73,11 @@ public final class FakeHttpSession {
 
     public Object attribute(String name) {
         return this.attributes.get(name);
+    }
+
+    /** The names of the attributes the session holds */
+    public Set<String> attributeNames() {
+        return new HashSet<>(this.attributes.keySet());
     }
 
     public FakeHttpSession with(String name, Object value) {

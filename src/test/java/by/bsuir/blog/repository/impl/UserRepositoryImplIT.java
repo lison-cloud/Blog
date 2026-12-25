@@ -26,7 +26,7 @@ import by.bsuir.blog.repository.UserRepository;
 import by.bsuir.blog.repository.exception.DuplicateKeyException;
 import by.bsuir.blog.repository.exception.RepositoryException;
 
-/** {@link UserRepositoryImpl} and {@link UserInfoRepositoryImpl} on MySQL, starting from create.sql's seed */
+/** {@link UserRepositoryImpl} and {@link UserInfoRepositoryImpl} on MySQL, starting from seed-dev.sql */
 class UserRepositoryImplIT {
 
     private IntegrationDatabase db;

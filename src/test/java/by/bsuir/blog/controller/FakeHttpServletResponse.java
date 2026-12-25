@@ -3,14 +3,19 @@ package by.bsuir.blog.controller;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * An {@link HttpServletResponse} that records the status, an error sent, a redirect, headers, the
- * content type and what is written through {@code getWriter()}.
+ * An {@link HttpServletResponse} that records the status, an error sent, a redirect, headers,
+ * cookies, the content type and what is written through {@code getWriter()}. It is committed by an
+ * error, a redirect, {@code flushBuffer()} or {@link #commit()}; a cookie added afterwards is
+ * ignored, as Tomcat ignores it.
  * Any other method throws {@code UnsupportedOperationException}.
  */
 public final class FakeHttpServletResponse {
@@ -20,6 +25,8 @@ public final class FakeHttpServletResponse {
     private String redirectedTo;
     private final Map<String, String> headers = new HashMap<>();
     private String contentType;
+    private boolean committed;
+    private final List<Cookie> cookies = new ArrayList<>();
     private final StringWriter body = new StringWriter();
     private final PrintWriter writer = new PrintWriter(this.body);
 
@@ -51,13 +58,35 @@ public final class FakeHttpServletResponse {
                 case "getWriter":
                     return this.writer;
                 case "isCommitted":
-                    return this.errorSent || this.redirectedTo != null;
+                    return this.isCommitted();
+                case "addCookie":
+                    if (!this.isCommitted()) {
+                        this.cookies.add((Cookie) args[0]);
+                    }
+                    return null;
+                case "flushBuffer":
+                    this.committed = true;
+                    return null;
                 case "toString":
                     return "FakeHttpServletResponse " + this.status;
                 default:
                     throw new UnsupportedOperationException(method.getName());
                 }
             });
+
+    private boolean isCommitted() {
+        return this.committed || this.errorSent || this.redirectedTo != null;
+    }
+
+    /** Commits the response, as Tomcat does when the body outgrows the buffer */
+    public void commit() {
+        this.committed = true;
+    }
+
+    /** The cookies added before the response was committed, in order */
+    public List<Cookie> cookies() {
+        return this.cookies;
+    }
 
     public HttpServletResponse proxy() {
         return this.proxy;

@@ -8,6 +8,7 @@ This document goes through every artifact declared in `pom.xml`, plus the build 
 - Java files are relative to `src/main/java/by/bsuir/blog/`.
 - `webapp/` means `src/main/webapp/`.
 - `db.properties` is in `src/main/resources/`. `create.sql` was there too until phase 2 moved it to `src/main/sql/` (30f3756); citations of `create.sql` lines in the develop analysis refer to the old file.
+- **Since phase B part 4 of `doc/cloud-plan.md`** `create.sql` only drops and recreates the empty database and creates the development accounts; the DDL is in the migration scripts `src/main/resources/db/migrations/V001__schema.sql` and `V002__grants.sql`, and the seed data in `src/main/sql/seed-dev.sql`. Citations of `create.sql` lines here refer to the file before that change.
 
 **How each statement was established.**
 - **Verified in the project:** a plain statement with a `path:line` citation. Counts come from `grep` over `src/`.

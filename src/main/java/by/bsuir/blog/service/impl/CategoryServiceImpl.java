@@ -1,5 +1,8 @@
 package by.bsuir.blog.service.impl;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -24,45 +27,70 @@ import by.bsuir.blog.service.util.ValidationUtil;
 /**
  * The categories, with {@link #getAll} cached in memory: the navbar shows them on every page, and they
  * change only through this service (the admin area). Every change through this service invalidates
- * the cache after it is written, so the next page shows it. A change made in the database by hand, or
- * by another instance of the application, is not seen until this instance's next change or restart.
+ * the cache after it is written, so the next page on this instance shows it. A cached list is also
+ * used for at most {@link #CACHE_TTL} from when its loading began (by the injected {@link Clock}), so
+ * a change made by another instance of the application, or in the database by hand, shows within a
+ * minute.
  */
 public class CategoryServiceImpl
         implements CategoryService {
 
+    /** How long a loaded list is used at most, so another instance's change shows within it */
+    public static final Duration CACHE_TTL = Duration.ofSeconds(60);
+
     private final CategoryRepository categoryRepository;
+    private final Clock clock;
 
     /** Raised by every change; a cached list is used only while it was loaded under the current value */
     private final AtomicLong version = new AtomicLong();
     private volatile Cached cache;
 
-    /** The categories as loaded while {@link #version} had the value {@code version} */
+    /**
+     * The categories as loaded while {@link #version} had the value {@code version}, by a load that
+     * began at {@code loadedAt}
+     */
     private static final class Cached {
         final long version;
+        final Instant loadedAt;
         final List<Category> categories;
 
-        Cached(long version, List<Category> categories) {
+        Cached(long version, Instant loadedAt, List<Category> categories) {
             this.version = version;
+            this.loadedAt = loadedAt;
             this.categories = categories;
+        }
+
+        /** Loaded under the current version, and less than {@link #CACHE_TTL} ago */
+        boolean isFresh(long currentVersion, Instant now) {
+            // a clock set back makes the list stale rather than keeping it longer
+            return this.version == currentVersion && !now.isBefore(this.loadedAt)
+                    && now.isBefore(this.loadedAt.plus(CACHE_TTL));
         }
     }
 
-    public CategoryServiceImpl(CategoryRepository categoryRepository) {
+    /**
+     * @param categoryRepository the categories
+     * @param clock              decides when a cached list has expired ({@link Clock#systemUTC()})
+     */
+    public CategoryServiceImpl(CategoryRepository categoryRepository, Clock clock) {
         this.categoryRepository = categoryRepository;
+        this.clock = clock;
     }
 
     /**
      * Every category, in id order (the order they were created), from the cache when no change has
-     * been made since it was loaded. The list cannot be changed; callers must not change its
-     * categories either.
+     * been made through this service since it was loaded and it is younger than {@link #CACHE_TTL}.
+     * The list cannot be changed; callers must not change its categories either.
      */
     @Override
     public List<Category> getAll() throws CategoryServiceException {
-        // read the version before loading: a change made while loading raises it, so what was loaded
-        // is never used after that change
+        // read the version and the time before loading: a change made while loading raises the
+        // version, so what was loaded is never used after that change, and the age counts from
+        // before the query, so a list is never used longer than CACHE_TTL after what it shows
         long current = this.version.get();
+        Instant now = this.clock.instant();
         Cached cached = this.cache;
-        if (cached != null && cached.version == current) {
+        if (cached != null && cached.isFresh(current, now)) {
             return cached.categories;
         }
         List<Category> categories;
@@ -73,7 +101,7 @@ public class CategoryServiceImpl
         }
         categories.sort(Comparator.comparingLong(Category::getId));
         List<Category> loaded = Collections.unmodifiableList(categories);
-        this.cache = new Cached(current, loaded);
+        this.cache = new Cached(current, now, loaded);
         return loaded;
     }
 

@@ -6,11 +6,13 @@ const path = require('path');
 
 const BASE = (process.env.BLOG_URL || 'http://localhost:8080/blog').replace(/\/$/, '');
 const OUT = process.env.OUT || path.join(__dirname, '..', '..', '..', 'target', 'browser-checks');
-const AXE = require.resolve('axe-core/axe.min.js');
+// axe-core is evaluated in the page, not added as a <script> element: the blog's
+// Content-Security-Policy refuses inline scripts, and Playwright's evaluate is not subject to it
+const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 // The rule sets phase 5 checked: WCAG 2.0, 2.1 and 2.2 A and AA, and axe's best practices
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
-// Development accounts of create.sql (passwords are <login>-dev)
+// Development accounts of seed-dev.sql (passwords are <login>-dev)
 const ACCOUNTS = {
   writer: ['writer@example.com', 'writer-dev'],
   admin: ['noadmin@yandex.com', 'admin-dev'],
@@ -26,6 +28,41 @@ const HELD_COMMENT = 'A held comment from the browser checks';
 // other request to a host other than the blog's is recorded as external
 const IMAGE_HOST = 'img.test';
 const external = new Set();
+
+// Cloud phase B part 6: every Content-Security-Policy violation in an HTML page of any context, as
+// the page reports it (the securitypolicyviolation event, the same in every engine). Not counted:
+// WebKit's own viewer of a plain-text or CSS file, and the style Playwright adds to a WebKit page while
+// it takes a screenshot, during which shot() sets window.__blogScreenshot.
+const cspViolations = new Set();
+const CSP_MARK = 'CSP violation:';
+function cspListener(mark) {
+  document.addEventListener('securitypolicyviolation', e => {
+    if (document.contentType !== 'text/html' || window.__blogScreenshot) return;
+    console.error(`${mark} ${e.effectiveDirective || e.violatedDirective} blocked ${e.blockedURI || '(inline)'}`
+      + ` at ${e.sourceFile || e.documentURI}:${e.lineNumber}`);
+  });
+}
+
+// Fails instead of waiting forever: a promise that rejects after `ms` milliseconds
+function within(promise, ms, what) {
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what}: no answer within ${ms} ms`)), ms); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
+// A screenshot that the CSP check ignores (see above). With JavaScript off the page runs no script:
+// the listener is not installed and timers never fire, so the flag is neither needed nor set there.
+async function shot(page, options) {
+  if (page.context().blogJavaScript === false) {
+    await page.screenshot(options);
+    return;
+  }
+  await within(page.evaluate(() => { window.__blogScreenshot = true; }), 5000, 'setting the screenshot flag');
+  await page.screenshot(options);
+  // the violation event is a queued task: clear the flag only after it has run
+  await within(page.evaluate(() => new Promise(r => setTimeout(() => { window.__blogScreenshot = false; r(); }, 50))),
+    5000, 'clearing the screenshot flag');
+}
 
 function mkdir(...parts) {
   const dir = path.join(OUT, ...parts);
@@ -48,8 +85,17 @@ async function widePng(browser) {
 async function newContext(browser, [width, height], options = {}) {
   const png = await widePng(browser);
   const ctx = await browser.newContext({ ...options, viewport: { width, height } });
+  // read by shot(): whether the pages of this context run scripts
+  ctx.blogJavaScript = options.javaScriptEnabled !== false;
   const blogHost = new URL(BASE).hostname;
   await ctx.route(`https://${IMAGE_HOST}/**`, r => r.fulfill({ body: png, contentType: 'image/png' }));
+  await ctx.addInitScript(cspListener, CSP_MARK);
+  ctx.on('console', msg => {
+    const text = msg.text();
+    if (text.startsWith(CSP_MARK)) {
+      cspViolations.add(`${msg.page() ? msg.page().url() : '?'}: ${text.split('\n')[0]}`);
+    }
+  });
   ctx.on('request', req => {
     const u = new URL(req.url());
     if (u.protocol !== 'data:' && ![blogHost, 'localhost', '127.0.0.1', IMAGE_HOST].includes(u.hostname)) {
@@ -72,7 +118,7 @@ async function login(page, role) {
 }
 
 async function axe(page) {
-  await page.addScriptTag({ path: AXE });
+  await page.evaluate(AXE_SOURCE);
   const tags = AXE_TAGS;
   const res = await page.evaluate(t => window.axe.run(document, { runOnly: t }), tags);
   return res.violations.map(v => ({
@@ -218,6 +264,6 @@ async function seedMember(browser, slug) {
 }
 
 module.exports = {
-  BASE, OUT, ACCOUNTS, external, mkdir, newContext, submit, login, axe, overflow, ariaSnapshot, seed,
+  BASE, OUT, ACCOUNTS, external, cspViolations, shot, mkdir, newContext, submit, login, axe, overflow, ariaSnapshot, seed,
   SEED_POSTS, HELD_COMMENT,
 };

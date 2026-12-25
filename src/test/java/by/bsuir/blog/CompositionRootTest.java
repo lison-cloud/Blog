@@ -5,10 +5,12 @@ import static by.bsuir.blog.security.Access.ANYONE;
 import static by.bsuir.blog.security.Access.MEMBER;
 import static by.bsuir.blog.security.Access.WRITER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -275,6 +277,19 @@ class CompositionRootTest {
                 "createcategory", "renamecategory", "deletecategory", "renametag", "deletetag", "mergetag")) {
             assertEquals(new HashSet<>(Arrays.asList(POST)), TABLE.get(name.toLowerCase(Locale.ROOT)).methods, name);
         }
+    }
+
+    @Test
+    void testTheApplicationCarriesTheSessionStoreWithTheIdleTimeoutTomcatHad() {
+        Application application = CompositionRoot.build(unusedPool());
+
+        assertEquals(Duration.ofMinutes(30), application.getSessionService().idleTimeout());
+        assertTrue(application.getSessionService().isToken(application.getSessionService().newToken()));
+    }
+
+    @Test
+    void testTheApplicationCarriesTheReadinessCheckWithoutAskingThePoolYet() {
+        assertNotNull(CompositionRoot.build(unusedPool()).getDatabaseReadiness());
     }
 
 }

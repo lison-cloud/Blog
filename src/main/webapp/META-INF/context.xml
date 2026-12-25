@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tomcat's settings for this web application, read when it is deployed (Tomcat 11; ContextXmlTest
+  guards what it names).
+
+  Behind a proxy that terminates TLS (Cloud Run's front end, later Google's external Application
+  Load Balancer in front of it), Tomcat sees a plain HTTP request from the proxy. RemoteIpValve
+  restores what the browser used, from the headers the proxy adds, before the application sees the
+  request: getScheme() "https", isSecure() true, getServerPort() 443 (httpsServerPort), and
+  getRemoteAddr() the client's address. The Host header is kept as sent (no hostHeader), and the
+  load balancer passes the original host on. So view.SiteUrl writes https://<host>/ without a port
+  into the canonical link, og:url, the RSS feed, the sitemap, robots.txt and the share links, and the
+  session cookie BLOG_SESSION gets Secure.
+
+  Whom the valve believes:
+  - internalProxies, the direct peer: Tomcat 11.0.29's default, which is not overridden here:
+    10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 127.0.0.0/8, ::1/128,
+    fe80::/10 and fc00::/7. Cloud Run's proxy reaches the container from 169.254.0.0/16, and on
+    Cloud Run nothing else can reach it. A request whose direct peer is not in this list is taken
+    as it is: its X-Forwarded-* headers are ignored. Never expose the container directly on a
+    network where untrusted hosts have such addresses.
+  - trustedProxies, further proxies named in X-Forwarded-For: by default none. The valve reads
+    X-Forwarded-For from the right and stops at the first address it does not trust, which it takes
+    as the client's. Google's load balancer sends "<client>, <load balancer address>", so behind it
+    the load balancer's own addresses (its IPv4 and IPv6 forwarding rules, known after phase D of
+    doc/cloud-plan.md) must be trusted, or every client appears as the load balancer.
+    They come from BLOG_TRUSTED_PROXIES, a comma-separated list of CIDR blocks such as
+    "34.111.22.33/32, 2600:1901:0:1234::/128" (with a "/", Tomcat reads it as CIDR; without one, as
+    a regular expression). Tomcat replaces ${...} here with a system property of that name or,
+    when the server is started with
+    -Dorg.apache.tomcat.util.digester.PROPERTY_SOURCE=org.apache.tomcat.util.digester.EnvironmentPropertySource
+    (Cargo's cargo.jvmargs in pom.xml, JAVA_OPTS in the container image), with the environment
+    variable; ":-" gives the empty default, which trusts nothing further.
+-->
+<Context>
+
+    <Valve className="org.apache.catalina.valves.RemoteIpValve"
+           remoteIpHeader="X-Forwarded-For"
+           protocolHeader="X-Forwarded-Proto"
+           protocolHeaderHttpsValue="https"
+           trustedProxies="${BLOG_TRUSTED_PROXIES:-}" />
+
+    <!-- SameSite=Lax on any cookie Tomcat itself sets (JSESSIONID, should one ever be made). The
+         session store's BLOG_SESSION sets SameSite=Lax itself, and Tomcat then writes only the
+         cookie's own value, so the header carries the attribute once. -->
+    <CookieProcessor className="org.apache.tomcat.util.http.Rfc6265CookieProcessor"
+                     sameSiteCookies="lax" />
+
+</Context>

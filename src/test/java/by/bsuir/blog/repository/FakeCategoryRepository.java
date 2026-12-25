@@ -31,10 +31,19 @@ public final class FakeCategoryRepository
     /** Counts the calls of {@link #getAll}, for tests of the category service's cache */
     public int getAllQueries;
 
+    /** Run by {@link #getAll} after it has read the rows, as a change made while a query runs; or null */
+    public Runnable whileLoading;
+
     @Override
     public List<Category> getAll() throws RepositoryException {
         this.getAllQueries++;
-        return super.getAll();
+        List<Category> rows = super.getAll();
+        Runnable during = this.whileLoading;
+        if (during != null) {
+            this.whileLoading = null;
+            during.run();
+        }
+        return rows;
     }
 
     /** Like the unique keys on c_title_en, c_title_ru and c_slug, which compare without case */

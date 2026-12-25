@@ -27,6 +27,7 @@ import by.bsuir.blog.entities.PostRow;
 import by.bsuir.blog.entities.PostTagRow;
 import by.bsuir.blog.entities.QueuedCommentRow;
 import by.bsuir.blog.entities.UserEntity;
+import by.bsuir.blog.entities.SessionRow;
 import by.bsuir.blog.entities.WriterRequestEntity;
 import by.bsuir.blog.mapper.Metadata;
 import by.bsuir.blog.mapper.Table;
@@ -34,12 +35,14 @@ import by.bsuir.blog.mapper.Table;
 /**
  * The table of every class the application persists, and the result columns of the read-only
  * queries that span tables or count ({@code PostRow}, {@code PostCommentRow}, {@code PostTagRow}, {@code CommentCountRow}, {@code LikeCountRow}, {@code Reactions},
- * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code CategoryCount}, {@code MonthCount}, {@code UserSummary}, {@code AuthorCounts}); immutable once
+ * {@code CountRow}, {@code AccountRow}, {@code TagCount}, {@code CategoryCount}, {@code MonthCount}, {@code UserSummary}, {@code AuthorCounts}, {@code SessionRow}); immutable once
  * constructed.
  * <p>
  * Each table is written out below with {@link TableBuilder}, and {@code BlogMetadataTest} checks the
- * persisted ones against {@code create.sql}. Adding a column means adding it to {@code create.sql},
- * to the entity or DTO (a wrapper type if it may be NULL), and here, with {@code column} or
+ * persisted ones against the schema the migration scripts build ({@code db/migrations};
+ * {@code MigratedSchemaIT} against the migrated database). Adding a column means a new migration
+ * script that adds it (never an edit of an applied one), the field in the entity or DTO (a wrapper
+ * type if it may be NULL), and here, with {@code column} or
  * {@code nullable}; adding a table means also registering its class in the constructor (and in the
  * test's list of persisted classes).
  */
@@ -91,6 +94,7 @@ public class BlogMetadata
         this.metadata.put(AuthorCounts.class, authorCounts());
         this.metadata.put(SitemapPost.class, sitemapPost());
         this.metadata.put(WriterRequest.class, writerRequestSummary());
+        this.metadata.put(SessionRow.class, sessionRow());
     }
 
     @Override
@@ -240,6 +244,20 @@ public class BlogMetadata
         return TableBuilder.of("comment count", CommentCountRow::new)
                 .column("pc_p_id", CommentCountRow::getPostId, CommentCountRow::setPostId, Long.class)
                 .column("total", CommentCountRow::getTotal, CommentCountRow::setTotal, Long.class)
+                .build();
+    }
+
+    /**
+     * A stored HTTP session without its id: the session store reads and writes {@code http_session}
+     * with raw SQL (its id is a hash, and an update checks the version), so the table is no mapped one
+     */
+    private static Table sessionRow() {
+        return TableBuilder.of("http session", SessionRow::new)
+                .column("hs_data", SessionRow::getData, SessionRow::setData, String.class)
+                .column("hs_version", SessionRow::getVersion, SessionRow::setVersion, Long.class)
+                .column("hs_createdAt", SessionRow::getCreatedAt, SessionRow::setCreatedAt, Timestamp.class)
+                .column("hs_accessedAt", SessionRow::getAccessedAt, SessionRow::setAccessedAt, Timestamp.class)
+                .column("hs_expiresAt", SessionRow::getExpiresAt, SessionRow::setExpiresAt, Timestamp.class)
                 .build();
     }
 
