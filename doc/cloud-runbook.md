@@ -132,7 +132,7 @@ for p in $STG $PRD; do gcloud projects add-iam-policy-binding $p --member=$T --r
 
 `roles/owner` on the two environment projects is broad; it is what lets one configuration create the network, the database, the secrets, the service accounts and their bindings. It has nothing in `blog-ops` but the state.
 
-### 2.5 Workload Identity for GitHub and `blog-deployer` (to do)
+### 2.5 Workload Identity for GitHub and `blog-deployer` (pool, provider, account and its `workloadIdentityUser` binding done on 2026-12-26; its roles in blog-ops, the last five commands, to do)
 
 Only workflow runs of `lison-cloud/Blog` (by its numeric ids, which survive a rename) on `refs/heads/main` can sign in. Every deploy, staging's included, starts from a merge to `main` (plan, section 5), and the `production` GitHub Environment adds the owner's approval in front of production.
 
