@@ -165,7 +165,7 @@ gcloud projects add-iam-policy-binding $OPS --member=serviceAccount:$D --role=ro
 
 The last binding fills a gap in the plan's table: an attestation is an occurrence stored in `blog-ops`, and attaching it to the note (`notes.attacher`) does not include creating it. Its roles in staging and production (`run.developer` on the service and the job, `iam.serviceAccountUser` on their accounts) are OpenTofu's (`infra/`).
 
-### 2.6 Grants in `blog-ops` for an environment (to do, after the first `tofu apply` of `infra/staging`)
+### 2.6 Grants in `blog-ops` for an environment (staging done on 2026-12-27; production in phase D)
 
 The environment's Google-managed service agents need two things from `blog-ops`: Cloud Run's, to pull images from the repository; Binary Authorization's, to check the attestor and read its attestations. `tofu output ops_grants_needed` prints the same list. Shown for staging; production (`446381828771`) repeats it in phase D.
 
@@ -178,7 +178,8 @@ gcloud artifacts repositories add-iam-policy-binding blog --project=$OPS --locat
   --member=$RUN_AGENT --role=roles/artifactregistry.reader
 gcloud container binauthz attestors add-iam-policy-binding built-by-ci --project=$OPS \
   --member=$BINAUTHZ_AGENT --role=roles/binaryauthorization.attestorsVerifier
-# The note's policy: read it first and add the binding to what is there (setIamPolicy replaces the whole policy).
+# The note's policy: read it first and add the binding to what is there (setIamPolicy replaces the whole policy;
+# send the etag that getIamPolicy returned).
 curl -fsS -X POST "https://containeranalysis.googleapis.com/v1/projects/$OPS/notes/built-by-ci:getIamPolicy" \
   -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $OPS"
 # then :setIamPolicy with the existing bindings plus
@@ -189,19 +190,103 @@ A service agent exists once its API is enabled in the project (done in phase A);
 
 ## 3. Phase C step 2: staging with OpenTofu
 
-The configuration is `infra/` (`infra/README.md`: layout, impersonation, the first image). In order:
+The configuration is `infra/` (`infra/README.md`: layout, impersonation, the first image). Until the `tofu` account exists (section 2.4), OpenTofu runs as the owner: `export TF_VAR_impersonate_service_account=""` before every command, `init` included. In order:
 
-1. `cd infra/staging && tofu init && tofu plan -out=staging.tfplan && tofu apply staging.tfplan`: everything but the Cloud Run service and job (`var.image` is unset).
-2. Section 2.6, the trust store version (section 3.1) and the bootstrap grant (section 3.2).
+1. **Done on 2026-12-27:** `cd infra/staging && tofu init && tofu plan -out=staging.tfplan && tofu apply staging.tfplan`: 30 resources, everything but the Cloud Run service and job (`var.image` is unset). The instance took about 12 minutes. A second plan showed no changes, so the IAM user `blog-migrate` (named by its full service-account email) is read back as it was written.
+2. **Done on 2026-12-27:** section 2.6, the trust store (3.1) and the bootstrap grant (3.2).
 3. The first `deploy.yml` run pushes and attests an image (its deploy step fails: the service does not exist yet).
 4. `tofu apply -var 'image=europe-central2-docker.pkg.dev/blog-ops-518810/blog/<name>@sha256:…'` creates the service and the job with it. **Keep `image` set** on every later apply (`TF_VAR_image` or a tfvars file): unsetting it destroys the service and the job. Later images come from `deploy.yml` only; OpenTofu ignores the image from then on.
 
-**To check on the first plan:** whether the IAM database user `blog-migrate` (named by its full service-account email, as Google's MySQL docs say) is read back as the same name or the plan wants to replace it on every run.
+### 3.1 Trust store (done on 2026-12-27)
 
-### 3.1 Trust store (to do)
+The instance's own server CA (`GOOGLE_MANAGED_INTERNAL_CA`, valid ten years: until 2036-12-24 for staging) as a PKCS#12 file, the first version of the secret `blog-db-truststore`. `keytool` comes from the build stage's Temurin image, since this machine has no JDK on `PATH`; the store password `public-ca` is not a secret (the file holds one public certificate).
 
-Written in phase C with the outputs `server_ca_cert` and `truststore`.
+```bash
+JDK=eclipse-temurin@sha256:1d0ac6d98a063ae0e3971141faa815077dbf7a76aff7759fd1123d7256307ca9   # the Dockerfile's build stage
+(cd infra/staging && tofu output -raw server_ca_cert) > server-ca.pem
+gcloud sql ssl server-ca-certs list --instance=blog --project=$STG    # the same SHA-1 as:
+openssl x509 -in server-ca.pem -noout -fingerprint -sha1
+docker run --rm --network none -u $(id -u):$(id -g) -v $PWD:/w $JDK keytool -importcert -noprompt \
+  -alias cloudsql-server-ca -file /w/server-ca.pem -keystore /w/truststore.p12 -storetype PKCS12 -storepass public-ca
+gcloud secrets versions add blog-db-truststore --project=$STG --data-file=truststore.p12
+```
 
-### 3.2 Bootstrap grant (to do)
+**The host name ends with a dot.** The server certificate's only Subject Alternative Name is the instance's DNS name *with* its final dot (`DNS:b14cf079343b.18frelwg43u72.europe-central2.sql.goog.`), and clients compare the name they connect to exactly. With `VERIFY_IDENTITY`, connecting to the name without the dot fails ("hostname mismatch" from the `mysql` client in the VPC; Connector/J 26.10.0: "None of the certificate's DNS or IP Subject Alternative Name entries matched"), and connecting to the absolute name, dot included, passes. Connector/J was checked locally on 2026-12-27 against MySQL 8.4.13 with a certificate naming `db.test.`: `db.test.` connected over TLSv1.3, `db.test` was refused, and `jdbc.MysqlUrl` accepts both. So both JDBC URLs (`tofu output app_jdbc_url`, `migrate_jdbc_url`) connect to `<instance DNS name>.:3306`.
 
-Written in phase C: `root`, with the password from the secret `blog-db-root-password`, grants `ALL PRIVILEGES ON blog.* TO 'blog-migrate'@'%' WITH GRANT OPTION`; then that secret version is disabled.
+### 3.2 Bootstrap grant (done on 2026-12-27)
+
+`blog-migrate` (the IAM user) needs every right on `blog` with the grant option, as `create.sql` gives it locally, and only a built-in user can grant it, once. The instance has no public address, so the grant runs inside the VPC: a one-off Cloud Run job with the official `mysql` client image, as a one-off service account that may read only the root password. Binary Authorization does not apply to it (only the service and the job `blog-migrate` opt in, with `use_default`).
+
+**Cloud SQL for MySQL 8.4 created no `root`** from the instance's `root_password` (`gcloud sql users list` showed only `blog` and `blog-migrate`, and a log-in as `root` was "Access denied"). So `root` is a user of its own in `infra/` (`google_sql_user.root`, a built-in user, which gets `cloudsqlsuperuser`), behind the module variable `db_root_user`: set to `true` in `infra/staging/main.tf` and applied for the grant, then back to `false` and applied, which deletes the user.
+
+**With `cloudsql_iam_authentication` on, the server asks every user for `mysql_clear_password`**, `root` included, so the `mysql` client needs `--enable-cleartext-plugin` (safe here: the connection is TLS, verified). Connector/J enables that plugin by default and sends it only over TLS.
+
+1. `db_root_user = true` in `infra/staging/main.tf`, `tofu apply`.
+2. The account, its access to the root password, and the job (the file below, with `$STG`, `$HOST` and `$CA_B64` filled in):
+
+   ```bash
+   gcloud iam service-accounts create blog-bootstrap --project=$STG --display-name="One-off: grant blog-migrate (delete after)"
+   gcloud secrets add-iam-policy-binding blog-db-root-password --project=$STG \
+     --member=serviceAccount:blog-bootstrap@$STG.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor
+   HOST=$(cd infra/staging && tofu output -raw instance_dns_name)
+   CA_B64=$(base64 -w0 server-ca.pem)
+   ```
+
+   `bootstrap-job.yaml`:
+
+   ```yaml
+   apiVersion: run.googleapis.com/v1
+   kind: Job
+   metadata:
+     name: blog-bootstrap
+     annotations:
+       run.googleapis.com/launch-stage: GA
+   spec:
+     template:
+       metadata:
+         annotations:
+           run.googleapis.com/network-interfaces: '[{"network":"blog-vpc","subnetwork":"run-egress","tags":["blog-run"]}]'
+           run.googleapis.com/vpc-access-egress: private-ranges-only
+       spec:
+         taskCount: 1
+         template:
+           spec:
+             serviceAccountName: blog-bootstrap@<STG>.iam.gserviceaccount.com
+             maxRetries: 0
+             timeoutSeconds: 300
+             containers:
+             - image: docker.io/library/mysql@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00   # 8.4.13
+               command: ["sh", "-c"]
+               args:
+               - >-
+                 echo "$CA_B64" | base64 -d > /tmp/ca.pem &&
+                 mysql --host="$DB_HOST." --user=root --ssl-mode=VERIFY_IDENTITY --ssl-ca=/tmp/ca.pem --enable-cleartext-plugin
+                 --execute="GRANT ALL PRIVILEGES ON blog.* TO 'blog-migrate'@'%' WITH GRANT OPTION;
+                 SHOW GRANTS FOR 'blog-migrate'@'%';
+                 SELECT @@max_connections AS max_connections, @@version AS version;"
+               env:
+               - {name: DB_HOST, value: <HOST>}
+               - {name: CA_B64, value: <CA_B64>}
+               - name: MYSQL_PWD
+                 valueFrom: {secretKeyRef: {name: blog-db-root-password, key: "1"}}
+               resources: {limits: {cpu: "1", memory: 512Mi}}
+   ```
+
+   ```bash
+   gcloud run jobs replace bootstrap-job.yaml --project=$STG --region=$R
+   gcloud run jobs execute blog-bootstrap --project=$STG --region=$R --wait
+   gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="blog-bootstrap"' \
+     --project=$STG --freshness=10m --order=asc --format='value(textPayload)'
+   ```
+
+3. Clean up: the job, the account, `root` (`db_root_user = false`, `tofu apply`), the password.
+
+   ```bash
+   gcloud run jobs delete blog-bootstrap --project=$STG --region=$R --quiet
+   gcloud secrets remove-iam-policy-binding blog-db-root-password --project=$STG \
+     --member=serviceAccount:blog-bootstrap@$STG.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor
+   gcloud iam service-accounts delete blog-bootstrap@$STG.iam.gserviceaccount.com --project=$STG --quiet
+   gcloud secrets versions disable 1 --secret=blog-db-root-password --project=$STG
+   ```
+
+Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH GRANT OPTION``, server `8.4.13-google`, and **`max_connections` 280** on `db-f1-micro`, far above the 23 the pool × instances rule needs (that check of phase C step 5 is done). Afterwards the users are `blog` and `blog-migrate` only, the root password's version is disabled, and `tofu plan` shows no changes.
