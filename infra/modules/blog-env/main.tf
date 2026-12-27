@@ -6,9 +6,13 @@ locals {
   # The network tag that the egress firewall rules match (Direct VPC egress of the service and the job).
   run_tag = "blog-run"
 
-  # The instance's DNS name (it ends with a dot), which the private zone resolves to the PSC endpoint
-  # and which the server certificate names, so sslMode=VERIFY_IDENTITY can check it.
-  db_host = trimsuffix(google_sql_database_instance.blog.dns_name, ".")
+  # The instance's DNS name (it ends with a dot), which the private zone resolves to the PSC endpoint.
+  # The server certificate names it with the final dot too (SAN "DNS:<name>.", seen on 2026-12-27),
+  # and a client compares the name it connects to exactly: without the dot, the mysql client's
+  # VERIFY_IDENTITY failed with "hostname mismatch", with it the check passed. So the JDBC URLs
+  # connect to the absolute name, dot included (db_host_absolute).
+  db_host          = trimsuffix(google_sql_database_instance.blog.dns_name, ".")
+  db_host_absolute = "${local.db_host}."
 
   # The server CA as a PKCS#12 trust store, a version of the secret db-truststore added by the runbook
   # with keytool (OpenTofu cannot build PKCS#12), mounted read-only into the service and the job.
@@ -21,7 +25,7 @@ locals {
   # TLS against the instance's own CA and name (decision C5). The three parameters jdbc.MysqlUrl
   # requires come first. Every value here is URL-safe, so nothing needs percent-encoding.
   jdbc_base = join("&", [
-    "jdbc:mysql://${local.db_host}:3306/${google_sql_database.blog.name}?connectionTimeZone=UTC",
+    "jdbc:mysql://${local.db_host_absolute}:3306/${google_sql_database.blog.name}?connectionTimeZone=UTC",
     "forceConnectionTimeZoneToSession=true",
     "characterEncoding=UTF-8",
     "connectTimeout=5000",

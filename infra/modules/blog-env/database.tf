@@ -12,8 +12,6 @@ resource "google_sql_database_instance" "blog" {
   database_version    = "MYSQL_8_4"
   region              = var.region
   deletion_protection = var.deletion_protection
-  # The built-in root user, for the bootstrap only (phase C step 3); its secret is disabled afterwards.
-  root_password = random_password.root.result
 
   settings {
     edition                     = "ENTERPRISE" # MySQL 8.4 defaults to Enterprise Plus, which has no db-f1-micro
@@ -78,6 +76,19 @@ resource "random_password" "app" {
 }
 
 # The application's account. Privileges come from V002__grants.sql when the migration job first runs.
+# The built-in user root, for the bootstrap only (phase C step 3): it grants blog-migrate its rights,
+# then var.db_root_user is set to false and the user is deleted. Cloud SQL for MySQL 8.4 creates no
+# root user from the instance's root_password (observed on 2026-12-27: the instance had no root), so
+# it is a user of its own; a built-in user made through the API gets cloudsqlsuperuser, enough to grant.
+resource "google_sql_user" "root" {
+  count    = var.db_root_user ? 1 : 0
+  project  = var.project_id
+  name     = "root"
+  host     = "%"
+  instance = google_sql_database_instance.blog.name
+  password = random_password.root.result
+}
+
 resource "google_sql_user" "app" {
   project  = var.project_id
   name     = "blog"

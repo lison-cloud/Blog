@@ -112,6 +112,12 @@ variable "db_log_retention_days" {
   default     = 7
 }
 
+variable "db_root_user" {
+  description = "Whether the built-in user root exists: true until the bootstrap grant has run (doc/cloud-runbook.md, section 3.2), then false."
+  type        = bool
+  default     = false
+}
+
 variable "deletion_protection" {
   description = "Protects the instance (in OpenTofu and in Cloud SQL), the secrets and the Cloud Run service and job from deletion; backups are kept after the instance is deleted."
   type        = bool

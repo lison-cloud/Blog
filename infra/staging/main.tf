@@ -29,6 +29,9 @@ module "env" {
   psc_cidr    = "10.20.1.0/28"
   psc_address = "10.20.1.2"
 
+  # true only for the bootstrap grant (doc/cloud-runbook.md, section 3.2); done on 2026-12-27.
+  db_root_user = false
+
   db_tier                     = "db-f1-micro"
   db_maintenance_update_track = "canary" # the plan's "week 1": staging gets updates first
   # Off in staging, so the environment can be destroyed and rebuilt; on in production (phase D).

@@ -59,7 +59,9 @@ apply:
 2. The runbook: grants in `blog-ops` (`tofu output ops_grants_needed`); the trust store, built with
    `keytool` from `tofu output -raw server_ca_cert` with the password from `tofu output truststore`,
    added as the first version of the secret `blog-db-truststore` (the service and the job mount its
-   `latest` version, and a revision cannot start without it); the bootstrap grant as `root`.
+   `latest` version, and a revision cannot start without it); the bootstrap grant as `root`, which
+   exists only while `db_root_user = true` in `staging/main.tf` (Cloud SQL for MySQL 8.4 makes no
+   `root` from the instance's `root_password`; `doc/cloud-runbook.md`, section 3.2).
 3. The first run of `deploy.yml` builds, pushes and attests an image; its deploy step fails because
    the service does not exist yet. Take the digest from its log (or
    `gcloud artifacts docker images list europe-central2-docker.pkg.dev/blog-ops-518810/blog --include-tags`).
@@ -76,7 +78,8 @@ is used, so the policy is never weakened, not even for the first deploy.
 ## Secrets and the state
 
 The generated passwords of `root` and `blog` are in the state and in Secret Manager
-(`blog-db-root-password`, `blog-db-password`). The state and saved plans are encrypted by OpenTofu
+(`blog-db-root-password`, `blog-db-password`); the user `root` is deleted after the bootstrap and
+its password's version disabled. The state and saved plans are encrypted by OpenTofu
 with the KMS key (`aes_gcm`, enforced: an unencrypted state or plan is refused). The service reads
 the password by its version number, so replacing it
 (`tofu apply -replace=module.env.random_password.app`) changes the user, adds a version and rolls
