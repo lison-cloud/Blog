@@ -155,7 +155,7 @@ gcloud artifacts repositories add-iam-policy-binding blog --project=$OPS --locat
 gcloud kms keys add-iam-policy-binding built-by-ci --keyring=binauthz --location=$R --project=$OPS \
   --member=serviceAccount:$D --role=roles/cloudkms.signerVerifier
 gcloud container binauthz attestors add-iam-policy-binding built-by-ci --project=$OPS \
-  --member=serviceAccount:$D --role=roles/binaryauthorization.attestorsViewer
+  --member=serviceAccount:$D --role=roles/binaryauthorization.attestorsVerifier
 # The note's policy already holds the environments' binauthz viewers (section 2.6): read it with
 # :getIamPolicy and send it back to :setIamPolicy, with its etag, plus
 #   {"role": "roles/containeranalysis.notes.attacher", "members": ["serviceAccount:$D"]}
@@ -165,7 +165,7 @@ curl -fsS -X POST "https://containeranalysis.googleapis.com/v1/projects/$OPS/not
 gcloud projects add-iam-policy-binding $OPS --member=serviceAccount:$D --role=roles/containeranalysis.occurrences.editor
 ```
 
-The last binding fills a gap in the plan's table: an attestation is an occurrence stored in `blog-ops`, and attaching it to the note (`notes.attacher`) does not include creating it. Its roles in staging and production (`run.developer` on the service and the job, `iam.serviceAccountUser` on their accounts) are OpenTofu's (`infra/`).
+`attestorsVerifier`, not the plan's `attestorsViewer`: `deploy.yml` checks the attestation with `attestations create --validate` before storing it, which calls `validateAttestationOccurrence` and needs `binaryauthorization.attestors.verifyImageAttested` (the first run, on 2026-12-27, failed there with `attestorsViewer`; the role was swapped the same day). The last binding fills a gap in the plan's table: an attestation is an occurrence stored in `blog-ops`, and attaching it to the note (`notes.attacher`) does not include creating it. Its roles in staging and production (`run.developer` on the service and the job, `iam.serviceAccountUser` on their accounts) are OpenTofu's (`infra/`).
 
 ### 2.6 Grants in `blog-ops` for an environment (staging done on 2026-12-27; production in phase D)
 

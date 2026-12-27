@@ -229,7 +229,7 @@ sequenceDiagram
 |---|---|
 | `blog-run` | `secretmanager.secretAccessor` on its two secrets |
 | `blog-migrate` | `cloudsql.client` and `cloudsql.instanceUser`, and is a database user of type `CLOUD_IAM_SERVICE_ACCOUNT` with DDL rights |
-| `blog-deployer` (GitHub) | `run.developer` on the service and the job, `artifactregistry.writer`, `cloudkms.signerVerifier` on the attestor key, `binaryauthorization.attestorsViewer`, `containeranalysis.notes.attacher`, `iam.serviceAccountUser` on the two accounts above |
+| `blog-deployer` (GitHub) | `run.developer` on the service and the job, `artifactregistry.writer`, `cloudkms.signerVerifier` on the attestor key, `binaryauthorization.attestorsVerifier` (to validate an attestation before storing it), `containeranalysis.notes.attacher`, `containeranalysis.occurrences.editor` in `blog-ops`, `iam.serviceAccountUser` on the two accounts above |
 | `tofu` | Runs `tofu plan` and `tofu apply`; used by the owner only |
 
 ## 6. Phases
