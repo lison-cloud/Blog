@@ -1,0 +1,105 @@
+output "service_name" {
+  description = "The Cloud Run service (null until var.image is set)."
+  value       = one(google_cloud_run_v2_service.blog[*].name)
+}
+
+output "service_uri" {
+  description = "The service's run.app address (null until var.image is set)."
+  value       = one(google_cloud_run_v2_service.blog[*].uri)
+}
+
+output "job_name" {
+  description = "The migration job (null until var.image is set)."
+  value       = one(google_cloud_run_v2_job.migrate[*].name)
+}
+
+output "region" {
+  value = var.region
+}
+
+output "instance_name" {
+  value = google_sql_database_instance.blog.name
+}
+
+output "instance_connection_name" {
+  description = "project:region:instance, for gcloud sql commands."
+  value       = google_sql_database_instance.blog.connection_name
+}
+
+output "instance_dns_name" {
+  description = "The instance's DNS name without the final dot; resolves to the PSC endpoint inside blog-vpc."
+  value       = local.db_host
+}
+
+output "psc_endpoint" {
+  description = "The PSC endpoint's address."
+  value       = google_compute_address.sql_psc.address
+}
+
+output "server_ca_cert" {
+  description = "The instance's server CA (PEM; public), from which the runbook builds the PKCS#12 trust store."
+  # The provider marks the whole server_ca_cert block sensitive; the CA certificate itself is
+  # public (every client gets it in the TLS handshake), so it is unwrapped for `tofu output -raw`.
+  value = nonsensitive(google_sql_database_instance.blog.server_ca_cert[0].cert)
+}
+
+output "truststore" {
+  description = "Where the trust store goes: its secret, the file the service and the job read, and its (non-secret) password for keytool."
+  value = {
+    secret_id  = google_secret_manager_secret.this["db_truststore"].secret_id
+    mount_path = "${local.truststore_dir}/${local.truststore_file}"
+    password   = local.truststore_password
+  }
+}
+
+output "secret_ids" {
+  description = "Secret Manager secret ids in this project."
+  value       = { for key, secret in google_secret_manager_secret.this : key => secret.secret_id }
+}
+
+output "db_root_password_version" {
+  description = "The root password's secret version, which the runbook disables after the bootstrap."
+  value       = google_secret_manager_secret_version.db_root_password.name
+}
+
+output "app_jdbc_url" {
+  description = "BLOG_DB_URL of the service (no secret in it)."
+  value       = local.app_jdbc_url
+}
+
+output "migrate_jdbc_url" {
+  description = "BLOG_MIGRATE_URL of the job (no secret in it)."
+  value       = local.migrate_jdbc_url
+}
+
+output "db_users" {
+  description = "MySQL accounts: the application's and the migration job's IAM user."
+  value = {
+    app     = google_sql_user.app.name
+    migrate = local.migrate_db_user
+  }
+}
+
+output "service_accounts" {
+  description = "The workloads' service accounts."
+  value = {
+    run     = google_service_account.run.email
+    migrate = google_service_account.migrate.email
+  }
+}
+
+output "network" {
+  value = {
+    vpc        = google_compute_network.blog.name
+    run_egress = google_compute_subnetwork.run_egress.name
+    tag        = local.run_tag
+  }
+}
+
+output "ops_grants_needed" {
+  description = "Roles this project's service agents need in blog-ops, granted by hand there (infra/README.md)."
+  value = {
+    (local.run_service_agent)      = "roles/artifactregistry.reader on the repository ${var.image_repository}"
+    (local.binauthz_service_agent) = "roles/binaryauthorization.attestorsVerifier on ${var.attestor}, and roles/containeranalysis.notes.occurrences.viewer on its note"
+  }
+}
