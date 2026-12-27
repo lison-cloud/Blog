@@ -38,7 +38,9 @@ output "psc_endpoint" {
 
 output "server_ca_cert" {
   description = "The instance's server CA (PEM; public), from which the runbook builds the PKCS#12 trust store."
-  value       = google_sql_database_instance.blog.server_ca_cert[0].cert
+  # The provider marks the whole server_ca_cert block sensitive; the CA certificate itself is
+  # public (every client gets it in the TLS handshake), so it is unwrapped for `tofu output -raw`.
+  value = nonsensitive(google_sql_database_instance.blog.server_ca_cert[0].cert)
 }
 
 output "truststore" {
