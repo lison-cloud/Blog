@@ -10,3 +10,10 @@ target/
 # Maven wrapper: mvnw, mvnw.cmd and .mvn/wrapper/maven-wrapper.properties are committed.
 # This project uses the script-only wrapper; the jar appears only if the wrapper type is changed.
 .mvn/wrapper/maven-wrapper.jar
+
+# OpenTofu (infra/): provider downloads, saved plans and local state never go in; the lock files do.
+.terraform/
+*.tfplan
+*.tfstate
+*.tfstate.*
+crash.log

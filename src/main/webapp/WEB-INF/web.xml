@@ -4,8 +4,11 @@
          xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
          https://jakarta.ee/xml/ns/jakartaee/web-app_6_1.xsd" version="6.1">
 
+  <!-- Sessions live in the database (SessionFilter, C8), with their own cookie BLOG_SESSION and the
+       idle timeout CompositionRoot.SESSION_IDLE_TIMEOUT (30 minutes); Tomcat's session manager is
+       not used and nothing creates a JSESSIONID. The settings below only keep a session that
+       Tomcat made by mistake out of URLs (no ;jsessionid rewriting) and away from scripts. -->
   <session-config>
-    <session-timeout>30</session-timeout>
     <cookie-config>
       <http-only>true</http-only>
     </cookie-config>
@@ -87,6 +90,21 @@
     <url-pattern>/robots.txt</url-pattern>
   </servlet-mapping>
 
+  <!-- The health checks of Cloud Run's probes (HealthServlet): exactly these two paths, which no
+       pattern of the router covers. They pass only encodingFilter, securityHeadersFilter and
+       log4jServletFilter: no session, no locale, no controller, no access check. -->
+  <servlet>
+    <servlet-name>health</servlet-name>
+    <servlet-class>by.bsuir.blog.controller.HealthServlet</servlet-class>
+    <load-on-startup>3</load-on-startup>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>health</servlet-name>
+    <url-pattern>/health/live</url-pattern>
+    <url-pattern>/health/ready</url-pattern>
+  </servlet-mapping>
+
   <!-- Filters run in the order of their filter-mapping elements. encodingFilter must stay
        first: once a filter (LocaleFilter) has read a parameter, the request's character encoding
        can no longer be set. Access rules are not a filter: the controller checks each action's
@@ -99,6 +117,37 @@
   <filter-mapping>
     <filter-name>encodingFilter</filter-name>
     <url-pattern>/*</url-pattern>
+  </filter-mapping>
+
+  <!-- The security headers on every response (SecurityHeadersFilter): second, so that they are set
+       before any later filter or servlet can commit the response, and again on the dispatch of an
+       error page (sendError, an exception), which Tomcat makes with the original response. It reads
+       no parameter. A forward or include keeps the response, and with it the headers. -->
+  <filter>
+    <filter-name>securityHeadersFilter</filter-name>
+    <filter-class>by.bsuir.blog.filter.SecurityHeadersFilter</filter-class>
+  </filter>
+
+  <filter-mapping>
+    <filter-name>securityHeadersFilter</filter-name>
+    <url-pattern>/*</url-pattern>
+    <dispatcher>REQUEST</dispatcher>
+    <dispatcher>ERROR</dispatcher>
+  </filter-mapping>
+
+  <!-- Cache-Control: public, max-age=86400 on the static files only, for browsers and Cloud CDN
+       (StaticCacheFilter, C15); never on pages, the feed, the sitemap, robots.txt or the health
+       checks, and not on an error -->
+  <filter>
+    <filter-name>staticCacheFilter</filter-name>
+    <filter-class>by.bsuir.blog.filter.StaticCacheFilter</filter-class>
+  </filter>
+
+  <filter-mapping>
+    <filter-name>staticCacheFilter</filter-name>
+    <url-pattern>/css/*</url-pattern>
+    <url-pattern>/js/*</url-pattern>
+    <url-pattern>/fonts/*</url-pattern>
   </filter-mapping>
 
   <!-- Required by Log4j when its automatic initialisation is disabled (see above) -->
@@ -115,6 +164,28 @@
     <dispatcher>INCLUDE</dispatcher>
     <dispatcher>ERROR</dispatcher>
     <dispatcher>ASYNC</dispatcher>
+  </filter-mapping>
+
+  <!-- The session from the database instead of Tomcat's memory (C8): read only if the request
+       carries the cookie, written before a redirect or the body can reach the browser. Mapped like
+       localeFilter to the controller and the readable addresses (static files need no session), and
+       to every error page: Tomcat dispatches an error page with its own request, which the filter
+       wraps again with the same session. Forwards and includes keep the wrapper. -->
+  <filter>
+    <filter-name>sessionFilter</filter-name>
+    <filter-class>by.bsuir.blog.filter.SessionFilter</filter-class>
+  </filter>
+
+  <filter-mapping>
+    <filter-name>sessionFilter</filter-name>
+    <url-pattern>/controller</url-pattern>
+    <servlet-name>router</servlet-name>
+  </filter-mapping>
+
+  <filter-mapping>
+    <filter-name>sessionFilter</filter-name>
+    <url-pattern>/*</url-pattern>
+    <dispatcher>ERROR</dispatcher>
   </filter-mapping>
 
   <filter>

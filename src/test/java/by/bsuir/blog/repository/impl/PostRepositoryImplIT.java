@@ -74,7 +74,7 @@ class PostRepositoryImplIT {
         return post;
     }
 
-    /** create.sql stores the word counts that PostService.save would have computed */
+    /** seed-dev.sql stores the word counts that PostService.save would have computed */
     @Test
     void testTheSeedsWordCountsAreThoseOfTheTexts() throws Exception {
         List<PostEntity> seeded = new ArrayList<>();
@@ -87,7 +87,7 @@ class PostRepositoryImplIT {
         }
     }
 
-    /** create.sql gives each seeded post the language it is written in (S9) */
+    /** seed-dev.sql gives each seeded post the language it is written in (S9) */
     @Test
     void testTheSeedsLanguagesAreThoseOfTheTexts() throws Exception {
         List<String> languages = new ArrayList<>();

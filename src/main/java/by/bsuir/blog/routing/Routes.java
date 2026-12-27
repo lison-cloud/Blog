@@ -58,6 +58,13 @@ public final class Routes {
     /** The front controller's path, which the forms and the other pages keep */
     public static final String CONTROLLER = "/controller";
 
+    /**
+     * The prefix of the health checks ({@code controller.HealthServlet}: {@code /health/live} and
+     * {@code /health/ready}), which are not pages: no pattern of {@link #URL_PATTERNS} covers them, and
+     * robots.txt disallows them
+     */
+    public static final String HEALTH = "/health/";
+
     /** The fixed addresses */
     public static final String HOME = "/";
     public static final String TAG_INDEX = "/tags";

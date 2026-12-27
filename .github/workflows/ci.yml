@@ -1,6 +1,7 @@
 # Continuous integration: the build and the unit tests on the oldest and the newest supported
 # LTS JDK, and the integration tests against a throwaway MySQL (`-Pit`, which starts the
-# Compose service db-it through the runner's Docker). The same commands run locally; see README.
+# Compose service db-it through the runner's Docker), and the container image built and started
+# without a database. The same commands run locally; see README.
 #
 # Third-party actions are pinned to the full commit SHA of a release tag (the version is in the
 # comment next to it), so a moved or compromised tag cannot change what runs here.
@@ -94,3 +95,52 @@ jobs:
             target/failsafe-reports/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The container image (Dockerfile) is built, never pushed: pushing and deploying are phase C's
+  # deploy workflow. No third-party action: the runner's Docker builds it with BuildKit, and the
+  # base images are pinned by digest in the Dockerfile. The image is then started without a
+  # database, as in Cloud Run's start-up: Tomcat must deploy the application, /health/live must
+  # answer 200 and /health/ready 503, and the migration runner must load from the unpacked WAR.
+  image:
+    name: Container image (build and start)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --tag blog:ci .
+
+      - name: Start it without a database and check the health checks
+        run: |
+          docker run --detach --name blog --read-only \
+            --tmpfs /usr/local/tomcat/logs --tmpfs /usr/local/tomcat/temp --tmpfs /usr/local/tomcat/work \
+            --publish 127.0.0.1:8080:8080 blog:ci
+          for _ in $(seq 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:8080/health/live && break
+            sleep 1
+          done
+          live=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health/live)
+          ready=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health/ready)
+          echo "live $live, ready $ready"
+          test "$live" = 200
+          test "$ready" = 503
+          test "$(docker exec blog id -u)" = 10001
+
+      - name: Run the migration runner from the image (it must refuse the missing settings)
+        run: |
+          set +e
+          docker run --rm blog:ci java \
+            -cp '/usr/local/tomcat/webapps/ROOT/WEB-INF/classes:/usr/local/tomcat/webapps/ROOT/WEB-INF/lib/*' \
+            by.bsuir.blog.migrate.Migrate 2>&1 | tee runner.log
+          status=${PIPESTATUS[0]}
+          set -e
+          test "$status" = 1
+          grep -q 'BLOG_MIGRATE_URL is not set' runner.log
+
+      - name: Show the container's log
+        if: always()
+        run: docker logs blog || true

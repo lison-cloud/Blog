@@ -66,7 +66,7 @@ class AuthenticationUtilImplTest {
 
     @Test
     void testAuthenticateMatchesSeededHash() {
-        // admin / admin-dev from create.sql
+        // admin / admin-dev from seed-dev.sql
         UserEntity entity = userWithHash("$2a$10$3krCTtQK4QKtKGz5pEy8/uLkKpvdDxsgInB1B0bMfleCspDwtNQq2");
 
         assertTrue(this.util.authenticate(entity, "admin-dev"));

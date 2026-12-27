@@ -14,7 +14,7 @@ import by.bsuir.blog.view.SiteUrl;
 /**
  * {@code /robots.txt}: crawlers may read the reading pages, which have readable addresses, but not the
  * controller's addresses (the forms, the editor, the settings, the admin area, and the old addresses
- * of the reading pages, which redirect) or the search results; the sitemap is named by its absolute
+ * of the reading pages, which redirect), the search results or the health checks; the sitemap is named by its absolute
  * address, built from the request ({@link SiteUrl}). Plain text in UTF-8, no session.
  * <p>
  * Crawlers read {@code robots.txt} only at the root of a host. Deployed at the root context the
@@ -43,6 +43,7 @@ public class RobotsAction
                 + "Allow: " + contextPath + Routes.HOME + "\n"
                 + "Disallow: " + contextPath + Routes.CONTROLLER + "\n"
                 + "Disallow: " + contextPath + Routes.SEARCH + "\n"
+                + "Disallow: " + contextPath + Routes.HEALTH + "\n"
                 + "\n"
                 + "Sitemap: " + base + Routes.SITEMAP + "\n";
     }

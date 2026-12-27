@@ -9,6 +9,7 @@ This document records how things are named in the code today, so that new code c
 - `pages/`, `fragment/`, `tags/` and `tld/` mean `src/main/webapp/WEB-INF/pages/`, `.../fragment/`, `.../tags/template/` and `.../tld/`. `web.xml` is `src/main/webapp/WEB-INF/web.xml`.
 - `css/` and `index.jsp` are under `src/main/webapp/`.
 - `messages_en` and `messages_ru` mean `src/main/resources/Blog-messages_en.properties` and `..._ru.properties`. `db.properties` is in `src/main/resources/`; `create.sql` is in `src/main/sql/` (moved there from `src/main/resources/` in 30f3756, so that it is not packaged into the WAR).
+- **Since phase B part 4 of `doc/cloud-plan.md`** `create.sql` only drops and recreates the empty database and creates the development accounts; the DDL is in the migration scripts `src/main/resources/db/migrations/V001__schema.sql` and `V002__grants.sql`, and the seed data in `src/main/sql/seed-dev.sql`. Citations of `create.sql` lines here refer to the file before that change.
 
 **How the counts were made.** Every count comes from grep (or a read) over all 148 Java files and all web, resource and build files of the code after phase 2; the CSS counts come from a small script that was checked against the main figures first. They were first made on develop and recounted for the update after phase 2. Nothing is a sample unless the text says so. `pom.xml` means the current POM.
 
@@ -46,7 +47,7 @@ This document records how things are named in the code today, so that new code c
 | Request parameter | lowerCamel; prefix with the owner noun when the bare word is ambiguous | `postSlug`, `userLogin` |
 | Request attribute | lowerCamel noun of the DTO; plural for lists | `post`, `posts`, `user` |
 | Error-flag request attribute | `<action>_failure`, with a message key in `failure_message` (phase 1) | `login_failure`, `"blog.loginfailed"` |
-| Session attribute | One lowercase word | `account`, `csrf`, `target`, `lang`, `latest` (phase 4 replaced `login` with `account`) |
+| Session attribute | One lowercase word | `account`, `csrf`, `target`, `lang` (phase 4 replaced `login` with `account`; cloud phase B dropped `latest`) |
 | Access rule (phase 4) | Registered with the action in `CompositionRoot`: `register(actions, "<key>", get\|post\|getAndPost(ANYONE\|MEMBER\|WRITER\|ADMIN), action)` | `register(actions, "sendpost", post(WRITER), …)` |
 | Id request parameter (phase 4) | `<owner>Id`, a constant `<OWNER>_ID` in `Action`, read with `Action.idParameter` | `postId` / `POST_ID`, `commentId` / `COMMENT_ID` |
 | Page view | `/WEB-INF/pages/<actionValue>.jsp` | `pages/userProfile.jsp` |
@@ -511,7 +512,7 @@ Every action that looks something up also returns `notFound.jsp` (through `Actio
   - `notice` (phase 5 part 2) holds a `view.Notice` between a redirect and the next page (`Notice.ATTRIBUTE`).
   - `csrf` (phase 4) holds the CSRF token; `target` (phase 4) the page to return to after logging in.
   - `lang` holds the locale and is set by `LocaleFilter` only when the reader chooses a language (since phase 5 part 3; absent means English); constant `LocaleFilter.LANGUAGE`, and `SessionUser.LANGUAGE_ATTRIBUTE` for the same name.
-  - `latest` holds the last URL shown by GET, set by `LocaleFilter` after the page, in a session that exists by then (constant `LocaleFilter.LATEST`).
+  - `latest` held the last URL shown by GET, set by `LocaleFilter` after the page (constant `LocaleFilter.LATEST`); dropped in cloud phase B part 3, and listed in `SessionAttributes.RETIRED` so that sessions stored before are read without a warning.
   - Resolved in 033e0f1: develop's `SignInAction` checked a session attribute named `userLogin`, which nothing sets. (Main's `LoginAction` checked `email` instead; develop removed that check.)
 
 ### 4.4 Views, fragments and tag files

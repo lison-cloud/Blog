@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Clock;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,7 +27,8 @@ class CategoryServiceImplIT {
     @BeforeEach
     void setUp() throws Exception {
         this.db = IntegrationDatabase.fresh();
-        this.service = new CategoryServiceImpl(new CategoryRepositoryImpl(this.db.entityManager(), this.db.metadata()));
+        this.service = new CategoryServiceImpl(new CategoryRepositoryImpl(this.db.entityManager(), this.db.metadata()),
+                Clock.systemUTC());
     }
 
     @AfterEach

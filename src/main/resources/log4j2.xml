@@ -1,29 +1,55 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- The application's log. In Cloud Run (the environment variable K_SERVICE is set) it writes one
+     JSON object per line to standard output, in the shape Cloud Logging reads as a structured entry:
+     "severity" with Cloud Logging's names, "time" in RFC 3339 UTC, "message" with the stack trace
+     inside it (so a line never breaks and Error Reporting finds the trace), "logger" and "thread".
+     Everywhere else it writes the readable file log ${catalina.base}/logs/blog.log and warnings of
+     the libraries to the console, as before. LogConfigTest checks both. -->
 <configuration status="WARN">
     <Properties>
         <!-- Tomcat's logs directory; outside Tomcat (no catalina.base) <temp dir>/blog/logs -->
         <Property name="basePath">${sys:catalina.base:-${sys:java.io.tmpdir}/blog}/logs</Property>
     </Properties>
     <appenders>
-        <Console name="Console" target="SYSTEM_OUT">
-            <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n" />
-        </Console>
-        <RollingFile name="BlogFileAppender" fileName="${basePath}/blog.log" filePattern="${basePath}/blog-%d{yyyy-MM-dd}-%i.log">
-            <PatternLayout>
-                <pattern>%d{HH:mm:ss.SSS} [%t] %X{id} %X{username} %-5level %c{36} %l: %msg%n</pattern>
-            </PatternLayout>
-            <Policies>
-                <SizeBasedTriggeringPolicy size="10 MB" />
-            </Policies>
-            <DefaultRolloverStrategy min="1" max="3" />
-        </RollingFile>
+        <Select>
+            <EnvironmentArbiter propertyName="K_SERVICE">
+                <!-- alwaysWriteExceptions="false": the stack trace is written only by %ex inside
+                     %enc, never appended after the closing brace -->
+                <Console name="Console" target="SYSTEM_OUT">
+                    <PatternLayout alwaysWriteExceptions="false"
+                        pattern="{&quot;severity&quot;:&quot;%level{WARN=WARNING, TRACE=DEBUG, FATAL=CRITICAL}&quot;,&quot;time&quot;:&quot;%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z'}{UTC}&quot;,&quot;message&quot;:&quot;%enc{%m%notEmpty{%n%ex}}{JSON}&quot;,&quot;logger&quot;:&quot;%enc{%c}{JSON}&quot;,&quot;thread&quot;:&quot;%enc{%t}{JSON}&quot;}%n" />
+                </Console>
+            </EnvironmentArbiter>
+            <DefaultArbiter>
+                <Console name="Console" target="SYSTEM_OUT">
+                    <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n" />
+                </Console>
+                <RollingFile name="BlogFileAppender" fileName="${basePath}/blog.log" filePattern="${basePath}/blog-%d{yyyy-MM-dd}-%i.log">
+                    <PatternLayout>
+                        <pattern>%d{HH:mm:ss.SSS} [%t] %X{id} %X{username} %-5level %c{36} %l: %msg%n</pattern>
+                    </PatternLayout>
+                    <Policies>
+                        <SizeBasedTriggeringPolicy size="10 MB" />
+                    </Policies>
+                    <DefaultRolloverStrategy min="1" max="3" />
+                </RollingFile>
+            </DefaultArbiter>
+        </Select>
     </appenders>
     <loggers>
         <root level="warn">
             <appender-ref ref="Console" />
         </root>
-        <logger name="by.bsuir.blog" level="info">
-            <appender-ref ref="BlogFileAppender" />
-        </logger>
+        <Select>
+            <EnvironmentArbiter propertyName="K_SERVICE">
+                <!-- additive: the application's lines go to the root's JSON console, once -->
+                <logger name="by.bsuir.blog" level="info" />
+            </EnvironmentArbiter>
+            <DefaultArbiter>
+                <logger name="by.bsuir.blog" level="info">
+                    <appender-ref ref="BlogFileAppender" />
+                </logger>
+            </DefaultArbiter>
+        </Select>
     </loggers>
 </configuration>

@@ -1,6 +1,5 @@
 package by.bsuir.blog.security;
 
-import java.io.Serializable;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -20,11 +19,7 @@ import by.bsuir.blog.dto.Account;
  * Views read it as {@code ${account}} ({@code ${account.login}}, {@code ${account.admin}},
  * {@code ${account.writer}}); a request without it is anonymous.
  */
-public final class SessionUser
-        implements Serializable {
-
-    /** 2 since the password stamp: a session saved with the old form is dropped, not read without one */
-    private static final long serialVersionUID = 2L;
+public final class SessionUser {
 
     /** The session attribute that holds the logged-in user */
     public static final String ATTRIBUTE = "account";

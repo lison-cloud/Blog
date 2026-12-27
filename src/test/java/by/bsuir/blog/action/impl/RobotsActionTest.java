@@ -25,6 +25,7 @@ class RobotsActionTest {
                 + "Allow: /blog/\n"
                 + "Disallow: /blog/controller\n"
                 + "Disallow: /blog/search\n"
+                + "Disallow: /blog/health/\n"
                 + "\n"
                 + "Sitemap: https://blog.example.com/blog/sitemap.xml\n",
                 run(FakeHttpServletRequest.get().server("https", "blog.example.com", 443)));
@@ -36,6 +37,7 @@ class RobotsActionTest {
                 + "Allow: /\n"
                 + "Disallow: /controller\n"
                 + "Disallow: /search\n"
+                + "Disallow: /health/\n"
                 + "\n"
                 + "Sitemap: http://localhost:8080/sitemap.xml\n",
                 run(FakeHttpServletRequest.get().contextPath("")));

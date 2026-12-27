@@ -1,0 +1,217 @@
+# Delivery (doc/cloud-plan.md, section 5; phase C step 4: the staging half).
+#
+# After CI has passed on a push to main: build the image, push it to Artifact Registry in
+# blog-ops, sign a Binary Authorization attestation for its digest with the Cloud KMS key only
+# blog-deployer may use, and then, in blog-staging, run the migration job with that digest, deploy
+# it to the service without traffic, smoke-test the new revision and move all traffic to it.
+#
+# Signing in is Workload Identity Federation (no JSON key): the provider accepts only this
+# repository, by its numeric ids, on refs/heads/main (doc/cloud-runbook.md, section 2.5).
+#
+# The deploy job runs only once the repository variable DEPLOY_STAGING is `true`. Until then (the
+# first run, before OpenTofu has created the service and the job from an attested image) a run
+# stops after the attestation and names the digest for `tofu apply -var image=...`
+# (doc/cloud-runbook.md, section 3).
+#
+# Third-party actions are pinned to the full commit SHA of a release tag (the version is in the
+# comment next to it), as in ci.yml.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # A manual run deploys the head of main again (the identity provider refuses other refs)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Deploys never overlap and are never cancelled half-way (a migration may be running)
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  OPS_PROJECT: blog-ops-518810
+  STAGING_PROJECT: blog-staging-518810
+  REGION: europe-central2
+  IMAGE: europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog
+  WIF_PROVIDER: projects/491542069589/locations/global/workloadIdentityPools/github/providers/blog-repo
+  DEPLOYER: blog-deployer@blog-ops-518810.iam.gserviceaccount.com
+  # The gcloud version this workflow was written against (setup-gcloud would take the latest)
+  GCLOUD_VERSION: 596.0.2
+
+jobs:
+  image:
+    name: Build, push and attest the image
+    # Only a CI run of a push to main that passed (not one of a pull request), or a manual run on main
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - name: Check out the commit CI tested
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Sign in to Google Cloud as blog-deployer
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          version: ${{ env.GCLOUD_VERSION }}
+          project_id: ${{ env.OPS_PROJECT }}
+
+      - name: Build the image
+        env:
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: docker build --tag "$IMAGE:$COMMIT" .
+
+      # Docker gets its credentials from gcloud's helper, so no token is written to disk.
+      # The tag is the commit; deploys use the digest (Artifact Registry keeps the last 10 tagged).
+      - name: Push the image
+        id: push
+        env:
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker push "$IMAGE:$COMMIT"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$COMMIT")
+          case "$ref" in
+            "$IMAGE"@sha256:*) ;;
+            *) echo "::error::unexpected repo digest: $ref"; exit 1 ;;
+          esac
+          echo "image=$ref" >> "$GITHUB_OUTPUT"
+          echo "Pushed $ref"
+
+      # The GA form of `gcloud beta container binauthz attestations sign-and-create`: the payload
+      # names the digest, the KMS key signs it, and the attestation (an occurrence of the note
+      # built-by-ci in blog-ops) is checked against the attestor's public key before it is stored.
+      - name: Sign the attestation built-by-ci
+        env:
+          REF: ${{ steps.push.outputs.image }}
+        run: |
+          key="projects/$OPS_PROJECT/locations/$REGION/keyRings/binauthz/cryptoKeys/built-by-ci/cryptoKeyVersions/1"
+          gcloud container binauthz create-signature-payload --artifact-url="$REF" > "$RUNNER_TEMP/payload.json"
+          gcloud kms asymmetric-sign --project="$OPS_PROJECT" --location="$REGION" \
+            --keyring=binauthz --key=built-by-ci --version=1 --digest-algorithm=sha256 \
+            --input-file="$RUNNER_TEMP/payload.json" --signature-file="$RUNNER_TEMP/signature.bin"
+          gcloud container binauthz attestations create --project="$OPS_PROJECT" \
+            --artifact-url="$REF" --attestor="projects/$OPS_PROJECT/attestors/built-by-ci" \
+            --payload-file="$RUNNER_TEMP/payload.json" --signature-file="$RUNNER_TEMP/signature.bin" \
+            --public-key-id="//cloudkms.googleapis.com/v1/$key" --validate
+
+      - name: Say what comes next when staging is not deployed yet
+        if: vars.DEPLOY_STAGING != 'true'
+        env:
+          REF: ${{ steps.push.outputs.image }}
+        run: |
+          {
+            echo "### Image attested, staging not deployed"
+            echo
+            echo "DEPLOY_STAGING is not \`true\`, so this run stops here. Create the service and the job"
+            echo "from this image (doc/cloud-runbook.md, section 3), then set the variable:"
+            echo
+            echo '```'
+            echo "$REF"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Attested $REF; staging is deployed once DEPLOY_STAGING is true"
+
+  staging:
+    name: Deploy to staging
+    needs: image
+    if: vars.DEPLOY_STAGING == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REF: ${{ needs.image.outputs.image }}
+    steps:
+      - name: Sign in to Google Cloud as blog-deployer
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          version: ${{ env.GCLOUD_VERSION }}
+          project_id: ${{ env.STAGING_PROJECT }}
+          install_components: cloud-run-proxy
+
+      # Migrations first: they are expand-then-contract, so the running revision works on the new
+      # schema, and a new revision's startup probe needs the grants V002 gives `blog` on an empty
+      # database. A failure stops the deploy with the old revision serving. Plain gcloud: the
+      # action's job support is beta and its `wait` passes --wait without --execute-now.
+      - name: Run the migration job with the new image
+        run: |
+          gcloud run jobs update blog-migrate --project="$STAGING_PROJECT" --region="$REGION" --image="$REF"
+          gcloud run jobs execute blog-migrate --project="$STAGING_PROJECT" --region="$REGION" --wait
+
+      # Binary Authorization checks the attestation here. The tag `candidate` moves to the new
+      # revision, which gets no traffic until the smoke tests pass.
+      - name: Deploy the new revision without traffic
+        uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3.0.1
+        with:
+          service: blog
+          image: ${{ env.REF }}
+          project_id: ${{ env.STAGING_PROJECT }}
+          region: ${{ env.REGION }}
+          no_traffic: true
+          tag: candidate
+
+      # The service allows no unauthenticated calls; the proxy adds blog-deployer's identity token.
+      - name: Smoke-test the new revision
+        run: |
+          gcloud run services proxy blog --project="$STAGING_PROJECT" --region="$REGION" \
+            --tag=candidate --port=8081 > "$RUNNER_TEMP/proxy.log" 2>&1 &
+          proxy=$!
+          trap 'kill "$proxy"' EXIT
+          base=http://127.0.0.1:8081
+          for _ in $(seq 30); do
+            curl -fsS -o /dev/null "$base/health/live" && break
+            sleep 2
+          done
+          check() { # path, expected text in the body
+            body=$(curl -fsS --max-time 20 "$base$1") || { echo "::error::$1 failed"; return 1; }
+            grep -q -- "$2" <<< "$body" || { echo "::error::$1 lacks '$2'"; return 1; }
+            echo "$1 ok"
+          }
+          status=0
+          check /health/ready ready || status=1
+          check / '<h1' || status=1
+          check /robots.txt 'Sitemap:' || status=1
+          check /sitemap.xml '<urlset' || status=1
+          check /feed.xml '<rss' || status=1
+          if [ "$status" != 0 ]; then cat "$RUNNER_TEMP/proxy.log"; fi
+          exit "$status"
+
+      - name: Move all traffic to the new revision
+        run: |
+          revision=$(gcloud run services describe blog --project="$STAGING_PROJECT" --region="$REGION" \
+            --format=json | jq -r '.status.traffic[] | select(.tag == "candidate") | .revisionName')
+          test -n "$revision"
+          gcloud run services update-traffic blog --project="$STAGING_PROJECT" --region="$REGION" \
+            --to-revisions="$revision=100"
+          echo "### Staging serves $revision" >> "$GITHUB_STEP_SUMMARY"
+          echo "$REF" >> "$GITHUB_STEP_SUMMARY"

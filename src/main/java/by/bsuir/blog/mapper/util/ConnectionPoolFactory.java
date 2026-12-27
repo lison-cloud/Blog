@@ -11,6 +11,7 @@ import java.util.Properties;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import by.bsuir.blog.jdbc.MysqlUrl;
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.exception.ConnectionPoolFactoryException;
 import by.bsuir.blog.mapper.impl.ConnectionFactoryImpl;
@@ -19,7 +20,9 @@ import by.bsuir.blog.mapper.impl.ConnectionPoolImpl;
 /**
  * Builds the connection pool from a properties file on the classpath. The keys {@code driver},
  * {@code url}, {@code username} and {@code password} are required; the pool settings have the
- * defaults below.
+ * defaults below. The URL must follow {@link MysqlUrl}'s rules (a MySQL URL with a database and
+ * {@code connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8}), or
+ * the pool is not built.
  * <p>
  * Any key can be overridden from outside the application by an environment variable named
  * {@code BLOG_DB_} followed by the key in upper case with words separated by underscores, for
@@ -47,10 +50,13 @@ public class ConnectionPoolFactory {
     private static final long DEFAULT_MAX_LIFETIME_MILLIS = 1_800_000;
 
     public static ConnectionPool init(String fileName) throws ConnectionPoolFactoryException {
-        Properties prop = settings(fileName, System.getenv());
+        Map<String, String> environment = System.getenv();
+        Properties prop = settings(fileName, environment);
 
         String driver = required(prop, "driver");
         String url = required(prop, "url");
+        checkUrl(url, environment.containsKey(environmentVariable("url")) ? environmentVariable("url")
+                : "url in " + fileName);
         String username = required(prop, "username");
         String password = required(prop, "password");
 
@@ -110,6 +116,25 @@ public class ConnectionPoolFactory {
             LOGGER.info("Database settings taken from the environment: {}", overridden);
         }
         return prop;
+    }
+
+    /**
+     * Refuses a URL that breaks a rule of {@link MysqlUrl}, above all one without
+     * {@code connectionTimeZone=UTC}, {@code forceConnectionTimeZoneToSession=true} or
+     * {@code characterEncoding=UTF-8}: the application would start and work, but write every date
+     * shifted by a time zone. The message names the parameters and where the URL came from, never
+     * the URL's values (it may hold a password).
+     *
+     * @param url  the effective URL
+     * @param name where it came from: {@code BLOG_DB_URL} or {@code url in db.properties}
+     */
+    static void checkUrl(String url, String name) throws ConnectionPoolFactoryException {
+        List<String> problems = MysqlUrl.problems(url, name);
+        if (!problems.isEmpty()) {
+            throw new ConnectionPoolFactoryException("Refusing the database URL: " + String.join("; ", problems)
+                    + " (the application keeps dates in UTC and text in utf8mb4; set " + environmentVariable("url")
+                    + " to a URL like the one in db.properties)");
+        }
     }
 
     /** {@code maxConnections} → {@code BLOG_DB_MAX_CONNECTIONS} */

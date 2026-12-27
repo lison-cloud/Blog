@@ -39,6 +39,11 @@ final class RecordingExecutor
             }
 
             @Override
+            public int updatedRows() {
+                return 0;
+            }
+
+            @Override
             public T getSingleResult() {
                 return null;
             }

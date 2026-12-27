@@ -1,0 +1,8 @@
+# The image is built from the wrapper, the POM and src/main only; everything else (target/, .git/,
+# the tests, the browser checks' node_modules, IDE and local Claude files) stays out of the build
+# context, so it is small and holds no local secret.
+*
+!mvnw
+!pom.xml
+!.mvn/
+!src/main/

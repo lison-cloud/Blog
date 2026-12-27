@@ -1,6 +1,7 @@
 package by.bsuir.blog.mapper.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -65,6 +66,43 @@ class ConnectionPoolFactoryTest {
                 () -> ConnectionPoolFactory.settings("no-such.properties", Collections.emptyMap()));
 
         assertTrue(e.getMessage().contains("no-such.properties"), e.getMessage());
+    }
+
+    @Test
+    void testAUrlWithTheRequiredParametersIsAccepted() throws Exception {
+        ConnectionPoolFactory.checkUrl("jdbc:mysql://localhost:3306/blog?connectionTimeZone=UTC"
+                + "&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8&password=x", "BLOG_DB_URL");
+    }
+
+    @Test
+    void testAUrlWithoutTheRequiredParametersStopsTheStart() {
+        ConnectionPoolFactoryException e = assertThrows(ConnectionPoolFactoryException.class,
+                () -> ConnectionPoolFactory.checkUrl(
+                        "jdbc:mysql://db:3306/blog?characterEncoding=UTF-8&password=s3cret", "BLOG_DB_URL"));
+
+        String message = e.getMessage();
+        assertTrue(message.contains("BLOG_DB_URL must set connectionTimeZone=UTC"), message);
+        assertTrue(message.contains("BLOG_DB_URL must set forceConnectionTimeZoneToSession=true"), message);
+        assertFalse(message.contains("characterEncoding"), message);
+        assertFalse(message.contains("s3cret"), "never the password");
+    }
+
+    @Test
+    void testTheMessageNamesTheFileWhenTheUrlCameFromIt() {
+        ConnectionPoolFactoryException e = assertThrows(ConnectionPoolFactoryException.class,
+                () -> ConnectionPoolFactory.checkUrl("jdbc:mysql://localhost/blog", "url in db.properties"));
+
+        assertTrue(e.getMessage().contains("url in db.properties must set characterEncoding=UTF-8"), e.getMessage());
+        assertTrue(e.getMessage().contains("set BLOG_DB_URL"), e.getMessage());
+    }
+
+    @Test
+    void testTheBundledDevelopmentUrlFollowsTheRules() throws Exception {
+        Properties bundled = new Properties();
+        try (java.io.InputStream in = getClass().getClassLoader().getResourceAsStream("db.properties")) {
+            bundled.load(in);
+        }
+        ConnectionPoolFactory.checkUrl(bundled.getProperty("url"), "url in db.properties");
     }
 
 }

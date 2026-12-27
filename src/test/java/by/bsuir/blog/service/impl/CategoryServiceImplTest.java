@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -27,7 +29,9 @@ class CategoryServiceImplTest {
 
     private final FakeCategoryRepository categories = new FakeCategoryRepository();
 
-    private final CategoryService service = new CategoryServiceImpl(this.categories);
+    private final MovingClock clock = new MovingClock(Instant.parse("2026-12-14T10:00:00Z"));
+
+    private final CategoryService service = new CategoryServiceImpl(this.categories, this.clock);
 
     /** A category whose Russian title is the English one with " (ru)" after it */
     private static Category category(String title, String slug) {
@@ -95,6 +99,72 @@ class CategoryServiceImplTest {
         this.service.delete(life.getId());
         assertEquals(1, this.service.getAll().size());
         assertEquals(4, this.categories.getAllQueries);
+    }
+
+    @Test
+    void testGetAllIsServedFromTheCacheForSixtySeconds() throws Exception {
+        this.categories.insert(category("Java", "java"));
+        assertEquals(1, this.service.getAll().size());
+
+        // another instance, or someone by hand, adds a category: this service does not know
+        this.categories.insert(category("Life", "life"));
+        this.clock.advance(CategoryServiceImpl.CACHE_TTL.minusMillis(1));
+        assertEquals(1, this.service.getAll().size(), "still the cached list just before the limit");
+        assertEquals(1, this.categories.getAllQueries);
+
+        this.clock.advance(Duration.ofMillis(1));
+        assertEquals(2, this.service.getAll().size(), "loaded again at the limit");
+        assertEquals(2, this.categories.getAllQueries);
+
+        this.clock.advance(Duration.ofSeconds(59));
+        this.service.getAll();
+        assertEquals(2, this.categories.getAllQueries, "the new list counts from its own load");
+    }
+
+    @Test
+    void testTheLimitIsSixtySeconds() {
+        assertEquals(Duration.ofSeconds(60), CategoryServiceImpl.CACHE_TTL);
+    }
+
+    @Test
+    void testALocalChangeInvalidatesTheCacheAtOnce() throws Exception {
+        this.categories.insert(category("Java", "java"));
+        this.service.getAll();
+
+        this.service.create("Life", "Жизнь");
+
+        assertEquals(2, this.service.getAll().size(), "without waiting for the limit");
+        assertEquals(2, this.categories.getAllQueries);
+    }
+
+    @Test
+    void testAListLoadedDuringAChangeIsNotUsedAfterIt() throws Exception {
+        this.categories.insert(category("Java", "java"));
+        // the change is written after the rows were read, before the loaded list is stored
+        this.categories.whileLoading = () -> {
+            try {
+                this.service.create("Life", "Жизнь");
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        assertEquals(1, this.service.getAll().size(), "the load that raced the change");
+        assertEquals(2, this.service.getAll().size(), "the next call does not use it, within the limit");
+        assertEquals(2, this.categories.getAllQueries);
+        assertEquals(2, this.service.getAll().size());
+        assertEquals(2, this.categories.getAllQueries, "the list loaded after the change is cached");
+    }
+
+    @Test
+    void testAClockSetBackMakesTheCachedListStale() throws Exception {
+        this.categories.insert(category("Java", "java"));
+        this.service.getAll();
+
+        this.clock.advance(Duration.ofHours(-1));
+        this.service.getAll();
+
+        assertEquals(2, this.categories.getAllQueries);
     }
 
     @Test

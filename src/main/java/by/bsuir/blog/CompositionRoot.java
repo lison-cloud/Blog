@@ -10,6 +10,7 @@ import static by.bsuir.blog.security.AccessRule.post;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -70,6 +71,7 @@ import by.bsuir.blog.action.impl.UserPostAction;
 import by.bsuir.blog.action.impl.UserProfileAction;
 import by.bsuir.blog.action.impl.WritePostAction;
 import by.bsuir.blog.action.impl.WriterRequestAction;
+import by.bsuir.blog.health.DatabaseReadiness;
 import by.bsuir.blog.mapper.ConnectionPool;
 import by.bsuir.blog.mapper.EntityManager;
 import by.bsuir.blog.mapper.EntityManagerFactory;
@@ -80,6 +82,7 @@ import by.bsuir.blog.repository.CategoryRepository;
 import by.bsuir.blog.repository.PostCommentRepository;
 import by.bsuir.blog.repository.PostRepository;
 import by.bsuir.blog.repository.ReactionRepository;
+import by.bsuir.blog.repository.SessionRepository;
 import by.bsuir.blog.repository.TagRepository;
 import by.bsuir.blog.repository.Transactions;
 import by.bsuir.blog.repository.UserInfoRepository;
@@ -90,6 +93,7 @@ import by.bsuir.blog.repository.impl.CategoryRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostCommentRepositoryImpl;
 import by.bsuir.blog.repository.impl.PostRepositoryImpl;
 import by.bsuir.blog.repository.impl.ReactionRepositoryImpl;
+import by.bsuir.blog.repository.impl.SessionRepositoryImpl;
 import by.bsuir.blog.repository.impl.TagRepositoryImpl;
 import by.bsuir.blog.repository.impl.TransactionsImpl;
 import by.bsuir.blog.repository.impl.UserInfoRepositoryImpl;
@@ -102,6 +106,7 @@ import by.bsuir.blog.service.CategoryService;
 import by.bsuir.blog.service.PostCommentService;
 import by.bsuir.blog.service.PostService;
 import by.bsuir.blog.service.ReactionService;
+import by.bsuir.blog.service.SessionService;
 import by.bsuir.blog.service.TagService;
 import by.bsuir.blog.service.UserService;
 import by.bsuir.blog.service.WriterRequestService;
@@ -109,6 +114,7 @@ import by.bsuir.blog.service.impl.CategoryServiceImpl;
 import by.bsuir.blog.service.impl.PostCommentServiceImpl;
 import by.bsuir.blog.service.impl.PostServiceImpl;
 import by.bsuir.blog.service.impl.ReactionServiceImpl;
+import by.bsuir.blog.service.impl.SessionServiceImpl;
 import by.bsuir.blog.service.impl.TagServiceImpl;
 import by.bsuir.blog.service.impl.UserServiceImpl;
 import by.bsuir.blog.service.impl.WriterRequestServiceImpl;
@@ -130,6 +136,9 @@ import by.bsuir.blog.view.SidebarContent;
  */
 public final class CompositionRoot {
 
+    /** How long a session lives after its last access, as Tomcat's session-timeout of 30 minutes did */
+    public static final Duration SESSION_IDLE_TIMEOUT = Duration.ofMinutes(30);
+
     private CompositionRoot() {
     }
 
@@ -145,8 +154,9 @@ public final class CompositionRoot {
     /**
      * @param pool
      *            the connection pool, which the caller owns and closes when the application stops
-     * @return what the controller uses: the action factory, through which it reaches everything built
-     *         here, the check of the session's account and the navbar's categories
+     * @return what the web layer uses: the action factory, through which the controller reaches
+     *         everything built here, the check of the session's account, the navbar's categories,
+     *         the session store and the database's readiness
      */
     public static Application build(ConnectionPool pool) {
         // persistence: the one entity manager of the application, the tables it maps, and the
@@ -166,12 +176,13 @@ public final class CompositionRoot {
         TagRepository tagRepository = new TagRepositoryImpl(entityManager, metadata);
         WriterRequestRepository writerRequestRepository = new WriterRequestRepositoryImpl(entityManager, metadata);
         ReactionRepository reactionRepository = new ReactionRepositoryImpl(entityManager, metadata);
+        SessionRepository sessionRepository = new SessionRepositoryImpl(entityManager, metadata);
 
         // services; some use other services, which must therefore be built first
         UserService userService = new UserServiceImpl(userRepository, userRoleRepository, userInfoRepository,
                 postRepository, postCommentRepository, new AuthenticationUtilImpl(), transactions);
         TagService tagService = new TagServiceImpl(tagRepository, transactions);
-        CategoryService categoryService = new CategoryServiceImpl(categoryRepository);
+        CategoryService categoryService = new CategoryServiceImpl(categoryRepository, Clock.systemUTC());
         PostCommentService postCommentService = new PostCommentServiceImpl(postCommentRepository);
         PostService postService = new PostServiceImpl(postRepository, userRepository, categoryRepository,
                 tagRepository, postCommentRepository, reactionRepository, postCommentService, transactions,
@@ -179,6 +190,9 @@ public final class CompositionRoot {
         ReactionService reactionService = new ReactionServiceImpl(reactionRepository, Clock.systemUTC());
         WriterRequestService writerRequestService = new WriterRequestServiceImpl(writerRequestRepository,
                 userRepository, userRoleRepository, transactions, Clock.systemUTC());
+        // the HTTP sessions, shared by every instance (C8); SessionFilter uses it, not the actions
+        SessionService sessionService = new SessionServiceImpl(sessionRepository, Clock.systemUTC(),
+                new SecureRandom(), SESSION_IDLE_TIMEOUT);
 
         // actions, keyed by the lower-case value of the request's "action" parameter, each with the
         // rule the controller checks before running it: who may run it and with which HTTP methods
@@ -256,8 +270,9 @@ public final class CompositionRoot {
         register(actions, "approvewriterrequest", post(ADMIN), new DecideWriterRequestAction(writerRequestService, true));
         register(actions, "declinewriterrequest", post(ADMIN), new DecideWriterRequestAction(writerRequestService, false));
 
+        // the readiness check (/health/ready) asks the pool itself, not a repository
         return new Application(new ActionFactoryImpl(actions), new AccountCheck(userService),
-                new NavigationMenu(categoryService));
+                new NavigationMenu(categoryService), sessionService, new DatabaseReadiness(pool));
     }
 
     /** Adds the action under the name, with its rule; a name can be registered once */

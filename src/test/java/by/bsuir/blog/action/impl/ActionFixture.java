@@ -53,7 +53,7 @@ final class ActionFixture {
     final PostService postService = new PostServiceImpl(this.posts, this.users, this.categories, this.tags,
             this.comments, this.reactions, this.postCommentService, new FakeTransactions(), CLOCK);
     final ReactionService reactionService = new ReactionServiceImpl(this.reactions, CLOCK);
-    final CategoryService categoryService = new CategoryServiceImpl(this.categories);
+    final CategoryService categoryService = new CategoryServiceImpl(this.categories, Clock.systemUTC());
     /** The sidebar of the reading pages, on the post service */
     final SidebarContent sidebar = new SidebarContent(this.postService);
 

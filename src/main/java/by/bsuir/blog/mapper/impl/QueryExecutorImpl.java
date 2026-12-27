@@ -95,9 +95,10 @@ public class QueryExecutorImpl
         try (PreparedStatement ps = lease.connection.prepareStatement(st.statement(),
                 java.sql.Statement.RETURN_GENERATED_KEYS)) {
             this.prepareStatement(ps, st.statementValue());
-            ps.executeUpdate();
+            int updated = ps.executeUpdate();
 
             QueryImpl query = new QueryImpl();
+            query.updatedRows = updated;
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (keys.next()) {
                     long key = keys.getLong(1);
@@ -225,10 +226,16 @@ public class QueryExecutorImpl
             implements Query {
 
         private long generatedKeys;
+        private int updatedRows;
 
         @Override
         public long generatedKey() {
             return this.generatedKeys;
+        }
+
+        @Override
+        public int updatedRows() {
+            return this.updatedRows;
         }
 
     }

@@ -245,9 +245,9 @@ class MarkdownTest {
 
     // --- the seed posts ---
 
-    /** The p_content values of the posts in create.sql, unquoted as MySQL reads them */
+    /** The p_content values of the posts in seed-dev.sql, unquoted as MySQL reads them */
     private static List<String> seedPosts() throws IOException {
-        String sql = new String(Files.readAllBytes(Paths.get("src/main/sql/create.sql")), StandardCharsets.UTF_8);
+        String sql = new String(Files.readAllBytes(Paths.get("src/main/sql/seed-dev.sql")), StandardCharsets.UTF_8);
         Matcher insert = Pattern.compile("INSERT INTO post\\(.*?\\)\\s*VALUES \\((.*?)\\);", Pattern.DOTALL)
                 .matcher(sql);
         List<String> contents = new ArrayList<>();
@@ -272,7 +272,7 @@ class MarkdownTest {
 
             // no accidental emphasis, heading, list or code: the same paragraphs as before Markdown
             assertFalse(html.matches("(?s).*<(em|strong|h\\d|ul|ol|li|code|pre|blockquote)>.*"), html);
-            // create.sql escapes the one asterisk that would start emphasis
+            // seed-dev.sql escapes the one asterisk that would start emphasis
             assertEquals(TextFormat.paragraphs(post.replace("\\*", "*")).replace("&#39;", "'").replace("&#34;", "&quot;")
                     + "\n", html);
         }

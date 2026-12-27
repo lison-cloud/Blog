@@ -1,6 +1,5 @@
 package by.bsuir.blog.view;
 
-import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -13,13 +12,10 @@ import jakarta.servlet.http.HttpSession;
  * once at the top of the page the action redirected to (post/redirect/get). It is kept in the session
  * between the redirect and the next page, which {@link #take}s it; the view prints it with
  * {@code fragment/notice.jspf}. The message is a bundle key; its arguments (a login, a title) are
- * user text, which the fragment escapes. Never put a password in a notice: the session can be
- * written to disk.
+ * user text, which the fragment escapes. Never put a password in a notice: the session is stored
+ * in the database ({@code session.SessionAttributes} encodes it).
  */
-public final class Notice
-        implements Serializable {
-
-    private static final long serialVersionUID = 1L;
+public final class Notice {
 
     /** The session attribute that holds the notice until it is shown, and the request attribute that shows it */
     public static final String ATTRIBUTE = "notice";

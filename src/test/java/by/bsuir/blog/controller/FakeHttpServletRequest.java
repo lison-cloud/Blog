@@ -1,19 +1,22 @@
 package by.bsuir.blog.controller;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletRequest;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * An {@link HttpServletRequest} to {@code /blog/controller} (or another path) with a method, parameters, request
- * attributes and an optional {@link FakeHttpSession}; {@code getSession()} creates one if there is
- * none. A forward is recorded instead of performed. Any other method throws
+ * attributes, cookies and an optional {@link FakeHttpSession}; {@code getSession()} creates one if
+ * there is none. A forward is recorded instead of performed; the servlet context is null. Any other method throws
  * {@code UnsupportedOperationException}.
  */
 public final class FakeHttpServletRequest {
@@ -22,6 +25,7 @@ public final class FakeHttpServletRequest {
     /** In the order they were added, as Tomcat keeps the order of the query string */
     private final Map<String, String> parameters = new LinkedHashMap<>();
     private final Map<String, Object> attributes = new HashMap<>();
+    private final List<Cookie> cookies = new ArrayList<>();
     private FakeHttpSession session;
     private String scheme = "http";
     private String serverName = "localhost";
@@ -53,6 +57,15 @@ public final class FakeHttpServletRequest {
                     return this.attributes.get(args[0]);
                 case "setAttribute":
                     this.attributes.put((String) args[0], args[1]);
+                    return null;
+                case "removeAttribute":
+                    this.attributes.remove(args[0]);
+                    return null;
+                case "getCookies":
+                    return this.cookies.isEmpty() ? null : this.cookies.toArray(new Cookie[0]);
+                case "isSecure":
+                    return "https".equals(this.scheme);
+                case "getServletContext":
                     return null;
                 case "getSession":
                     if (this.session == null || this.session.isInvalidated()) {
@@ -112,6 +125,12 @@ public final class FakeHttpServletRequest {
 
     public static FakeHttpServletRequest post() {
         return new FakeHttpServletRequest("POST");
+    }
+
+    /** A cookie the browser sends */
+    public FakeHttpServletRequest cookie(String name, String value) {
+        this.cookies.add(new Cookie(name, value));
+        return this;
     }
 
     public FakeHttpServletRequest param(String name, String value) {
