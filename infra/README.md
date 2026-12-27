@@ -62,13 +62,17 @@ apply:
    `latest` version, and a revision cannot start without it); the bootstrap grant as `root`, which
    exists only while `db_root_user = true` in `staging/main.tf` (Cloud SQL for MySQL 8.4 makes no
    `root` from the instance's `root_password`; `doc/cloud-runbook.md`, section 3.2).
-3. The first run of `deploy.yml` builds, pushes and attests an image; its deploy step fails because
-   the service does not exist yet. Take the digest from its log (or
+3. The first run of `deploy.yml` builds, pushes and attests an image and stops there, because the
+   repository variable `DEPLOY_STAGING` is not `true` yet. Take the digest from the run's summary (or
    `gcloud artifacts docker images list europe-central2-docker.pkg.dev/blog-ops-518810/blog --include-tags`).
-4. `tofu apply -var 'image=europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog@sha256:…'`
-   creates the service and the job with that image; Binary Authorization checks it like any other.
-   Keep the value in a `terraform.tfvars` (or `TF_VAR_image`) for later runs: removing it would
-   destroy the service and the job.
+4. With `TF_VAR_image='europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog@sha256:…'`, first
+   `tofu apply -target='module.env.google_cloud_run_v2_job.migrate' -target='module.env.google_cloud_run_v2_job_iam_member.deployer'`,
+   then one execution of the job (`V001`, `V002`), then a plain `tofu apply` for the service: on the
+   empty database `blog` has no rights before `V002`, so a service created first would fail its
+   startup probe and the apply (`doc/cloud-runbook.md`, section 3). Binary Authorization checks the
+   image like any other. Keep the value in a `terraform.tfvars` (or `TF_VAR_image`) for later runs:
+   removing it would destroy the service and the job.
+5. `DEPLOY_STAGING=true`, after which every push to `main` that passes CI deploys staging.
 
 From then on `deploy.yml` owns the image, the revisions, their labels and the traffic; OpenTofu
 ignores them (`lifecycle.ignore_changes`), so an apply that changes something else makes a new

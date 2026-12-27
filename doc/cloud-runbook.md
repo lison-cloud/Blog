@@ -132,7 +132,7 @@ for p in $STG $PRD; do gcloud projects add-iam-policy-binding $p --member=$T --r
 
 `roles/owner` on the two environment projects is broad; it is what lets one configuration create the network, the database, the secrets, the service accounts and their bindings. It has nothing in `blog-ops` but the state.
 
-### 2.5 Workload Identity for GitHub and `blog-deployer` (pool, provider, account and its `workloadIdentityUser` binding done on 2026-12-26; its roles in blog-ops, the last five commands, to do)
+### 2.5 Workload Identity for GitHub and `blog-deployer` (pool, provider, account and its `workloadIdentityUser` binding done on 2026-12-26; its five roles in blog-ops on 2026-12-27)
 
 Only workflow runs of `lison-cloud/Blog` (by its numeric ids, which survive a rename) on `refs/heads/main` can sign in. Every deploy, staging's included, starts from a merge to `main` (plan, section 5), and the `production` GitHub Environment adds the owner's approval in front of production.
 
@@ -156,10 +156,12 @@ gcloud kms keys add-iam-policy-binding built-by-ci --keyring=binauthz --location
   --member=serviceAccount:$D --role=roles/cloudkms.signerVerifier
 gcloud container binauthz attestors add-iam-policy-binding built-by-ci --project=$OPS \
   --member=serviceAccount:$D --role=roles/binaryauthorization.attestorsViewer
-curl -fsS -X POST "https://containeranalysis.googleapis.com/v1/projects/$OPS/notes/built-by-ci:setIamPolicy" \
+# The note's policy already holds the environments' binauthz viewers (section 2.6): read it with
+# :getIamPolicy and send it back to :setIamPolicy, with its etag, plus
+#   {"role": "roles/containeranalysis.notes.attacher", "members": ["serviceAccount:$D"]}
+curl -fsS -X POST "https://containeranalysis.googleapis.com/v1/projects/$OPS/notes/built-by-ci:getIamPolicy" \
   -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $OPS" \
-  -H 'Content-Type: application/json' \
-  -d "{\"policy\":{\"bindings\":[{\"role\":\"roles/containeranalysis.notes.attacher\",\"members\":[\"serviceAccount:$D\"]}]}}"
+  -H 'Content-Type: application/json' -d '{}'
 gcloud projects add-iam-policy-binding $OPS --member=serviceAccount:$D --role=roles/containeranalysis.occurrences.editor
 ```
 
@@ -194,8 +196,16 @@ The configuration is `infra/` (`infra/README.md`: layout, impersonation, the fir
 
 1. **Done on 2026-12-27:** `cd infra/staging && tofu init && tofu plan -out=staging.tfplan && tofu apply staging.tfplan`: 30 resources, everything but the Cloud Run service and job (`var.image` is unset). The instance took about 12 minutes. A second plan showed no changes, so the IAM user `blog-migrate` (named by its full service-account email) is read back as it was written.
 2. **Done on 2026-12-27:** section 2.6, the trust store (3.1) and the bootstrap grant (3.2).
-3. The first `deploy.yml` run pushes and attests an image (its deploy step fails: the service does not exist yet).
-4. `tofu apply -var 'image=europe-central2-docker.pkg.dev/blog-ops-518810/blog/<name>@sha256:…'` creates the service and the job with it. **Keep `image` set** on every later apply (`TF_VAR_image` or a tfvars file): unsetting it destroys the service and the job. Later images come from `deploy.yml` only; OpenTofu ignores the image from then on.
+3. The first `deploy.yml` run (after CI passes on a push to `main`, or by hand from `main`) builds, pushes and attests an image, and stops there: its job `staging` runs only once the repository variable `DEPLOY_STAGING` is `true`. The run's summary names the digest, `europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog@sha256:…`.
+4. **The service and the job from that image, in two applies.** The database is still empty, so `blog` has no rights until `V002__grants.sql` has run, and a service created first would fail its startup probe (`/health/ready` cannot sign in), which fails the apply. So the job comes first:
+   ```bash
+   export TF_VAR_image='europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog@sha256:…'
+   tofu apply -target='module.env.google_cloud_run_v2_job.migrate' -target='module.env.google_cloud_run_v2_job_iam_member.deployer'
+   gcloud run jobs execute blog-migrate --project=$STG --region=$R --wait   # V001, V002
+   tofu apply                                                                # the service and its binding
+   ```
+   **Keep `image` set** on every later apply (`TF_VAR_image` or a tfvars file): unsetting it destroys the service and the job. Later images come from `deploy.yml` only; OpenTofu ignores the image from then on.
+5. `DEPLOY_STAGING=true` in the repository's Actions variables (Settings → Secrets and variables → Actions → Variables). From then on every push to `main` that passes CI deploys staging: the job `blog-migrate` with the new image (and `--wait`), the service's new revision without traffic and with the tag `candidate`, smoke tests through `gcloud run services proxy --tag=candidate` (`/health/ready`, `/`, `/robots.txt`, `/sitemap.xml`, `/feed.xml`), then all traffic to it. The migration runs before the revision, not after it as the plan's diagram had it: the running revision must work on the new schema anyway (expand-then-contract), and on an empty database a new revision cannot start before `V002`.
 
 ### 3.1 Trust store (done on 2026-12-27)
 
