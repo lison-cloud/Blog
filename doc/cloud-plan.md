@@ -185,7 +185,7 @@ flowchart TB
 | Private DNS | zone `europe-central2.sql.goog.`, an A record for the instance's DNS name | same | Lets `VERIFY_IDENTITY` check the name. Check the zone's name against the PSC page in phase C **[unverified]**. |
 | Egress | `private-ranges-only` | same | Only RFC 1918 traffic goes through the VPC. The app makes no other outbound call except the migration job's token request to the metadata server, which does not go through the VPC, so Cloud NAT is not needed. |
 | Firewall | allow `tcp:3306` to `10.10.1.0/28`, deny other private ranges | same | By the tag `blog-run`, egress only. Rule logging is not supported for Direct VPC. |
-| Public addresses | one global IPv4 and one IPv6 on the load balancer | none (reached with `gcloud run services proxy`) | Static addresses attached to forwarding rules are free. |
+| Public addresses | one global IPv4 and one IPv6 on the load balancer | none (reached with an ID token, e.g. `gcloud run services proxy` as a person) | Static addresses attached to forwarding rules are free. |
 | Public DNS | Cloud DNS zone `blog.crutches.cloud.`: A and AAAA for the apex of the zone, the certificate's DNS authorization CNAME | none | At Hostinger: four NS records `blog` → the zone's name servers. Check that Hostinger's editor accepts NS records for a subdomain **[unverified]**; otherwise put the A, AAAA and CNAME records there directly. |
 
 ## 5. Delivery
@@ -334,7 +334,7 @@ Each item is a commit with tests, in this order.
    - the Binary Authorization policy, which requires the attestation;
    - the Cloud Run service (min 0, max 2, ingress `all` without public access) and the job `blog-migrate`.
 3. **Bootstrap, once:** `root`, a `google_sql_user` with a password OpenTofu puts in Secret Manager that exists only while `db_root_user = true` (Cloud SQL for MySQL 8.4 makes no `root` from the instance's `root_password`; found in phase C), grants the IAM user `blog-migrate` `ALL PRIVILEGES ON blog.* WITH GRANT OPTION` (as `create.sql` does locally); `blog`'s four rights come from `V002__grants.sql` when the job first runs, so the bootstrap does not grant them. Then `root` is deleted (`db_root_user = false`) and its password secret version disabled (done on staging on 2026-12-27, `doc/cloud-runbook.md`, section 3.2).
-4. **`deploy.yml`:** the staging half of section 5, with smoke tests (`/health/ready`, `/`, `/robots.txt`, `/sitemap.xml`, `/feed.xml`) through `gcloud run services proxy`.
+4. **`deploy.yml`:** the staging half of section 5, with smoke tests (`/health/ready`, `/`, `/robots.txt`, `/sitemap.xml`, `/feed.xml`) at the new revision's tag address with an ID token (first planned through `gcloud run services proxy`, which sends an access token with federated credentials, and Cloud Run refuses it).
 5. **Checks:**
    - the browser checks against staging;
    - `max_connections`;
