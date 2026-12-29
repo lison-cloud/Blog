@@ -42,7 +42,7 @@ The project's rules still apply:
 | C13 | Image policy | **Binary Authorization** (owner: the optional extra): staging and production accept only images from the project's registry that carry the CI attestation | Free for Cloud Run. Nothing built by hand or pulled from elsewhere can run. |
 | C14 | Web application firewall | **Cloud Armor** (owner: the optional extra): preconfigured WAF rules for SQL injection and XSS, a rate-based ban on log-in, sign-up and comment POSTs, and a per-IP throttle | The app has no log-in throttling of its own. About $10 a month. |
 | C15 | Static files | **Cloud CDN** (owner: the optional extra) for `/css`, `/js` and `/fonts`, with cache mode `USE_ORIGIN_HEADERS`. Tomcat's built-in `ExpiresFilter` sends `Cache-Control` for those paths only | HTML is never cached, because pages vary by `?lang` and by the logged-in member. Costs cents at this traffic. |
-| C16 | Projects | Three: **`blog-ops`** (OpenTofu state and its key, Artifact Registry, Workload Identity, attestor key), **`blog-staging`** and **`blog-prod`** | Staging cannot touch production, and each environment's bill is visible. |
+| C16 | Projects | Three: **`blog-ops`** (OpenTofu state and its key, Artifact Registry, Workload Identity, attestor key), **`blog-staging`** and **`blog-prod`** | Staging cannot touch production, and each environment's bill is visible. The real project IDs carry a generated suffix (`blog-ops-518810`, `blog-staging-518810`, `blog-prod-518810`; `doc/cloud-runbook.md`, section 0); this plan uses the short names. |
 
 **Not chosen:**
 - **A highly available database** (owner).
@@ -203,13 +203,13 @@ sequenceDiagram
   GH->>GH: deploy.yml: build the image
   GH->>AR: push, record the digest
   GH->>GH: sign an attestation for the digest (Cloud KMS key)
+  GH->>ST: run blog-migrate with the digest (wait)
   GH->>ST: deploy the digest with no traffic (Binary Authorization checks it)
-  GH->>ST: run blog-migrate (wait)
-  GH->>ST: move traffic to the new revision, smoke tests
+  GH->>ST: smoke tests on the new revision, then move traffic to it
   GH-->>O: production environment waits for approval
   O->>GH: approve
+  GH->>PR: run blog-migrate with the same digest (wait)
   GH->>PR: deploy the same digest with no traffic
-  GH->>PR: run blog-migrate (wait)
   GH->>PR: move traffic to the new revision
   Note over PR: Rollback: traffic back to the previous revision. Sessions survive both
 ```
@@ -219,9 +219,9 @@ sequenceDiagram
   - The workflow needs `id-token: write` and no JSON key.
   - The actions are `google-github-actions/auth` v3.0.0, `setup-gcloud` v3.0.1 and `deploy-cloudrun` v3.0.1, each pinned by SHA like the existing CI.
 - **Images:**
-  - Every deploy uses a digest. Binary Authorization accepts only images from `europe-central2-docker.pkg.dev/blog-ops/blog` that carry the attestor `built-by-ci`, signed with a Cloud KMS key that only `blog-deployer` may use.
+  - Every deploy uses a digest. Binary Authorization accepts only images from `europe-central2-docker.pkg.dev/blog-ops-518810/blog` that carry the attestor `built-by-ci`, signed with a Cloud KMS key that only `blog-deployer` may use.
   - Artifact Registry keeps the last 10 tagged images and deletes untagged ones after 7 days.
-- **Migrations are expand-then-contract.** The revision before a migration must still work on the new schema, so a rollback never needs a down-migration.
+- **Migrations are expand-then-contract.** The revision before a migration must still work on the new schema, so a rollback never needs a down-migration. The migration runs before the new revision is deployed (changed in phase C): the running revision must work on the new schema anyway, and on an empty database a new revision cannot pass its startup probe before `V002__grants.sql` has given `blog` its rights.
 
 **Service accounts.** Each workload has its own account; the default compute account is never used.
 
@@ -333,7 +333,7 @@ Each item is a commit with tests, in this order.
    - the service accounts;
    - the Binary Authorization policy, which requires the attestation;
    - the Cloud Run service (min 0, max 2, ingress `all` without public access) and the job `blog-migrate`.
-3. **Bootstrap, once:** the built-in `root` user, with a password OpenTofu puts in Secret Manager, grants the IAM user `blog-migrate` `ALL PRIVILEGES ON blog.* WITH GRANT OPTION` (as `create.sql` does locally); `blog`'s four rights come from `V002__grants.sql` when the job first runs, so the bootstrap does not grant them. Then `root`'s password secret is disabled.
+3. **Bootstrap, once:** `root`, a `google_sql_user` with a password OpenTofu puts in Secret Manager that exists only while `db_root_user = true` (Cloud SQL for MySQL 8.4 makes no `root` from the instance's `root_password`; found in phase C), grants the IAM user `blog-migrate` `ALL PRIVILEGES ON blog.* WITH GRANT OPTION` (as `create.sql` does locally); `blog`'s four rights come from `V002__grants.sql` when the job first runs, so the bootstrap does not grant them. Then `root` is deleted (`db_root_user = false`) and its password secret version disabled (done on staging on 2026-12-27, `doc/cloud-runbook.md`, section 3.2).
 4. **`deploy.yml`:** the staging half of section 5, with smoke tests (`/health/ready`, `/`, `/robots.txt`, `/sitemap.xml`, `/feed.xml`) through `gcloud run services proxy`.
 5. **Checks:**
    - the browser checks against staging;
@@ -612,12 +612,12 @@ terraform {
     google = { source = "hashicorp/google", version = "8.12.0" }
   }
   backend "gcs" {
-    bucket = "blog-ops-tofu-state"
+    bucket = "blog-ops-518810-tofu-state"
     prefix = "blog-prod"
   }
   encryption {
     key_provider "gcp_kms" "state" {
-      kms_encryption_key = "projects/blog-ops/locations/europe-central2/keyRings/tofu/cryptoKeys/state"
+      kms_encryption_key = "projects/blog-ops-518810/locations/europe-central2/keyRings/tofu/cryptoKeys/state"
       key_length         = 32
     }
     method "aes_gcm" "state" {
