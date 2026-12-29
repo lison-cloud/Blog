@@ -155,7 +155,7 @@ gcloud artifacts repositories add-iam-policy-binding blog --project=$OPS --locat
 gcloud kms keys add-iam-policy-binding built-by-ci --keyring=binauthz --location=$R --project=$OPS \
   --member=serviceAccount:$D --role=roles/cloudkms.signerVerifier
 gcloud container binauthz attestors add-iam-policy-binding built-by-ci --project=$OPS \
-  --member=serviceAccount:$D --role=roles/binaryauthorization.attestorsViewer
+  --member=serviceAccount:$D --role=roles/binaryauthorization.attestorsVerifier
 # The note's policy already holds the environments' binauthz viewers (section 2.6): read it with
 # :getIamPolicy and send it back to :setIamPolicy, with its etag, plus
 #   {"role": "roles/containeranalysis.notes.attacher", "members": ["serviceAccount:$D"]}
@@ -165,7 +165,7 @@ curl -fsS -X POST "https://containeranalysis.googleapis.com/v1/projects/$OPS/not
 gcloud projects add-iam-policy-binding $OPS --member=serviceAccount:$D --role=roles/containeranalysis.occurrences.editor
 ```
 
-The last binding fills a gap in the plan's table: an attestation is an occurrence stored in `blog-ops`, and attaching it to the note (`notes.attacher`) does not include creating it. Its roles in staging and production (`run.developer` on the service and the job, `iam.serviceAccountUser` on their accounts) are OpenTofu's (`infra/`).
+`attestorsVerifier`, not the plan's `attestorsViewer`: `deploy.yml` checks the attestation with `attestations create --validate` before storing it, which calls `validateAttestationOccurrence` and needs `binaryauthorization.attestors.verifyImageAttested` (the first run, on 2026-12-27, failed there with `attestorsViewer`; the role was swapped the same day). The last binding fills a gap in the plan's table: an attestation is an occurrence stored in `blog-ops`, and attaching it to the note (`notes.attacher`) does not include creating it. Its roles in staging and production (`run.developer` on the service and the job, `iam.serviceAccountUser` on their accounts) are OpenTofu's (`infra/`).
 
 ### 2.6 Grants in `blog-ops` for an environment (staging done on 2026-12-27; production in phase D)
 
@@ -196,8 +196,8 @@ The configuration is `infra/` (`infra/README.md`: layout, impersonation, the fir
 
 1. **Done on 2026-12-27:** `cd infra/staging && tofu init && tofu plan -out=staging.tfplan && tofu apply staging.tfplan`: 30 resources, everything but the Cloud Run service and job (`var.image` is unset). The instance took about 12 minutes. A second plan showed no changes, so the IAM user `blog-migrate` (named by its full service-account email) is read back as it was written.
 2. **Done on 2026-12-27:** section 2.6, the trust store (3.1) and the bootstrap grant (3.2).
-3. The first `deploy.yml` run (after CI passes on a push to `main`, or by hand from `main`) builds, pushes and attests an image, and stops there: its job `staging` runs only once the repository variable `DEPLOY_STAGING` is `true`. The run's summary names the digest, `europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog@sha256:…`.
-4. **The service and the job from that image, in two applies.** The database is still empty, so `blog` has no rights until `V002__grants.sql` has run, and a service created first would fail its startup probe (`/health/ready` cannot sign in), which fails the apply. So the job comes first:
+3. **Done on 2026-12-27** (run 52107503912 of commit `e8143d5`; its first attempt failed at the attestation for want of `attestorsVerifier`, section 2.5, and the re-run passed): image `blog@sha256:30fb8783b58b76f616da2611ff927ac59313e70cccbfab86669f29008bd31fe2`, attested. The first `deploy.yml` run (after CI passes on a push to `main`, or by hand from `main`) builds, pushes and attests an image, and stops there: its job `staging` runs only once the repository variable `DEPLOY_STAGING` is `true`. The run's summary names the digest, `europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog@sha256:…`.
+4. **Done on 2026-12-27:** the targeted apply (2 added), the job's execution `blog-migrate-w97lz` (IAM token, `V001` in 423 ms, `V002` in 17 ms, exit 0) and the full apply (2 added; the service's first revision passed its startup probe in 12 s). A plan afterwards showed no changes. As the owner, with `gcloud auth print-identity-token`, `/health/live`, `/health/ready`, `/`, `/robots.txt`, `/sitemap.xml` and `/feed.xml` answered 200 (the first `/` in 5.3 s, JSP compilation; the rest in about 0.2 s), anonymous requests 403; HSTS was sent and the sitemap's address was `https://`, so `RemoteIpValve` trusts Cloud Run's proxy. The service's address is `https://blog-lyrh6prafq-lm.a.run.app` (IAM only). **The service and the job from that image, in two applies.** The database is still empty, so `blog` has no rights until `V002__grants.sql` has run, and a service created first would fail its startup probe (`/health/ready` cannot sign in), which fails the apply. So the job comes first:
    ```bash
    export TF_VAR_image='europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog@sha256:…'
    tofu apply -target='module.env.google_cloud_run_v2_job.migrate' -target='module.env.google_cloud_run_v2_job_iam_member.deployer'
@@ -300,3 +300,14 @@ gcloud secrets versions add blog-db-truststore --project=$STG --data-file=trusts
    ```
 
 Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH GRANT OPTION``, server `8.4.13-google`, and **`max_connections` 280** on `db-f1-micro`, far above the 23 the pool × instances rule needs (that check of phase C step 5 is done). Afterwards the users are `blog` and `blog-migrate` only, the root password's version is disabled, and `tofu plan` shows no changes.
+
+### 3.3 Phase C checks (2026-12-27)
+
+- **The migration job twice:** the second execution (`blog-migrate-zr8dq`) logged "The schema is up to date: nothing to apply" and exited 0.
+- **An image built on a laptop is refused.** An image built locally `FROM` the attested digest with one `LABEL` (new digest, no attestation), pushed by the owner and deployed with `gcloud run deploy blog --no-traffic`: "is not authorized by policy … denied by attestor projects/blog-ops-518810/attestors/built-by-ci: No attestations found that were valid and signed by a key trusted by the attestor". Two lessons:
+  - Docker 29 with the containerd image store pushes an OCI index (the platform image plus an attestation manifest), and Cloud Run checks the platform image's digest, not the index's. CI's runner pushes a plain `manifest.v2`, so the attested digest is the one deployed; if the runner's Docker ever pushes an index, deploys would be refused (failing safe), and `deploy.yml` would have to attest the platform digest.
+  - A refused `gcloud run deploy` still changes the service's template to the refused image and leaves a failed revision that cannot be deleted while it is the latest. Repair: deploy the attested digest again with `--no-traffic`, then delete the failed revision. The laptop image was deleted from the registry.
+- **A login survives a deploy.** A member `staging-check` (email `staging-check@example.org`; password in the owner's notes, not here) signed up through the IAM-protected address (`Authorization: Bearer $(gcloud auth print-identity-token)`; the cookie `BLOG_SESSION` came `Secure`, `HttpOnly`); with traffic moved from `blog-00001-jhz` to `blog-00003-x4b` (same image, new instances), the same cookie still opened the settings page as that member (Cloud Logging shows each request's revision).
+- **`db-f1-micro`'s memory:** `database/memory/components` over three hours with both migrations, the smoke tests and the checks: Usage about 33 % (about 215 MB of 614 MiB), Cache about 3 %, Free about 64 %. `database/memory/utilization` reads 1.0 and `memory/usage` equals the quota throughout on this shared-core tier, so they say nothing; read the components. Light load only: check again under the browser checks.
+- **No service account key** (user-managed) exists in `blog-ops-518810`, `blog-staging-518810` or `blog-prod-518810`.
+- **To do:** a point-in-time restore into a new instance; the browser checks against staging (they assume `/blog`, `src/test/browser/checks.js`); a merge to `main` deploying staging by itself (after `DEPLOY_STAGING=true`).
