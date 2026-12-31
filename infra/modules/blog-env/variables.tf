@@ -210,7 +210,7 @@ variable "migrate_task_timeout" {
 # C14, C15; production) and monitoring (phase D step 5). ---
 
 variable "domain" {
-  description = "The blog's public host name, e.g. blog.crutches.cloud, whose Cloud DNS zone this creates. null (staging) creates no load balancer, Cloud Armor, CDN, public zone or monitoring; monitoring also waits for var.image."
+  description = "The blog's public host name, e.g. blog.crutches.cloud, whose DNS records the owner keeps at Hostinger (output dns_records). null (staging) creates no load balancer, Cloud Armor, CDN or monitoring; monitoring also waits for var.image."
   type        = string
   default     = null
 }

@@ -128,9 +128,15 @@ gcloud kms keys add-iam-policy-binding state --keyring=tofu --location=$R --proj
   --member=$T --role=roles/cloudkms.cryptoKeyEncrypterDecrypter
 # It creates everything in staging and production, IAM bindings included.
 for p in $STG $PRD; do gcloud projects add-iam-policy-binding $p --member=$T --role=roles/owner; done
+# An environment's Binary Authorization policy names the attestor in blog-ops, and creating or changing it
+# needs binaryauthorization.attestors.list there (production's first apply, 2026-12-31: 403 without it).
+gcloud projects add-iam-policy-binding $OPS --member=$T --role=roles/binaryauthorization.attestorsViewer --condition=None
+# Cloud Run checks that whoever creates a service or job can read its image (production's job, 2026-12-31:
+# 403 artifactregistry.repositories.downloadArtifacts without it).
+gcloud artifacts repositories add-iam-policy-binding blog --project=$OPS --location=$R --member=$T --role=roles/artifactregistry.reader
 ```
 
-`roles/owner` on the two environment projects is broad; it is what lets one configuration create the network, the database, the secrets, the service accounts and their bindings. It has nothing in `blog-ops` but the state.
+`roles/owner` on the two environment projects is broad; it is what lets one configuration create the network, the database, the secrets, the service accounts and their bindings. In `blog-ops` it has only the state, read access to attestors and read access to the image repository.
 
 ### 2.5 Workload Identity for GitHub and `blog-deployer` (pool, provider, account and its `workloadIdentityUser` binding done on 2026-12-26; its five roles in blog-ops on 2026-12-27)
 
@@ -327,11 +333,11 @@ Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH 
 
 ## 4. Phase D: production
 
-The configuration is `infra/production` (the same module as staging, with `domain = "blog.crutches.cloud"`, which adds the load balancer, the certificate, Cloud CDN, Cloud Armor, the public zone and monitoring: `modules/blog-env/edge.tf`, `monitoring.tf`). OpenTofu runs as `blog-tofu`. `PRD=blog-prod-518810`, number `446381828771`. Every apply costs money and is the owner's decision; the plan's section 7 has the costs. In order:
+The configuration is `infra/production` (the same module as staging, with `domain = "blog.crutches.cloud"`, which adds the load balancer, the certificate, Cloud CDN, Cloud Armor and monitoring: `modules/blog-env/edge.tf`, `monitoring.tf`). OpenTofu runs as `blog-tofu`. `PRD=blog-prod-518810`, number `446381828771`. Every apply costs money and is the owner's decision; the plan's section 7 has the costs. In order:
 
-1. **The Certificate Manager API**, the one API production needs beyond phase A's: `gcloud services enable certificatemanager.googleapis.com --project=$PRD`.
-2. **Section 2.6 for production**, with `ENV_NUMBER=446381828771`.
-3. **Everything but the service and the job**, with `root` for the bootstrap and the alerts' address (never written to a file; the repository is public):
+1. **Done on 2026-12-31.** **The Certificate Manager API**, the one API production needs beyond phase A's: `gcloud services enable certificatemanager.googleapis.com --project=$PRD`.
+2. **Done on 2026-12-31.** **Section 2.6 for production**, with `ENV_NUMBER=446381828771`.
+3. **Done on 2026-12-31** (in two runs: the first stopped at the Binary Authorization policy, for want of `blog-tofu`'s attestor read access, section 2.4, and at the HTTPS proxy, which takes a certificate only through a certificate map; 46 resources, then the remaining 8). **Everything but the service and the job**, with `root` for the bootstrap and the alerts' address (never written to a file; the repository is public):
 
    ```bash
    cd infra/production
@@ -339,19 +345,28 @@ The configuration is `infra/production` (the same module as staging, with `domai
    export TF_VAR_alert_email='<the owner's address>'
    TF_VAR_db_root_user=true tofu plan -out=production.tfplan    # 51 to add (64 once the image is set)
    tofu apply production.tfplan
-   tofu output edge                                             # the addresses and the four name servers
+   tofu output edge                                             # the load balancer's addresses
+   tofu output dns_records                                      # what Hostinger's zone must hold
    ```
 
-4. **At Hostinger** (the owner): four `NS` records named `blog` in the zone `crutches.cloud`, one per name server of `tofu output edge`; nothing else there changes. Then wait until the delegation and the certificate are through:
+4. **Done on 2026-12-31. At Hostinger** (the owner). Hostinger's DNS editor accepts no `NS` record for a subdomain, so the plan's delegation to a Cloud DNS zone is impossible; the records are in Hostinger's zone `crutches.cloud` itself, from `tofu output dns_records`:
+
+   | Type | Name | Points to |
+   |---|---|---|
+   | A | `blog` | `136.82.93.19` |
+   | AAAA | `blog` | `2600:1901:0:7592::` |
+   | CNAME | `_acme-challenge.blog` | `1bd8a60a-91fc-4402-b6b7-3ce1ccac7562.1.authorize.certificatemanager.goog` |
+
+   The CNAME stays for good: the certificate's renewals go through it. Then:
 
    ```bash
-   dig +short NS blog.crutches.cloud                            # Google's four name servers
    dig +short blog.crutches.cloud A blog.crutches.cloud AAAA    # the load balancer's addresses
    gcloud certificate-manager certificates describe blog --location=global --project=$PRD --format='value(managed.state)'   # ACTIVE
    ```
 
-5. **Sections 3.1 and 3.2 with `$PRD` and `infra/production`**: the trust store, then the bootstrap grant (the root user already exists from step 3), then its clean-up, whose `tofu apply` is a plan without `TF_VAR_db_root_user`.
-6. **The first image:** the digest staging serves (`gcloud run services describe blog --project=$STG --region=$R --format='value(spec.template.spec.containers[0].image)'`), attested already. As staging's step 4: a targeted apply of the job, its execution, then the full apply, every command with `TF_VAR_image` set to it (and kept on every later apply).
+   The certificate was `ACTIVE` within about 40 minutes of the records. The Cloud DNS zone the first apply made (`blog-public`) is unused and is removed by the next apply.
+5. **Done on 2026-12-31** (CA valid until 2036-12-28; `max_connections` 280, server `8.4.13-google`). **Sections 3.1 and 3.2 with `$PRD` and `infra/production`**: the trust store, then the bootstrap grant (the root user already exists from step 3), then its clean-up, whose `tofu apply` is a plan without `TF_VAR_db_root_user`.
+6. **Done on 2026-12-31** with `blog@sha256:8f1ef8df…639b0f4` (the job's creation needed `blog-tofu`'s read access to the repository, section 2.4; execution `blog-migrate-xtqvp`: `V001` in 610 ms, `V002` in 26 ms; the full apply added 12: the service, its binding, the error metric, the uptime check, 7 alert policies and the e-mail channel; a plan afterwards showed no changes). **The first image:** the digest staging serves (`gcloud run services describe blog --project=$STG --region=$R --format='value(spec.template.spec.containers[0].image)'`), attested already. As staging's step 4: a targeted apply of the job, its execution, then the full apply, every command with `TF_VAR_image` set to it (and kept on every later apply).
 7. **GitHub** (the owner): Settings → Environments → `production`, with the owner as required reviewer and deployments from `main` only; then the repository variable `DEPLOY_PRODUCTION=true`. From then on a deploy that passed staging waits for the approval and runs `deploy.yml`'s production job (migration, a revision without traffic, all traffic to it, checks through the load balancer, back to the previous revision if they fail).
 8. **The first admin:** the owner signs up at `https://blog.crutches.cloud/`, then the job runs once with `--promote-admin`. An execution's `--args` replaces the job's arguments, so the class path and the main class are given again:
 
@@ -363,3 +378,11 @@ The configuration is `infra/production` (the same module as staging, with `domai
    Then the categories in the admin area.
 9. **Error Reporting** (the console, no OpenTofu resource): notifications for new errors to the same address.
 10. **After a week of Cloud Armor's logs:** if the SQL-injection and XSS rules flagged no real reader or writer (`jsonPayload.previewSecurityPolicy` in the load balancer's request logs), `armor_waf_preview = false` in `infra/production/main.tf` and apply. Posts are Markdown that may hold SQL or HTML in code blocks, so the editor's POSTs are the likely false positives.
+
+### 4.1 Checks after the first image (2026-12-31)
+
+- `https://blog.crutches.cloud/`: `/health/ready`, `/`, `/robots.txt` (`Sitemap: https://blog.crutches.cloud/sitemap.xml`), `/sitemap.xml`, `/feed.xml` and `/css/main.css` 200 over IPv4 (`136.82.93.19`) and IPv6 (`2600:1901:0:7592::`); `/controller` 301; the first page about 5 s (JSP compilation), then about 0.2–0.3 s.
+- `http://` answers 301 to `https://blog.crutches.cloud:443/…` (the load balancer's redirect names the port; browsers treat it as the same address).
+- The service has no `run.app` address (`status.url` empty).
+- Pages send `Cache-Control: private, no-store, …` and HSTS; `/css/main.css` comes from Cloud CDN on later requests (`Age` growing, `public, max-age=86400`); `/health/ready` sends `no-store`.
+- **Still to check:** the client address Tomcat takes behind the load balancer (`BLOG_TRUSTED_PROXIES`), 30 quick failed log-ins refused by Cloud Armor, the uptime check green and a test alert, a deploy and a rollback through `deploy.yml`.

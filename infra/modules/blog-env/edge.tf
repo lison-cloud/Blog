@@ -1,6 +1,6 @@
 # The edge of production (decisions C6, C7, C14, C15; section 4): a global external Application Load
 # Balancer with IPv4 and IPv6 addresses, a Google-managed certificate, Cloud CDN for the static files,
-# Cloud Armor, and the public Cloud DNS zone that Hostinger delegates to. Only when var.domain is set:
+# Cloud Armor; the DNS records are at Hostinger (output dns_records). Only when var.domain is set:
 # staging has none of it and is reached with an ID token.
 
 locals {
@@ -124,11 +124,13 @@ resource "google_compute_ssl_policy" "modern" {
 resource "google_compute_target_https_proxy" "blog" {
   count = local.edge ? 1 : 0
 
-  project                          = var.project_id
-  name                             = "blog-https"
-  url_map                          = google_compute_url_map.https[0].id
-  certificate_manager_certificates = [google_certificate_manager_certificate.blog[0].id]
-  ssl_policy                       = google_compute_ssl_policy.modern[0].id
+  project    = var.project_id
+  name       = "blog-https"
+  url_map    = google_compute_url_map.https[0].id
+  ssl_policy = google_compute_ssl_policy.modern[0].id
+  # A global external Application Load Balancer takes Certificate Manager certificates only through
+  # a map ("Cloud certificate reference is not supported for TargetHttpsProxy creation", 2026-12-31).
+  certificate_map = "//certificatemanager.googleapis.com/${google_certificate_manager_certificate_map.blog[0].id}"
 }
 
 resource "google_compute_target_http_proxy" "redirect" {
@@ -159,8 +161,8 @@ resource "google_compute_global_forwarding_rule" "edge" {
 
 # --- Certificate (Certificate Manager, DNS authorization) ---
 
-# The authorization's CNAME goes into the public zone below, so the certificate is issued once
-# Hostinger delegates the zone, before any traffic reaches the load balancer.
+# The authorization's CNAME goes into Hostinger's zone (output dns_records); the certificate is issued
+# once it resolves, and renewed through it.
 resource "google_certificate_manager_dns_authorization" "blog" {
   count = local.edge ? 1 : 0
 
@@ -186,43 +188,32 @@ resource "google_certificate_manager_certificate" "blog" {
   }
 }
 
-# --- Public DNS (decision C7): Hostinger delegates only this name, with four NS records ---
-
-resource "google_dns_managed_zone" "public" {
+resource "google_certificate_manager_certificate_map" "blog" {
   count = local.edge ? 1 : 0
 
   project     = var.project_id
-  name        = "blog-public"
-  dns_name    = "${var.domain}."
-  description = "The blog's public name, delegated from Hostinger"
-  visibility  = "public"
+  name        = "blog"
+  description = "The certificates of the blog's load balancer"
   labels      = local.labels
 }
 
-resource "google_dns_record_set" "public" {
-  for_each = local.edge ? {
-    A    = google_compute_global_address.lb_ipv4[0].address
-    AAAA = google_compute_global_address.lb_ipv6[0].address
-  } : {}
-
-  project      = var.project_id
-  managed_zone = google_dns_managed_zone.public[0].name
-  name         = "${var.domain}."
-  type         = each.key
-  ttl          = 300
-  rrdatas      = [each.value]
-}
-
-resource "google_dns_record_set" "certificate" {
+resource "google_certificate_manager_certificate_map_entry" "blog" {
   count = local.edge ? 1 : 0
 
   project      = var.project_id
-  managed_zone = google_dns_managed_zone.public[0].name
-  name         = google_certificate_manager_dns_authorization.blog[0].dns_resource_record[0].name
-  type         = google_certificate_manager_dns_authorization.blog[0].dns_resource_record[0].type
-  ttl          = 300
-  rrdatas      = [google_certificate_manager_dns_authorization.blog[0].dns_resource_record[0].data]
+  name         = "blog"
+  map          = google_certificate_manager_certificate_map.blog[0].name
+  hostname     = var.domain
+  certificates = [google_certificate_manager_certificate.blog[0].id]
+  labels       = local.labels
 }
+
+# --- Public DNS (decision C7) ---
+#
+# The plan delegated blog.crutches.cloud to a Cloud DNS zone, but Hostinger's DNS editor accepts no NS
+# record for a subdomain (2026-12-31), so the records live in Hostinger's zone crutches.cloud, set by
+# the owner from the output dns_records: A and AAAA to the load balancer, and the certificate's CNAME,
+# which must stay for the renewals.
 
 # --- Cloud Armor (decision C14), on the backend service: it sees what the CDN does not answer ---
 
