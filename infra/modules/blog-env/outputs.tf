@@ -103,3 +103,20 @@ output "ops_grants_needed" {
     (local.binauthz_service_agent) = "roles/binaryauthorization.attestorsVerifier on ${var.attestor}, and roles/containeranalysis.notes.occurrences.viewer on its note"
   }
 }
+
+output "edge" {
+  description = "The load balancer's addresses and the public zone's name servers, which Hostinger's four NS records for the domain name (null without var.domain)."
+  value = local.edge ? {
+    domain       = var.domain
+    ipv4         = google_compute_global_address.lb_ipv4[0].address
+    ipv6         = google_compute_global_address.lb_ipv6[0].address
+    name_servers = google_dns_managed_zone.public[0].name_servers
+    certificate  = google_certificate_manager_certificate.blog[0].id
+    armor_policy = google_compute_security_policy.edge[0].name
+  } : null
+}
+
+output "uptime_check_id" {
+  description = "The uptime check of /health/ready (null without var.domain or before var.image)."
+  value       = one(google_monitoring_uptime_check_config.ready[*].uptime_check_id)
+}
