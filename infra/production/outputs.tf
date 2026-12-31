@@ -79,3 +79,7 @@ output "edge" {
 output "uptime_check_id" {
   value = module.env.uptime_check_id
 }
+
+output "dns_records" {
+  value = module.env.dns_records
+}
