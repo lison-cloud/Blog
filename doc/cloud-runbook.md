@@ -131,9 +131,12 @@ for p in $STG $PRD; do gcloud projects add-iam-policy-binding $p --member=$T --r
 # An environment's Binary Authorization policy names the attestor in blog-ops, and creating or changing it
 # needs binaryauthorization.attestors.list there (production's first apply, 2026-12-31: 403 without it).
 gcloud projects add-iam-policy-binding $OPS --member=$T --role=roles/binaryauthorization.attestorsViewer --condition=None
+# Cloud Run checks that whoever creates a service or job can read its image (production's job, 2026-12-31:
+# 403 artifactregistry.repositories.downloadArtifacts without it).
+gcloud artifacts repositories add-iam-policy-binding blog --project=$OPS --location=$R --member=$T --role=roles/artifactregistry.reader
 ```
 
-`roles/owner` on the two environment projects is broad; it is what lets one configuration create the network, the database, the secrets, the service accounts and their bindings. In `blog-ops` it has only the state and read access to attestors.
+`roles/owner` on the two environment projects is broad; it is what lets one configuration create the network, the database, the secrets, the service accounts and their bindings. In `blog-ops` it has only the state, read access to attestors and read access to the image repository.
 
 ### 2.5 Workload Identity for GitHub and `blog-deployer` (pool, provider, account and its `workloadIdentityUser` binding done on 2026-12-26; its five roles in blog-ops on 2026-12-27)
 
