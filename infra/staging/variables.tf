@@ -5,7 +5,7 @@ variable "impersonate_service_account" {
     Give the same value to init, plan and apply: the backend and the encryption read it too.
   EOT
   type        = string
-  default     = "tofu@blog-ops-518810.iam.gserviceaccount.com"
+  default     = "blog-tofu@blog-ops-518810.iam.gserviceaccount.com"
 }
 
 variable "image" {

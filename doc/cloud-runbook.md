@@ -114,14 +114,14 @@ gcloud container binauthz attestors public-keys add --project=$OPS --attestor=bu
 
 One attestor serves staging and production: the same digest is promoted from one to the other, and both policies (OpenTofu, in each project) require `projects/blog-ops-518810/attestors/built-by-ci`.
 
-### 2.4 The `tofu` service account (to do)
+### 2.4 The `blog-tofu` service account (done by the owner on 2026-12-31)
 
-The owner runs OpenTofu by impersonating `tofu`, so what OpenTofu may do is one account's roles, not the owner's.
+The owner runs OpenTofu by impersonating `blog-tofu` (the plan called it `tofu`), so what OpenTofu may do is one account's roles, not the owner's.
 
 ```bash
-gcloud iam service-accounts create tofu --project=$OPS --display-name="OpenTofu (owner impersonates)"
-T=serviceAccount:tofu@$OPS.iam.gserviceaccount.com
-gcloud iam service-accounts add-iam-policy-binding tofu@$OPS.iam.gserviceaccount.com --project=$OPS \
+gcloud iam service-accounts create blog-tofu --project=$OPS --display-name="OpenTofu (owner impersonates)"
+T=serviceAccount:blog-tofu@$OPS.iam.gserviceaccount.com
+gcloud iam service-accounts add-iam-policy-binding blog-tofu@$OPS.iam.gserviceaccount.com --project=$OPS \
   --member=$OWNER --role=roles/iam.serviceAccountTokenCreator
 gcloud storage buckets add-iam-policy-binding gs://$OPS-tofu-state --member=$T --role=roles/storage.objectAdmin
 gcloud kms keys add-iam-policy-binding state --keyring=tofu --location=$R --project=$OPS \
@@ -192,7 +192,7 @@ A service agent exists once its API is enabled in the project (done in phase A);
 
 ## 3. Phase C step 2: staging with OpenTofu
 
-The configuration is `infra/` (`infra/README.md`: layout, impersonation, the first image). Until the `tofu` account exists (section 2.4), OpenTofu runs as the owner: `export TF_VAR_impersonate_service_account=""` before every command, `init` included. In order:
+The configuration is `infra/` (`infra/README.md`: layout, impersonation, the first image). Until the `blog-tofu` account existed (section 2.4, 2026-12-31), OpenTofu ran as the owner: `export TF_VAR_impersonate_service_account=""` before every command, `init` included; since then it impersonates `blog-tofu`, the variable's default (`unset TF_VAR_impersonate_service_account`, `tofu init -reconfigure`). In order:
 
 1. **Done on 2026-12-27:** `cd infra/staging && tofu init && tofu plan -out=staging.tfplan && tofu apply staging.tfplan`: 30 resources, everything but the Cloud Run service and job (`var.image` is unset). The instance took about 12 minutes. A second plan showed no changes, so the IAM user `blog-migrate` (named by its full service-account email) is read back as it was written.
 2. **Done on 2026-12-27:** section 2.6, the trust store (3.1) and the bootstrap grant (3.2).
@@ -205,7 +205,7 @@ The configuration is `infra/` (`infra/README.md`: layout, impersonation, the fir
    tofu apply                                                                # the service and its binding
    ```
    **Keep `image` set** on every later apply (`TF_VAR_image` or a tfvars file): unsetting it destroys the service and the job. Later images come from `deploy.yml` only; OpenTofu ignores the image from then on.
-5. `DEPLOY_STAGING=true` in the repository's Actions variables (Settings → Secrets and variables → Actions → Variables). From then on every push to `main` that passes CI deploys staging: the job `blog-migrate` with the new image (and `--wait`), the service's new revision without traffic and with the tag `candidate`, smoke tests at the tag's address `https://candidate---blog-lyrh6prafq-lm.a.run.app` with an ID token whose audience is the service's URL (`/health/ready`, `/`, `/robots.txt`, `/sitemap.xml`, `/feed.xml`), then all traffic to it. The first such run (2026-12-29, run 52524697071 of `4fe1c20`) migrated and deployed `blog-00006-xis` but failed the smoke tests: `gcloud run services proxy` sent blog-deployer's access token, which Cloud Run answered with 401 "The access token could not be verified", so traffic stayed on `blog-00003-x4b`. `deploy.yml` then asked the auth action for an ID token for the tag's address; the second run (run 52528062238 of `4b31b0b`) deployed `blog-00007-cax` and got the same 401 with that token, so the token's audience is now the service's URL (`status.url`, `https://blog-lyrh6prafq-lm.a.run.app`) while the requests still go to the tag's address. The migration runs before the revision, not after it as the plan's diagram had it: the running revision must work on the new schema anyway (expand-then-contract), and on an empty database a new revision cannot start before `V002`.
+5. `DEPLOY_STAGING=true` in the repository's Actions variables (Settings → Secrets and variables → Actions → Variables). From then on every push to `main` that passes CI deploys staging: the job `blog-migrate` with the new image (and `--wait`), the service's new revision without traffic and with the tag `candidate`, smoke tests at the tag's address `https://candidate---blog-lyrh6prafq-lm.a.run.app` with an ID token whose audience is the service's URL (`/health/ready`, `/`, `/robots.txt`, `/sitemap.xml`, `/feed.xml`), then all traffic to it. The first such run (2026-12-29, run 52524697071 of `4fe1c20`) migrated and deployed `blog-00006-xis` but failed the smoke tests: `gcloud run services proxy` sent blog-deployer's access token, which Cloud Run answered with 401 "The access token could not be verified", so traffic stayed on `blog-00003-x4b`. `deploy.yml` then asked the auth action for an ID token for the tag's address; the second run (run 52528062238 of `4b31b0b`) deployed `blog-00007-cax` and got the same 401 with that token, so the token's audience is now the service's URL (`status.url`, `https://blog-lyrh6prafq-lm.a.run.app`) while the requests still go to the tag's address. The third run (2026-12-31, run 52951332396 of `8afdb07`) passed every step: `blog-00008-zir` passed the five smoke tests and took all the traffic (`/health/ready`, `/` and `/feed.xml` 200 afterwards with the owner's token). So Cloud Run takes an ID token for the service's URL at a tag's address, but not one for the tag's own address. The migration runs before the revision, not after it as the plan's diagram had it: the running revision must work on the new schema anyway (expand-then-contract), and on an empty database a new revision cannot start before `V002`.
 
 ### 3.1 Trust store (done on 2026-12-27)
 
@@ -301,7 +301,7 @@ gcloud secrets versions add blog-db-truststore --project=$STG --data-file=trusts
 
 Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH GRANT OPTION``, server `8.4.13-google`, and **`max_connections` 280** on `db-f1-micro`, far above the 23 the pool × instances rule needs (that check of phase C step 5 is done). Afterwards the users are `blog` and `blog-migrate` only, the root password's version is disabled, and `tofu plan` shows no changes.
 
-### 3.3 Phase C checks (2026-12-27)
+### 3.3 Phase C checks (2026-12-27 and 2026-12-31)
 
 - **The migration job twice:** the second execution (`blog-migrate-zr8dq`) logged "The schema is up to date: nothing to apply" and exited 0.
 - **An image built on a laptop is refused.** An image built locally `FROM` the attested digest with one `LABEL` (new digest, no attestation), pushed by the owner and deployed with `gcloud run deploy blog --no-traffic`: "is not authorized by policy … denied by attestor projects/blog-ops-518810/attestors/built-by-ci: No attestations found that were valid and signed by a key trusted by the attestor". Two lessons:
@@ -310,4 +310,17 @@ Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH 
 - **A login survives a deploy.** A member `staging-check` (email `staging-check@example.org`; password in the owner's notes, not here) signed up through the IAM-protected address (`Authorization: Bearer $(gcloud auth print-identity-token)`; the cookie `BLOG_SESSION` came `Secure`, `HttpOnly`); with traffic moved from `blog-00001-jhz` to `blog-00003-x4b` (same image, new instances), the same cookie still opened the settings page as that member (Cloud Logging shows each request's revision).
 - **`db-f1-micro`'s memory:** `database/memory/components` over three hours with both migrations, the smoke tests and the checks: Usage about 33 % (about 215 MB of 614 MiB), Cache about 3 %, Free about 64 %. `database/memory/utilization` reads 1.0 and `memory/usage` equals the quota throughout on this shared-core tier, so they say nothing; read the components. Light load only: check again under the browser checks.
 - **No service account key** (user-managed) exists in `blog-ops-518810`, `blog-staging-518810` or `blog-prod-518810`.
-- **To do:** a point-in-time restore into a new instance; the browser checks against staging (they assume `/blog`, `src/test/browser/checks.js`); a merge to `main` deploying staging by itself (after `DEPLOY_STAGING=true`).
+- **A merge to `main` deploys staging by itself** (2026-12-31, run 52951332396, section 3 step 5).
+- **A point-in-time restore into a new instance** (2026-12-31). `staging-check`'s bio was set through the app to `pitr-marker-1` at about 11:15:08 UTC and to `pitr-marker-2` at about 11:20:15; a clone to the moment between them showed the first, the live instance the second:
+  ```bash
+  gcloud sql instances clone blog blog-pitr-check --project=$STG --point-in-time=2026-12-31T11:17:45Z
+  # gcloud stops waiting after about 10 minutes; the clone took 29 (gcloud sql operations wait <id> --timeout=1500).
+  # The clone is private like its source (PSC only), so read it without a network path: a CSV export of one query
+  # into a temporary bucket, writable by the clone's own Cloud SQL service account (each instance gets its own:
+  # gcloud sql instances describe blog-pitr-check --format='value(serviceAccountEmailAddress)').
+  gcloud sql export csv blog-pitr-check gs://$STG-pitr-check/clone.csv --project=$STG --database=blog \
+    --query="SELECT u.u_login, ui.ui_bio FROM user u JOIN user_info ui ON ui.ui_id = u.u_ui_id WHERE u.u_login = 'staging-check'"
+  gcloud sql instances delete blog-pitr-check --project=$STG   # and the bucket
+  ```
+  A real restore would point the service at the clone (a new PSC endpoint and DNS name, the `blog` user's password and the trust store from the clone) or copy the lost rows back from such an export; phase E writes that procedure.
+- **Not done:** the browser checks against staging (the owner skipped them; they assume `/blog`, `src/test/browser/checks.js`). The `blog-tofu` account (section 2.4) was created by the owner on 2026-12-31.
