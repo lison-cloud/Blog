@@ -301,7 +301,7 @@ gcloud secrets versions add blog-db-truststore --project=$STG --data-file=trusts
 
 Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH GRANT OPTION``, server `8.4.13-google`, and **`max_connections` 280** on `db-f1-micro`, far above the 23 the pool × instances rule needs (that check of phase C step 5 is done). Afterwards the users are `blog` and `blog-migrate` only, the root password's version is disabled, and `tofu plan` shows no changes.
 
-### 3.3 Phase C checks (2026-12-27)
+### 3.3 Phase C checks (2026-12-27 and 2026-12-31)
 
 - **The migration job twice:** the second execution (`blog-migrate-zr8dq`) logged "The schema is up to date: nothing to apply" and exited 0.
 - **An image built on a laptop is refused.** An image built locally `FROM` the attested digest with one `LABEL` (new digest, no attestation), pushed by the owner and deployed with `gcloud run deploy blog --no-traffic`: "is not authorized by policy … denied by attestor projects/blog-ops-518810/attestors/built-by-ci: No attestations found that were valid and signed by a key trusted by the attestor". Two lessons:
@@ -310,4 +310,17 @@ Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH 
 - **A login survives a deploy.** A member `staging-check` (email `staging-check@example.org`; password in the owner's notes, not here) signed up through the IAM-protected address (`Authorization: Bearer $(gcloud auth print-identity-token)`; the cookie `BLOG_SESSION` came `Secure`, `HttpOnly`); with traffic moved from `blog-00001-jhz` to `blog-00003-x4b` (same image, new instances), the same cookie still opened the settings page as that member (Cloud Logging shows each request's revision).
 - **`db-f1-micro`'s memory:** `database/memory/components` over three hours with both migrations, the smoke tests and the checks: Usage about 33 % (about 215 MB of 614 MiB), Cache about 3 %, Free about 64 %. `database/memory/utilization` reads 1.0 and `memory/usage` equals the quota throughout on this shared-core tier, so they say nothing; read the components. Light load only: check again under the browser checks.
 - **No service account key** (user-managed) exists in `blog-ops-518810`, `blog-staging-518810` or `blog-prod-518810`.
-- **To do:** a point-in-time restore into a new instance; the browser checks against staging (they assume `/blog`, `src/test/browser/checks.js`); a merge to `main` deploying staging by itself (after `DEPLOY_STAGING=true`).
+- **A merge to `main` deploys staging by itself** (2026-12-31, run 52951332396, section 3 step 5).
+- **A point-in-time restore into a new instance** (2026-12-31). `staging-check`'s bio was set through the app to `pitr-marker-1` at about 11:15:08 UTC and to `pitr-marker-2` at about 11:20:15; a clone to the moment between them showed the first, the live instance the second:
+  ```bash
+  gcloud sql instances clone blog blog-pitr-check --project=$STG --point-in-time=2026-12-31T11:17:45Z
+  # gcloud stops waiting after about 10 minutes; the clone took 29 (gcloud sql operations wait <id> --timeout=1500).
+  # The clone is private like its source (PSC only), so read it without a network path: a CSV export of one query
+  # into a temporary bucket, writable by the clone's own Cloud SQL service account (each instance gets its own:
+  # gcloud sql instances describe blog-pitr-check --format='value(serviceAccountEmailAddress)').
+  gcloud sql export csv blog-pitr-check gs://$STG-pitr-check/clone.csv --project=$STG --database=blog \
+    --query="SELECT u.u_login, ui.ui_bio FROM user u JOIN user_info ui ON ui.ui_id = u.u_ui_id WHERE u.u_login = 'staging-check'"
+  gcloud sql instances delete blog-pitr-check --project=$STG   # and the bucket
+  ```
+  A real restore would point the service at the clone (a new PSC endpoint and DNS name, the `blog` user's password and the trust store from the clone) or copy the lost rows back from such an export; phase E writes that procedure.
+- **Not done:** the browser checks against staging (the owner skipped them; they assume `/blog`, `src/test/browser/checks.js`), and the `tofu` account (section 2.4), which only the owner can create.

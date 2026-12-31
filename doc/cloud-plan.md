@@ -348,6 +348,8 @@ Each item is a commit with tests, in this order.
 - a restore to a point in time 10 minutes earlier, into a new instance, shows the data of then;
 - no service account key exists in any project.
 
+**Done on 2026-12-31**, every item above (`doc/cloud-runbook.md`, section 3.3). Not done: the browser checks against staging (skipped by the owner) and the `tofu` service account (runbook, section 2.4; OpenTofu runs as the owner until then).
+
 ### Phase D: production
 
 1. **`blog-prod` with the same OpenTofu configuration** (maintenance week 5, deletion protection on, min 1 instance), plus:
