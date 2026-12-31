@@ -124,11 +124,13 @@ resource "google_compute_ssl_policy" "modern" {
 resource "google_compute_target_https_proxy" "blog" {
   count = local.edge ? 1 : 0
 
-  project                          = var.project_id
-  name                             = "blog-https"
-  url_map                          = google_compute_url_map.https[0].id
-  certificate_manager_certificates = [google_certificate_manager_certificate.blog[0].id]
-  ssl_policy                       = google_compute_ssl_policy.modern[0].id
+  project    = var.project_id
+  name       = "blog-https"
+  url_map    = google_compute_url_map.https[0].id
+  ssl_policy = google_compute_ssl_policy.modern[0].id
+  # A global external Application Load Balancer takes Certificate Manager certificates only through
+  # a map ("Cloud certificate reference is not supported for TargetHttpsProxy creation", 2026-12-31).
+  certificate_map = "//certificatemanager.googleapis.com/${google_certificate_manager_certificate_map.blog[0].id}"
 }
 
 resource "google_compute_target_http_proxy" "redirect" {
@@ -184,6 +186,26 @@ resource "google_certificate_manager_certificate" "blog" {
     domains            = [var.domain]
     dns_authorizations = [google_certificate_manager_dns_authorization.blog[0].id]
   }
+}
+
+resource "google_certificate_manager_certificate_map" "blog" {
+  count = local.edge ? 1 : 0
+
+  project     = var.project_id
+  name        = "blog"
+  description = "The certificates of the blog's load balancer"
+  labels      = local.labels
+}
+
+resource "google_certificate_manager_certificate_map_entry" "blog" {
+  count = local.edge ? 1 : 0
+
+  project      = var.project_id
+  name         = "blog"
+  map          = google_certificate_manager_certificate_map.blog[0].name
+  hostname     = var.domain
+  certificates = [google_certificate_manager_certificate.blog[0].id]
+  labels       = local.labels
 }
 
 # --- Public DNS (decision C7): Hostinger delegates only this name, with four NS records ---

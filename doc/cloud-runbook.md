@@ -128,9 +128,12 @@ gcloud kms keys add-iam-policy-binding state --keyring=tofu --location=$R --proj
   --member=$T --role=roles/cloudkms.cryptoKeyEncrypterDecrypter
 # It creates everything in staging and production, IAM bindings included.
 for p in $STG $PRD; do gcloud projects add-iam-policy-binding $p --member=$T --role=roles/owner; done
+# An environment's Binary Authorization policy names the attestor in blog-ops, and creating or changing it
+# needs binaryauthorization.attestors.list there (production's first apply, 2026-12-31: 403 without it).
+gcloud projects add-iam-policy-binding $OPS --member=$T --role=roles/binaryauthorization.attestorsViewer --condition=None
 ```
 
-`roles/owner` on the two environment projects is broad; it is what lets one configuration create the network, the database, the secrets, the service accounts and their bindings. It has nothing in `blog-ops` but the state.
+`roles/owner` on the two environment projects is broad; it is what lets one configuration create the network, the database, the secrets, the service accounts and their bindings. In `blog-ops` it has only the state and read access to attestors.
 
 ### 2.5 Workload Identity for GitHub and `blog-deployer` (pool, provider, account and its `workloadIdentityUser` binding done on 2026-12-26; its five roles in blog-ops on 2026-12-27)
 
