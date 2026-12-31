@@ -19,6 +19,8 @@ resource "google_cloud_run_v2_service" "blog" {
   description          = "The blog (${var.environment})"
   ingress              = var.run_ingress
   default_uri_disabled = var.run_default_uri_disabled
+  # Production: ingress admits only the load balancer, and readers need no IAM (no allUsers binding).
+  invoker_iam_disabled = var.run_invoker_iam_disabled
   deletion_protection  = var.deletion_protection
   # Only the image's attestation is checked; the project's policy (binauthz.tf) says which.
   binary_authorization {
@@ -94,7 +96,8 @@ resource "google_cloud_run_v2_service" "blog" {
         value = tostring(var.db_max_connections)
       }
       dynamic "env" {
-        for_each = length(var.trusted_proxies) > 0 ? [join(",", var.trusted_proxies)] : []
+        # The load balancer's addresses (edge.tf) plus var.trusted_proxies.
+        for_each = length(local.trusted_proxies) > 0 ? [join(",", local.trusted_proxies)] : []
         content {
           name  = "BLOG_TRUSTED_PROXIES"
           value = env.value

@@ -148,6 +148,12 @@ variable "run_default_uri_disabled" {
   default     = false
 }
 
+variable "run_invoker_iam_disabled" {
+  description = "Lets anyone call the service without IAM (production, where ingress admits only the load balancer); false keeps IAM, as staging does."
+  type        = bool
+  default     = false
+}
+
 variable "run_min_instances" {
   description = "Minimum instances: 0 in staging, 1 in production."
   type        = number
@@ -183,7 +189,7 @@ variable "db_max_connections" {
 }
 
 variable "trusted_proxies" {
-  description = "BLOG_TRUSTED_PROXIES: the load balancer's addresses as CIDRs (production); empty sets nothing."
+  description = "BLOG_TRUSTED_PROXIES beyond the load balancer's own addresses, which edge.tf adds by itself; empty adds nothing."
   type        = list(string)
   default     = []
 }
@@ -198,4 +204,43 @@ variable "migrate_task_timeout" {
   description = "Longest run of the migration job."
   type        = string
   default     = "600s"
+}
+
+# --- The edge: load balancer, certificate, Cloud CDN, Cloud Armor, public DNS (decisions C6, C7,
+# C14, C15; production) and monitoring (phase D step 5). ---
+
+variable "domain" {
+  description = "The blog's public host name, e.g. blog.crutches.cloud, whose Cloud DNS zone this creates. null (staging) creates no load balancer, Cloud Armor, CDN, public zone or monitoring; monitoring also waits for var.image."
+  type        = string
+  default     = null
+}
+
+variable "armor_waf_preview" {
+  description = "Cloud Armor's SQL-injection and XSS rules only log (preview) while true; the plan enforces them after a week of logs."
+  type        = bool
+  default     = true
+}
+
+variable "armor_post_limit" {
+  description = "POSTs to /controller (log-in, sign-up, comments, every form) per minute and client address before a ban."
+  type        = number
+  default     = 20
+}
+
+variable "armor_ban_seconds" {
+  description = "How long an address that exceeded armor_post_limit is refused."
+  type        = number
+  default     = 600
+}
+
+variable "armor_throttle_per_minute" {
+  description = "Requests per minute and client address beyond which other requests are refused with 429."
+  type        = number
+  default     = 300
+}
+
+variable "alert_email" {
+  description = "The address alerts go to. Give it at apply time (TF_VAR_alert_email), never in a committed file; null creates the alert policies without a notification channel."
+  type        = string
+  default     = null
 }

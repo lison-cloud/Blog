@@ -1,10 +1,14 @@
-# Delivery (doc/cloud-plan.md, section 5; phase C step 4: the staging half).
+# Delivery (doc/cloud-plan.md, section 5; phase C step 4, the staging half, and phase D step 3,
+# the production half).
 #
 # After CI has passed on a push to main: build the image, push it to Artifact Registry in
 # blog-ops, sign a Binary Authorization attestation for its digest with the Cloud KMS key only
 # blog-deployer may use, and then, in blog-staging, run the migration job with that digest, deploy
 # it to the service without traffic, smoke-test the new revision (with an ID token, at its tag's
-# address) and move all traffic to it.
+# address) and move all traffic to it. Then, after the owner approves the GitHub Environment
+# `production`, the same digest goes to blog-prod: the migration job, a revision without traffic,
+# all traffic to it, and checks through the load balancer at https://blog.crutches.cloud, which
+# move the traffic back to the previous revision if they fail.
 #
 # Signing in is Workload Identity Federation (no JSON key): the provider accepts only this
 # repository, by its numeric ids, on refs/heads/main (doc/cloud-runbook.md, section 2.5).
@@ -12,7 +16,8 @@
 # The deploy job runs only once the repository variable DEPLOY_STAGING is `true`. Until then (the
 # first run, before OpenTofu has created the service and the job from an attested image) a run
 # stops after the attestation and names the digest for `tofu apply -var image=...`
-# (doc/cloud-runbook.md, section 3).
+# (doc/cloud-runbook.md, section 3). The production job likewise waits for DEPLOY_PRODUCTION
+# (doc/cloud-runbook.md, section 4).
 #
 # Third-party actions are pinned to the full commit SHA of a release tag (the version is in the
 # comment next to it), as in ci.yml.
@@ -37,6 +42,8 @@ concurrency:
 env:
   OPS_PROJECT: blog-ops-518810
   STAGING_PROJECT: blog-staging-518810
+  PRODUCTION_PROJECT: blog-prod-518810
+  PRODUCTION_URL: https://blog.crutches.cloud
   REGION: europe-central2
   IMAGE: europe-central2-docker.pkg.dev/blog-ops-518810/blog/blog
   WIF_PROVIDER: projects/491542069589/locations/global/workloadIdentityPools/github/providers/blog-repo
@@ -242,4 +249,120 @@ jobs:
           gcloud run services update-traffic blog --project="$STAGING_PROJECT" --region="$REGION" \
             --to-revisions="$revision=100"
           echo "### Staging serves $revision" >> "$GITHUB_STEP_SUMMARY"
+          echo "$REF" >> "$GITHUB_STEP_SUMMARY"
+
+  production:
+    name: Deploy to production
+    needs: [image, staging]
+    if: vars.DEPLOY_PRODUCTION == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The owner is the environment's required reviewer: the job waits for the approval. The OIDC
+    # token's ref stays refs/heads/main, which the identity provider requires.
+    environment:
+      name: production
+      url: https://blog.crutches.cloud
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REF: ${{ needs.image.outputs.image }}
+    steps:
+      - name: Sign in to Google Cloud as blog-deployer
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          version: ${{ env.GCLOUD_VERSION }}
+          project_id: ${{ env.PRODUCTION_PROJECT }}
+
+      # The revision that serves now, to move the traffic back to if the checks fail.
+      - name: Remember the serving revision
+        id: previous
+        run: |
+          revision=$(gcloud run services describe blog --project="$PRODUCTION_PROJECT" --region="$REGION" \
+            --format=json | jq -r '[.status.traffic[] | select(.percent == 100) | .revisionName] | if length == 1 then .[0] else "" end')
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "Serving now: ${revision:-(no single revision)}"
+
+      # The same order as staging: expand-then-contract migrations first.
+      - name: Run the migration job with the new image
+        run: |
+          gcloud run jobs update blog-migrate --project="$PRODUCTION_PROJECT" --region="$REGION" --image="$REF"
+          gcloud run jobs execute blog-migrate --project="$PRODUCTION_PROJECT" --region="$REGION" --wait
+
+      # Binary Authorization checks the attestation here, and the startup probe (/health/ready)
+      # must pass before the revision is ready. No tag: the service has no run.app address, so a
+      # tag's address would not answer; staging has tested this digest.
+      - name: Deploy the new revision without traffic
+        uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3.0.1
+        with:
+          service: blog
+          image: ${{ env.REF }}
+          project_id: ${{ env.PRODUCTION_PROJECT }}
+          region: ${{ env.REGION }}
+          no_traffic: true
+
+      - name: Find the new revision
+        id: candidate
+        run: |
+          service=$(gcloud run services describe blog --project="$PRODUCTION_PROJECT" --region="$REGION" --format=json)
+          created=$(jq -r '.status.latestCreatedRevisionName' <<< "$service")
+          ready=$(jq -r '.status.latestReadyRevisionName' <<< "$service")
+          image=$(jq -r '.spec.template.spec.containers[0].image' <<< "$service")
+          if [ "$created" != "$ready" ] || [ "$image" != "$REF" ]; then
+            echo "::error::the new revision is not ready with the new image: created '$created', ready '$ready', image '$image'"
+            exit 1
+          fi
+          echo "revision=$created" >> "$GITHUB_OUTPUT"
+
+      - name: Move all traffic to the new revision
+        id: traffic
+        env:
+          REVISION: ${{ steps.candidate.outputs.revision }}
+        run: |
+          gcloud run services update-traffic blog --project="$PRODUCTION_PROJECT" --region="$REGION" \
+            --to-revisions="$REVISION=100"
+
+      # Through the load balancer, Cloud Armor and the CDN, as readers see it. A few tries, while the
+      # load balancer picks up the change.
+      - name: Check the blog through the load balancer
+        run: |
+          check() { # path, expected text in the body
+            for attempt in 1 2 3 4 5 6; do
+              if body=$(curl -fsS --max-time 30 "$PRODUCTION_URL$1") && grep -q -- "$2" <<< "$body"; then
+                echo "$1 ok"
+                return 0
+              fi
+              sleep 10
+            done
+            echo "::error::$1 failed or lacks '$2'"
+            return 1
+          }
+          status=0
+          check /health/ready ready || status=1
+          check / '<h1' || status=1
+          check /robots.txt "Sitemap: $PRODUCTION_URL/sitemap.xml" || status=1
+          check /sitemap.xml '<urlset' || status=1
+          check /feed.xml '<rss' || status=1
+          exit "$status"
+
+      - name: Move the traffic back after a failed check
+        if: failure() && steps.traffic.outcome != 'skipped' && steps.previous.outputs.revision != ''
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.revision }}
+        run: |
+          gcloud run services update-traffic blog --project="$PRODUCTION_PROJECT" --region="$REGION" \
+            --to-revisions="$PREVIOUS=100"
+          echo "### Production rolled back to $PREVIOUS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say what production serves
+        env:
+          REVISION: ${{ steps.candidate.outputs.revision }}
+        run: |
+          echo "### Production serves $REVISION" >> "$GITHUB_STEP_SUMMARY"
           echo "$REF" >> "$GITHUB_STEP_SUMMARY"
