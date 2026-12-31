@@ -183,18 +183,25 @@ jobs:
       - name: Find the new revision's address
         id: candidate
         run: |
-          url=$(gcloud run services describe blog --project="$STAGING_PROJECT" --region="$REGION" \
-            --format=json | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
+          service=$(gcloud run services describe blog --project="$STAGING_PROJECT" --region="$REGION" --format=json)
+          url=$(jq -r '.status.traffic[] | select(.tag == "candidate") | .url' <<< "$service")
+          service_url=$(jq -r '.status.url' <<< "$service")
           case "$url" in
             https://candidate---*) ;;
             *) echo "::error::no address for the tag candidate: '$url'"; exit 1 ;;
           esac
+          case "$service_url" in
+            https://*.run.app) ;;
+            *) echo "::error::unexpected service address: '$service_url'"; exit 1 ;;
+          esac
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "service_url=$service_url" >> "$GITHUB_OUTPUT"
 
       # The service allows no unauthenticated calls, and Cloud Run accepts only an ID token. With
       # federated credentials `gcloud run services proxy` sends an access token, which Cloud Run
       # refuses (401 "The access token could not be verified": the first staging run, 2026-12-29),
-      # so blog-deployer's ID token for the candidate's own address is minted here. The gcloud
+      # so blog-deployer's ID token is minted here. Its audience is the service's URL, not the
+      # tag's: a token for the tag's own address got the same 401 (the second run). The gcloud
       # credentials of the first sign-in stay as they are (no file, no variables).
       - name: Get an ID token for the new revision
         id: id-token
@@ -203,7 +210,7 @@ jobs:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           service_account: ${{ env.DEPLOYER }}
           token_format: id_token
-          id_token_audience: ${{ steps.candidate.outputs.url }}
+          id_token_audience: ${{ steps.candidate.outputs.service_url }}
           id_token_include_email: true
           create_credentials_file: false
           export_environment_variables: false
