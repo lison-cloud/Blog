@@ -14,15 +14,15 @@ random 3.9.1, both from the OpenTofu registry and pinned in the root's lock file
 Nothing here creates or grants anything in `blog-ops-518810`. That project is made by hand (the
 runbook, `doc/cloud-runbook.md`): the state bucket `blog-ops-518810-tofu-state` and its KMS key
 `tofu/state`, the Artifact Registry repository `blog`, Workload Identity for GitHub, the attestor
-`built-by-ci` and its key, and the service accounts `tofu` and `blog-deployer`. The APIs of the
+`built-by-ci` and its key, and the service accounts `blog-tofu` and `blog-deployer`. The APIs of the
 environment projects are enabled by hand too.
 
 ## Running it
 
-OpenTofu acts as `tofu@blog-ops-518810.iam.gserviceaccount.com` for the provider, the state bucket
+OpenTofu acts as `blog-tofu@blog-ops-518810.iam.gserviceaccount.com` for the provider, the state bucket
 and the state key (the variable `impersonate_service_account`; the backend and the `encryption`
 block read it too, which OpenTofu allows for variables and locals). Your own account needs
-`roles/iam.serviceAccountTokenCreator` on `tofu`.
+`roles/iam.serviceAccountTokenCreator` on `blog-tofu`.
 
 ```bash
 gcloud auth application-default login          # your own credentials, from which tofu is impersonated
@@ -33,7 +33,7 @@ tofu apply staging.tfplan
 tofu output                                    # what deploy.yml and the runbook need
 ```
 
-To run as yourself, without impersonation (your account then needs the roles `tofu` has, and
+To run as yourself, without impersonation (your account then needs the roles `blog-tofu` has, and
 access to the bucket and the key), set the variable to empty for every command, including `init`:
 
 ```bash

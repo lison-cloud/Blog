@@ -114,14 +114,14 @@ gcloud container binauthz attestors public-keys add --project=$OPS --attestor=bu
 
 One attestor serves staging and production: the same digest is promoted from one to the other, and both policies (OpenTofu, in each project) require `projects/blog-ops-518810/attestors/built-by-ci`.
 
-### 2.4 The `tofu` service account (to do)
+### 2.4 The `blog-tofu` service account (done by the owner on 2026-12-31)
 
-The owner runs OpenTofu by impersonating `tofu`, so what OpenTofu may do is one account's roles, not the owner's.
+The owner runs OpenTofu by impersonating `blog-tofu` (the plan called it `tofu`), so what OpenTofu may do is one account's roles, not the owner's.
 
 ```bash
-gcloud iam service-accounts create tofu --project=$OPS --display-name="OpenTofu (owner impersonates)"
-T=serviceAccount:tofu@$OPS.iam.gserviceaccount.com
-gcloud iam service-accounts add-iam-policy-binding tofu@$OPS.iam.gserviceaccount.com --project=$OPS \
+gcloud iam service-accounts create blog-tofu --project=$OPS --display-name="OpenTofu (owner impersonates)"
+T=serviceAccount:blog-tofu@$OPS.iam.gserviceaccount.com
+gcloud iam service-accounts add-iam-policy-binding blog-tofu@$OPS.iam.gserviceaccount.com --project=$OPS \
   --member=$OWNER --role=roles/iam.serviceAccountTokenCreator
 gcloud storage buckets add-iam-policy-binding gs://$OPS-tofu-state --member=$T --role=roles/storage.objectAdmin
 gcloud kms keys add-iam-policy-binding state --keyring=tofu --location=$R --project=$OPS \
@@ -192,7 +192,7 @@ A service agent exists once its API is enabled in the project (done in phase A);
 
 ## 3. Phase C step 2: staging with OpenTofu
 
-The configuration is `infra/` (`infra/README.md`: layout, impersonation, the first image). Until the `tofu` account exists (section 2.4), OpenTofu runs as the owner: `export TF_VAR_impersonate_service_account=""` before every command, `init` included. In order:
+The configuration is `infra/` (`infra/README.md`: layout, impersonation, the first image). Until the `blog-tofu` account existed (section 2.4, 2026-12-31), OpenTofu ran as the owner: `export TF_VAR_impersonate_service_account=""` before every command, `init` included; since then it impersonates `blog-tofu`, the variable's default (`unset TF_VAR_impersonate_service_account`, `tofu init -reconfigure`). In order:
 
 1. **Done on 2026-12-27:** `cd infra/staging && tofu init && tofu plan -out=staging.tfplan && tofu apply staging.tfplan`: 30 resources, everything but the Cloud Run service and job (`var.image` is unset). The instance took about 12 minutes. A second plan showed no changes, so the IAM user `blog-migrate` (named by its full service-account email) is read back as it was written.
 2. **Done on 2026-12-27:** section 2.6, the trust store (3.1) and the bootstrap grant (3.2).
@@ -323,4 +323,4 @@ Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH 
   gcloud sql instances delete blog-pitr-check --project=$STG   # and the bucket
   ```
   A real restore would point the service at the clone (a new PSC endpoint and DNS name, the `blog` user's password and the trust store from the clone) or copy the lost rows back from such an export; phase E writes that procedure.
-- **Not done:** the browser checks against staging (the owner skipped them; they assume `/blog`, `src/test/browser/checks.js`), and the `tofu` account (section 2.4), which only the owner can create.
+- **Not done:** the browser checks against staging (the owner skipped them; they assume `/blog`, `src/test/browser/checks.js`). The `blog-tofu` account (section 2.4) was created by the owner on 2026-12-31.
