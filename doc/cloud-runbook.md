@@ -324,3 +324,42 @@ Staging's result: ``GRANT ALL PRIVILEGES ON `blog`.* TO `blog-migrate`@`%` WITH 
   ```
   A real restore would point the service at the clone (a new PSC endpoint and DNS name, the `blog` user's password and the trust store from the clone) or copy the lost rows back from such an export; phase E writes that procedure.
 - **Not done:** the browser checks against staging (the owner skipped them; they assume `/blog`, `src/test/browser/checks.js`). The `blog-tofu` account (section 2.4) was created by the owner on 2026-12-31.
+
+## 4. Phase D: production
+
+The configuration is `infra/production` (the same module as staging, with `domain = "blog.crutches.cloud"`, which adds the load balancer, the certificate, Cloud CDN, Cloud Armor, the public zone and monitoring: `modules/blog-env/edge.tf`, `monitoring.tf`). OpenTofu runs as `blog-tofu`. `PRD=blog-prod-518810`, number `446381828771`. Every apply costs money and is the owner's decision; the plan's section 7 has the costs. In order:
+
+1. **The Certificate Manager API**, the one API production needs beyond phase A's: `gcloud services enable certificatemanager.googleapis.com --project=$PRD`.
+2. **Section 2.6 for production**, with `ENV_NUMBER=446381828771`.
+3. **Everything but the service and the job**, with `root` for the bootstrap and the alerts' address (never written to a file; the repository is public):
+
+   ```bash
+   cd infra/production
+   tofu init
+   export TF_VAR_alert_email='<the owner's address>'
+   TF_VAR_db_root_user=true tofu plan -out=production.tfplan    # 51 to add (64 once the image is set)
+   tofu apply production.tfplan
+   tofu output edge                                             # the addresses and the four name servers
+   ```
+
+4. **At Hostinger** (the owner): four `NS` records named `blog` in the zone `crutches.cloud`, one per name server of `tofu output edge`; nothing else there changes. Then wait until the delegation and the certificate are through:
+
+   ```bash
+   dig +short NS blog.crutches.cloud                            # Google's four name servers
+   dig +short blog.crutches.cloud A blog.crutches.cloud AAAA    # the load balancer's addresses
+   gcloud certificate-manager certificates describe blog --location=global --project=$PRD --format='value(managed.state)'   # ACTIVE
+   ```
+
+5. **Sections 3.1 and 3.2 with `$PRD` and `infra/production`**: the trust store, then the bootstrap grant (the root user already exists from step 3), then its clean-up, whose `tofu apply` is a plan without `TF_VAR_db_root_user`.
+6. **The first image:** the digest staging serves (`gcloud run services describe blog --project=$STG --region=$R --format='value(spec.template.spec.containers[0].image)'`), attested already. As staging's step 4: a targeted apply of the job, its execution, then the full apply, every command with `TF_VAR_image` set to it (and kept on every later apply).
+7. **GitHub** (the owner): Settings → Environments → `production`, with the owner as required reviewer and deployments from `main` only; then the repository variable `DEPLOY_PRODUCTION=true`. From then on a deploy that passed staging waits for the approval and runs `deploy.yml`'s production job (migration, a revision without traffic, all traffic to it, checks through the load balancer, back to the previous revision if they fail).
+8. **The first admin:** the owner signs up at `https://blog.crutches.cloud/`, then the job runs once with `--promote-admin`. An execution's `--args` replaces the job's arguments, so the class path and the main class are given again:
+
+   ```bash
+   gcloud run jobs execute blog-migrate --project=$PRD --region=$R --wait \
+     --args='-cp,/usr/local/tomcat/webapps/ROOT/WEB-INF/classes:/usr/local/tomcat/webapps/ROOT/WEB-INF/lib/*,by.bsuir.blog.migrate.Migrate,--promote-admin=<login>'
+   ```
+
+   Then the categories in the admin area.
+9. **Error Reporting** (the console, no OpenTofu resource): notifications for new errors to the same address.
+10. **After a week of Cloud Armor's logs:** if the SQL-injection and XSS rules flagged no real reader or writer (`jsonPayload.previewSecurityPolicy` in the load balancer's request logs), `armor_waf_preview = false` in `infra/production/main.tf` and apply. Posts are Markdown that may hold SQL or HTML in code blocks, so the editor's POSTs are the likely false positives.
