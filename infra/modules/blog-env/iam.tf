@@ -28,8 +28,8 @@ resource "google_project_iam_member" "migrate" {
 
 # The GitHub deployer (blog-ops) deploys revisions running as blog-run and executions running as
 # blog-migrate, which needs actAs on both. Its run.developer on the service and the job (run.tf) also
-# holds run.jobs.run, run.executions.get, run.operations.get and run.routes.invoke (the smoke tests
-# through gcloud run services proxy), so it needs no project-level role here.
+# holds run.jobs.run, run.executions.get, run.operations.get and run.routes.invoke (staging's smoke
+# tests, with its ID token), so it needs no project-level role here.
 resource "google_service_account_iam_member" "deployer_acts_as" {
   for_each = {
     run     = google_service_account.run.name

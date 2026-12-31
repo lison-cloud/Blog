@@ -71,3 +71,7 @@ output "network" {
 output "ops_grants_needed" {
   value = module.env.ops_grants_needed
 }
+
+output "edge" {
+  value = module.env.edge
+}

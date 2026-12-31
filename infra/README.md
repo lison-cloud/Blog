@@ -8,14 +8,15 @@ random 3.9.1, both from the OpenTofu registry and pinned in the root's lock file
 
 | Path | What |
 |---|---|
-| `modules/blog-env/` | One environment in its own project: VPC, subnets, PSC endpoint, private DNS zone and egress firewall; Cloud SQL (MySQL 8.4 Enterprise, PSC, TLS only, IAM sign-in, backups and point-in-time recovery), the database `blog`, the users `blog` and `blog-migrate`; the secrets; the service accounts `blog-run` and `blog-migrate` and their roles; the Binary Authorization policy; the Cloud Run service `blog` and job `blog-migrate`. Variables carry what differs between environments (maintenance track, deletion protection, instances, tier, ingress, trusted proxies). |
-| `staging/` | The root for `blog-staging-518810`: versions, the state backend and its encryption, the provider, the module call and its outputs. Production gets a sibling root in phase D. |
+| `modules/blog-env/` | One environment in its own project: VPC, subnets, PSC endpoint, private DNS zone and egress firewall; Cloud SQL (MySQL 8.4 Enterprise, PSC, TLS only, IAM sign-in, backups and point-in-time recovery), the database `blog`, the users `blog` and `blog-migrate`; the secrets; the service accounts `blog-run` and `blog-migrate` and their roles; the Binary Authorization policy; the Cloud Run service `blog` and job `blog-migrate`. With `domain` set (production) also `edge.tf`: the global external Application Load Balancer (IPv4 and IPv6, HTTPS with a Certificate Manager certificate by DNS authorization, HTTP redirected), Cloud CDN on the static files, Cloud Armor (WAF rules in preview, a ban on POST floods, a throttle) and the public Cloud DNS zone; and, once the service exists, `monitoring.tf`: an uptime check, alerts and a log-based error metric. Variables carry what differs between environments (maintenance track, deletion protection, instances, tier, ingress, invoker IAM, domain, alert address). |
+| `staging/` | The root for `blog-staging-518810`: versions, the state backend and its encryption, the provider, the module call and its outputs. |
+| `production/` | The root for `blog-prod-518810` (state prefix `blog-production`): the same module with deletion protection, one to two instances, ingress only from the load balancer without IAM, no `run.app` address, and `domain = "blog.crutches.cloud"`. `TF_VAR_db_root_user=true` only for the bootstrap grant; `TF_VAR_alert_email` on every plan and apply (never committed). Its procedure is the runbook's section 4. |
 
 Nothing here creates or grants anything in `blog-ops-518810`. That project is made by hand (the
 runbook, `doc/cloud-runbook.md`): the state bucket `blog-ops-518810-tofu-state` and its KMS key
 `tofu/state`, the Artifact Registry repository `blog`, Workload Identity for GitHub, the attestor
 `built-by-ci` and its key, and the service accounts `blog-tofu` and `blog-deployer`. The APIs of the
-environment projects are enabled by hand too.
+environment projects are enabled by hand too (production also needs `certificatemanager.googleapis.com`).
 
 ## Running it
 
