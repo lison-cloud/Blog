@@ -105,12 +105,11 @@ output "ops_grants_needed" {
 }
 
 output "edge" {
-  description = "The load balancer's addresses and the public zone's name servers, which Hostinger's four NS records for the domain name (null without var.domain)."
+  description = "The load balancer's addresses, the certificate and the Cloud Armor policy (null without var.domain)."
   value = local.edge ? {
     domain       = var.domain
     ipv4         = google_compute_global_address.lb_ipv4[0].address
     ipv6         = google_compute_global_address.lb_ipv6[0].address
-    name_servers = google_dns_managed_zone.public[0].name_servers
     certificate  = google_certificate_manager_certificate.blog[0].id
     armor_policy = google_compute_security_policy.edge[0].name
   } : null
@@ -119,4 +118,17 @@ output "edge" {
 output "uptime_check_id" {
   description = "The uptime check of /health/ready (null without var.domain or before var.image)."
   value       = one(google_monitoring_uptime_check_config.ready[*].uptime_check_id)
+}
+
+output "dns_records" {
+  description = "The records the owner keeps in Hostinger's zone for the domain (null without var.domain)."
+  value = local.edge ? [
+    { name = "${var.domain}.", type = "A", data = google_compute_global_address.lb_ipv4[0].address },
+    { name = "${var.domain}.", type = "AAAA", data = google_compute_global_address.lb_ipv6[0].address },
+    {
+      name = google_certificate_manager_dns_authorization.blog[0].dns_resource_record[0].name
+      type = google_certificate_manager_dns_authorization.blog[0].dns_resource_record[0].type
+      data = google_certificate_manager_dns_authorization.blog[0].dns_resource_record[0].data
+    },
+  ] : null
 }
