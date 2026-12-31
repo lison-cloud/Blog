@@ -230,7 +230,7 @@ sequenceDiagram
 | `blog-run` | `secretmanager.secretAccessor` on its two secrets |
 | `blog-migrate` | `cloudsql.client` and `cloudsql.instanceUser`, and is a database user of type `CLOUD_IAM_SERVICE_ACCOUNT` with DDL rights |
 | `blog-deployer` (GitHub) | `run.developer` on the service and the job, `artifactregistry.writer`, `cloudkms.signerVerifier` on the attestor key, `binaryauthorization.attestorsVerifier` (to validate an attestation before storing it), `containeranalysis.notes.attacher`, `containeranalysis.occurrences.editor` in `blog-ops`, `iam.serviceAccountUser` on the two accounts above |
-| `tofu` | Runs `tofu plan` and `tofu apply`; used by the owner only |
+| `blog-tofu` | Runs `tofu plan` and `tofu apply`; used by the owner only |
 
 ## 6. Phases
 
@@ -347,6 +347,8 @@ Each item is a commit with tests, in this order.
 - a member stays logged in across a deploy;
 - a restore to a point in time 10 minutes earlier, into a new instance, shows the data of then;
 - no service account key exists in any project.
+
+**Done on 2026-12-31**, every item above (`doc/cloud-runbook.md`, section 3.3). Not done: the browser checks against staging (skipped by the owner); the OpenTofu service account (`blog-tofu`, runbook section 2.4) was created on 2026-12-31.
 
 ### Phase D: production
 
